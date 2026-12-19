@@ -318,7 +318,7 @@ input, select { font-size: 17px; }
 .sn.bogey { border: 1.5px solid var(--label); border-radius: 4px; }
 .sn.double { border: 3px double var(--label); border-radius: 4px; }
 .sn.triple { background: var(--label); color: var(--card); border-radius: 4px; }
-.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 10px 4px; text-align: center; }
+.stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 10px 4px; text-align: center; }
 .stats div { display: flex; flex-direction: column; gap: 2px; }
 .stats span { font-size: 11px; font-weight: 600; color: var(--secondary); }
 .stats b { font-family: var(--rounded); font-size: 20px; }
@@ -416,6 +416,9 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
 .tile b { font-family: var(--rounded); font-size: 22px; font-variant-numeric: tabular-nums; }
 .tile b.range { font-size: 18px; white-space: nowrap; }
 .tile.mine b { color: var(--blue-text); }
+button.tile { font: inherit; color: inherit; border: 0; cursor: pointer; }
+.tile.weakest { box-shadow: inset 0 0 0 2px var(--red); }
+.tile.weakest b { color: var(--red-text); }
 .tiles.insights { grid-template-columns: 1fr; }
 @media (min-width: 600px) { .tiles.insights { grid-template-columns: 1fr 1fr; } }
 .tile.wide { align-items: flex-start; text-align: left; padding: 12px 14px; gap: 4px; }

@@ -1,6 +1,6 @@
-import { addMissingStarHillNines, starHillCourse } from '../data/starHill'
+import { addMissingStarHillNines, addMissingStarHillRatings, starHillCourse } from '../data/starHill'
 import { defaultBag } from '../domain/bag'
-import type { Club, Course, LngLat, MissCounts, PastRound, Round, Settings, Shot } from '../domain/types'
+import type { Club, Course, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
 
 export interface AppData {
   courses: Course[]
@@ -65,6 +65,19 @@ function validCourse(c: unknown): c is Course {
         n.holes.every((h) => isObj(h) && typeof h.number === 'number' && typeof h.par === 'number' && isObj(h.green)),
     )
   )
+}
+
+/** 9-hole Course Ratings run about 27 to 40; Slope 55 to 155 by the rules. */
+export function validTeeRating(v: unknown): v is TeeRating {
+  return isObj(v) && inRange(v.rating, 25, 45) && inRange(v.slope, 55, 155)
+}
+
+/** Keeps a nine's ratings only where they look right. */
+function cleanNine(n: Nine): Nine {
+  const { ratings, ...rest } = n
+  if (!isObj(ratings)) return rest
+  const ok = Object.entries(ratings).filter(([tee, r]) => tee.length <= 40 && validTeeRating(r))
+  return ok.length ? { ...rest, ratings: Object.fromEntries(ok.map(([t, r]) => [t, { rating: r.rating, slope: r.slope }])) } : rest
 }
 
 function validRound(r: unknown): r is Round {
@@ -146,7 +159,9 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     if (ok.length < src.courses.length) dropped.push(`${src.courses.length - ok.length} course(s)`)
     if (ok.length)
       d.courses = ok.map((c) =>
-        addMissingStarHillNines({ ...c, nines: c.nines.map((n) => ({ ...n, holes: n.holes.map((h) => ({ ...h, green: h.green ?? {} })) })) }),
+        addMissingStarHillRatings(
+          addMissingStarHillNines({ ...c, nines: c.nines.map((n) => cleanNine({ ...n, holes: n.holes.map((h) => ({ ...h, green: h.green ?? {} })) })) }),
+        ),
       )
   }
   if (Array.isArray(src.rounds)) {

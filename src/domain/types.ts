@@ -17,9 +17,17 @@ export interface Hole {
   green: GreenPoints
 }
 
+/** USGA Course Rating and Slope Rating for one nine from one set of tees (9-hole values). */
+export interface TeeRating {
+  rating: number
+  slope: number
+}
+
 export interface Nine {
   name: string
   holes: Hole[]
+  /** 9-hole ratings by tee name, for the handicap. Two nines add up to the 18-hole rating. */
+  ratings?: Record<string, TeeRating>
 }
 
 export interface Course {
@@ -40,6 +48,10 @@ export interface HoleScore {
   putts?: number
   fairway?: FairwayResult
   penalties?: number
+  /** Length of the first putt in feet (a bucket's middle), for strokes gained putting. */
+  firstPutt?: number
+  /** Missed the green: did you get up and down (one shot on, then one putt)? */
+  upDown?: boolean
 }
 
 export interface Round {

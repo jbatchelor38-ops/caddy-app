@@ -1,3 +1,5 @@
+import { missedGreen } from '../domain/scoring'
+import { FIRST_PUTT_BUCKETS } from '../domain/strokesGained'
 import type { FairwayResult, Hole, HoleScore } from '../domain/types'
 
 export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleScore; onChange: (s: HoleScore) => void }) {
@@ -10,12 +12,41 @@ export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleS
           value={score.strokes}
           start={hole.par}
           min={1}
-          onChange={(v) =>
-            onChange({ ...score, strokes: v, putts: v !== undefined && score.putts !== undefined ? Math.min(score.putts, v) : score.putts })
-          }
+          onChange={(v) => onChange(tidy({ ...score, strokes: v, putts: v !== undefined && score.putts !== undefined ? Math.min(score.putts, v) : score.putts }, hole))}
         />
-        <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} onChange={(v) => onChange({ ...score, putts: v })} />
+        <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} onChange={(v) => onChange(tidy({ ...score, putts: v }, hole))} />
       </div>
+      {score.putts !== undefined && score.putts > 0 && (
+        <div className="field-block">
+          <span className="label">First putt (feet)</span>
+          <div className="segmented" role="group" aria-label="First putt in feet">
+            {FIRST_PUTT_BUCKETS.map((b) => (
+              <button
+                key={b.feet}
+                type="button"
+                aria-pressed={score.firstPutt === b.feet}
+                aria-label={`${b.label} feet`}
+                onClick={() => onChange({ ...score, firstPutt: score.firstPutt === b.feet ? undefined : b.feet })}
+              >{b.label}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      {missedGreen(hole, score) && (
+        <div className="field-block">
+          <span className="label">Up and down</span>
+          <div className="segmented" role="group" aria-label="Up and down">
+            {([[true, 'Yes'], [false, 'No']] as const).map(([v, name]) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={score.upDown === v}
+                onClick={() => onChange({ ...score, upDown: score.upDown === v ? undefined : v })}
+              >{name}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {hole.par > 3 && (
         <div className="field-block">
           <span className="label">Tee shot</span>
@@ -36,6 +67,14 @@ export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleS
       </div>
     </div>
   )
+}
+
+/** Drops answers that no longer apply after the score or putts change. */
+function tidy(s: HoleScore, hole: Hole): HoleScore {
+  const out = { ...s }
+  if (!out.putts) delete out.firstPutt
+  if (!missedGreen(hole, out)) delete out.upDown
+  return out
 }
 
 /**

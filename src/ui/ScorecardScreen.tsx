@@ -31,6 +31,8 @@ export function ScorecardScreen() {
   const holes = roundHoles(shown, course)
   const all = totals(holes, shown.scores)
   const isActive = shown === active
+  const answered = shown.scores.filter((s) => s?.upDown !== undefined)
+  const upDown = { made: answered.filter((s) => s.upDown).length, chances: answered.length }
 
   return (
     <div className="page">
@@ -59,6 +61,7 @@ export function ScorecardScreen() {
         <div><span>Putts</span><b>{all.putts || '–'}</b></div>
         <div><span>Fairways</span><b>{all.fairwayChances ? `${all.fairwaysHit}/${all.fairwayChances}` : '–'}</b></div>
         <div><span>Greens</span><b>{all.girChances ? `${all.greensInReg}/${all.girChances}` : '–'}</b></div>
+        <div><span>Up &amp; down</span><b>{upDown.chances ? `${upDown.made}/${upDown.chances}` : '–'}</b></div>
         <div><span>Penalties</span><b>{all.penalties || '–'}</b></div>
       </div>
 

@@ -62,6 +62,11 @@ export function isGreenInRegulation(hole: Hole, s: HoleScore): boolean {
   return s.strokes - s.putts <= hole.par - 2
 }
 
+/** Strokes and putts say the green was missed, so up and down applies. */
+export function missedGreen(hole: Hole, s: HoleScore): boolean {
+  return Boolean(s.strokes && s.putts !== undefined && s.putts <= s.strokes && !isGreenInRegulation(hole, s))
+}
+
 export function toParLabel(strokes: number, par: number): string {
   const d = strokes - par
   if (d === 0) return 'E'
