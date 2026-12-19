@@ -65,7 +65,10 @@ export function Backup() {
         data: clean,
         summary:
           `This backup has ${clean.courses.length} course(s) with ${mapped} mapped green(s), ` +
-          `${finished} finished round(s) and ${clean.bag.length} clubs.` +
+          `${finished} finished round(s) and ${clean.bag.length} clubs` +
+          (clean.shots.length ? `, ${clean.shots.length} logged shot(s)` : '') +
+          (clean.history.length ? `, ${clean.history.length} past round(s)` : '') +
+          '.' +
           (dropped.length ? ` Skipping damaged parts: ${dropped.join(', ')}.` : ''),
       })
     } catch (e) {

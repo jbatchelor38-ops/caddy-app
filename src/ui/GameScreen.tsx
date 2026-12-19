@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { mergeImport, parse18Birdies } from '../data/import18birdies'
 import type { Import18Result } from '../data/import18birdies'
-import { MIN_SHOTS, measureShot, statsForClub } from '../domain/learning'
+import { MIN_SHOTS, MIN_WEDGE_SHOTS, measureShot, rollYards, statsForClub } from '../domain/learning'
 import type { Club } from '../domain/types'
 import { gameSummary, setShotExcluded, shotsForClub } from '../state/game'
 import { useStore } from '../state/store'
@@ -14,6 +14,8 @@ export function GameScreen({ onBack }: { onBack: () => void }) {
   const { data, update } = useStore()
   const game = useMemo(() => gameSummary(data), [data])
   const [openClub, setOpenClub] = useState<string | undefined>()
+  // The last "Use N" tap, so it can be taken back.
+  const [changed, setChanged] = useState<{ id: string; from: number; to: number }>()
   const club = data.bag.find((c) => c.id === openClub)
   if (club) return <ClubShots club={club} onBack={() => setOpenClub(undefined)} />
 
@@ -21,6 +23,10 @@ export function GameScreen({ onBack }: { onBack: () => void }) {
   const fwPct = fairways.tracked ? Math.round((fairways.hit / fairways.tracked) * 100) : undefined
   const girPct = greens.tracked ? Math.round((greens.hit / greens.tracked) * 100) : undefined
   const clubs = data.bag.filter((c) => c.enabled).sort((a, b) => b.carry - a.carry)
+  // Nothing learned yet: importing old rounds is the quickest start.
+  const empty = data.shots.length === 0 && data.history.length === 0
+  const setCarry = (id: string, carry: number) =>
+    update((d) => ({ ...d, bag: d.bag.map((x) => (x.id === id ? { ...x, carry } : x)) }))
 
   return (
     <div className="page">
@@ -33,12 +39,14 @@ export function GameScreen({ onBack }: { onBack: () => void }) {
       </div>
 
       <div className="group stats four">
-        <div><span>Average</span><b>{sc.average ?? '–'}</b></div>
+        <div><span>Avg score</span><b>{sc.average ?? '–'}</b></div>
         <div><span>Fairways</span><b>{fwPct !== undefined ? `${fwPct}%` : '–'}</b></div>
-        <div><span>Greens</span><b>{girPct !== undefined ? `${girPct}%` : '–'}</b></div>
-        <div><span>Putts</span><b>{sc.puttsPerRound ?? '–'}</b></div>
+        <div><span>GIR</span><b>{girPct !== undefined ? `${girPct}%` : '–'}</b></div>
+        <div><span>Putts/rd</span><b>{sc.puttsPerRound ?? '–'}</b></div>
       </div>
       <p className="footnote">Average of your last 10 full 18-hole rounds{sc.best ? `. Best: ${sc.best}` : ''}.</p>
+
+      {empty && <Import18 />}
 
       <span className="group-label">What the caddy has learned</span>
       {game.insights.length === 0 ? (
@@ -71,7 +79,9 @@ export function GameScreen({ onBack }: { onBack: () => void }) {
                       ? 'No shots yet'
                       : s.count < 3
                         ? `${s.logged} shot${s.logged === 1 ? '' : 's'} so far, not enough to tell`
-                        : `Goes ${Math.round(s.average)} on average${/driver|wood/i.test(c.name) ? ' with roll' : ''}, ${s.count} shots${s.count < MIN_SHOTS ? ' (early read)' : ''}`}
+                        : rollYards(c.name) === undefined
+                          ? `Usually ${Math.round(s.low)}–${Math.round(s.high)} with roll, ${s.count} shots`
+                          : `Real average ${Math.round(s.average)} with roll, ${s.count} shots${s.count < MIN_SHOTS ? ' (early read)' : ''}`}
                   </span>
                 </span>
                 <span className="stack end">
@@ -80,15 +90,20 @@ export function GameScreen({ onBack }: { onBack: () => void }) {
                 </span>
                 <ChevronRight size={16} />
               </button>
-              {sugg && (
+              {changed?.id === c.id ? (
+                <div className="sugg">
+                  <span className="small">Changed your {c.name} from {changed.from} to {changed.to}.</span>
+                  <button className="btn-small" onClick={() => { setCarry(c.id, changed.from); setChanged(undefined) }}>Undo</button>
+                </div>
+              ) : sugg && (
                 <div className="sugg">
                   <span className="small">
-                    Your {c.name} goes {sugg.yards}, not {c.carry}, over {sugg.stats.count} shots. Were some
-                    of them partial swings? Tap the club to switch those off first.
+                    Your {c.name} carries about {sugg.yards}, not {c.carry}, over {sugg.stats.count} shots
+                    ({sugg.roll} yd taken off for roll). Were some of them partial swings? Tap the club to switch those off first.
                   </span>
                   <button
                     className="btn-small"
-                    onClick={() => update((d) => ({ ...d, bag: d.bag.map((x) => (x.id === c.id ? { ...x, carry: sugg.yards } : x)) }))}
+                    onClick={() => { setCarry(c.id, sugg.yards); setChanged({ id: c.id, from: c.carry, to: sugg.yards }) }}
                   >Use {sugg.yards}</button>
                 </div>
               )}
@@ -98,11 +113,12 @@ export function GameScreen({ onBack }: { onBack: () => void }) {
       </div>
       <p className="footnote">
         Distances are measured by GPS from where you hit to where the ball stopped, so they include
-        roll. Mishits far from your usual distance are left out. The caddy only suggests a change after
-        {` ${MIN_SHOTS}`} good shots, and never for woods, where roll makes GPS distance a poor guide to carry.
+        roll. Shots far from the number in your bag (chips, tops, punch outs) are left out. The caddy
+        takes a little off for roll and suggests a change only after {MIN_SHOTS} good shots ({MIN_WEDGE_SHOTS} with
+        wedges), and never for woods, hybrids or long irons, which roll too much to tell their carry.
       </p>
 
-      <Import18 />
+      {!empty && <Import18 />}
     </div>
   )
 }
@@ -207,12 +223,9 @@ function Import18() {
             <button
               className="btn-filled"
               onClick={() => {
-                let added = { rounds: 0, shots: 0 }
-                update((d) => {
-                  const r = mergeImport(d, pending)
-                  added = r
-                  return r.data
-                })
+                // Count against what's saved now; the update merges the same way.
+                const added = mergeImport(data, pending)
+                update((d) => mergeImport(d, pending).data)
                 setPending(undefined)
                 setMsg(
                   added.rounds || added.shots

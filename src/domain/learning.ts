@@ -6,8 +6,14 @@ import type { Club, HoleScore, MissCounts, PastRound, Shot } from './types'
  * Everything here is worked out on the phone from your own data.
  */
 
-/** Fewer shots than this with a club and the caddy doesn't trust the pattern yet. */
+/** Fewer shots than this with a club and the caddy doesn't trust its distance yet. */
 export const MIN_SHOTS = 5
+/** Wedges need more: they're hit at part swings so often. */
+export const MIN_WEDGE_SHOTS = 10
+/** A left/right pattern needs this many shots with an aim point before the caddy aims for it. */
+export const MIN_AIMED = 10
+/** The most the caddy shifts your aim for your usual miss. */
+export const MAX_MISS_AIM_YARDS = 5
 /** A tendency smaller than this (yards) is just noise. */
 const MIN_TENDENCY_YARDS = 4
 
@@ -56,7 +62,25 @@ export function matchClub(name: string, bag: Club[]): Club | undefined {
   return undefined
 }
 
-const isWood = (name: string) => /^(driver|\d+w)$/.test(clubCode(name))
+const isWedge = (name: string) => /^(pw|gw|sw|lw)$/.test(clubCode(name))
+
+/**
+ * Roughly how far a club rolls after it lands, for a mid handicap on firm
+ * coastal turf. GPS measures where the ball stopped; the bag lists carry.
+ * Clubs that roll a lot (woods, hybrids, long irons) aren't suggested at all.
+ */
+export function rollYards(name: string): number | undefined {
+  const code = clubCode(name)
+  if (/^(driver|\d+w|\d*h)$/.test(code)) return undefined
+  const iron = code.match(/^(\d+)i$/)
+  if (iron) {
+    const n = Number(iron[1])
+    if (n <= 5) return undefined
+    return n === 6 ? 7 : 5
+  }
+  if (isWedge(name)) return 2
+  return undefined
+}
 
 // --------------------------------------------------------------- shot maths
 
@@ -111,6 +135,11 @@ export interface ClubStats {
   average: number
   /** Typical distance either side of the average (one standard deviation). */
   distanceSpread: number
+  /** Typical range: the middle 60% of counted shots. */
+  low: number
+  high: number
+  /** Shots left out as too far from normal. */
+  dropped: number
   /** Shots with an aim point, for left/right. */
   aimed: number
   /** Average yards right (+) or left (−) of where you aimed. */
@@ -125,7 +154,7 @@ export interface ClubStats {
  * out, and so is anything far from the club's usual distance (a topped
  * drive, a punch out from the trees), which would drag the average down.
  */
-export function clubStats(shots: Shot[]): ClubStats[] {
+export function clubStats(shots: Shot[], bag: Club[] = []): ClubStats[] {
   const groups = new Map<string, { name: string; results: ShotResult[]; logged: number }>()
   for (const s of shots) {
     const code = clubCode(s.clubName)
@@ -139,15 +168,20 @@ export function clubStats(shots: Shot[]): ClubStats[] {
   const out: ClubStats[] = []
   for (const [code, g] of groups) {
     if (g.results.length === 0) {
-      out.push({ code, name: g.name, count: 0, logged: g.logged, average: 0, distanceSpread: 0, aimed: 0 })
+      out.push({ code, name: g.name, count: 0, logged: g.logged, average: 0, distanceSpread: 0, low: 0, high: 0, dropped: 0, aimed: 0 })
       continue
     }
-    const mid = median(g.results.map((r) => r.stock))
-    const near = g.results.filter((r) => r.stock >= mid * 0.75 && r.stock <= mid * 1.25)
+    // Judge "normal" against the bag's number when there is one: with lots of
+    // chips logged, the middle shot would be a chip and every full swing
+    // would look like a mishit.
+    const bagClub = matchClub(g.name, bag)
+    const mid = bagClub && bagClub.carry > 0 ? bagClub.carry : median(g.results.map((r) => r.stock))
+    const near = g.results.filter((r) => r.stock >= mid * 0.75 && r.stock <= mid * 1.3)
     // Two very different shots and nothing in between: keep both rather than none.
     const kept = near.length ? near : g.results
     const stocks = kept.map((r) => r.stock)
     const aimed = kept.filter((r) => r.lateral !== undefined && r.depth !== undefined)
+    const sorted = stocks.slice().sort((a, b) => a - b)
     const stats: ClubStats = {
       code,
       name: g.name,
@@ -155,6 +189,9 @@ export function clubStats(shots: Shot[]): ClubStats[] {
       logged: g.logged,
       average: mean(stocks),
       distanceSpread: spread(stocks),
+      low: sorted[Math.floor(sorted.length * 0.2)],
+      high: sorted[Math.ceil(sorted.length * 0.8) - 1],
+      dropped: g.results.length - kept.length,
       aimed: aimed.length,
     }
     if (aimed.length) {
@@ -177,24 +214,30 @@ export function statsForClub(all: ClubStats[], club: Club | undefined): ClubStat
 export interface DistanceSuggestion {
   club: Club
   stats: ClubStats
-  /** The distance the caddy suggests putting in your bag. */
+  /** The carry the caddy suggests putting in your bag. */
   yards: number
-  /** True for woods, where the GPS distance includes a lot of roll. */
-  includesRoll: boolean
+  /** Yards taken off the GPS distance for roll. */
+  roll: number
 }
 
 /**
- * Clubs whose real distance differs from the bag by 5 yards or more, with
- * enough shots to trust. Woods are left out: GPS measures where the ball
- * stopped, and a drive rolls 15 to 30 yards, so it isn't a carry number.
+ * Clubs whose real carry differs from the bag by 5 yards or more, with
+ * enough shots to trust. GPS measures where the ball stopped, so a little
+ * is taken off for roll. Woods, hybrids and long irons roll too much for
+ * that to be reliable and are never suggested, and a change is capped at
+ * 20% so a run of half swings can't wreck the bag.
  */
 export function distanceSuggestions(bag: Club[], stats: ClubStats[]): DistanceSuggestion[] {
   const out: DistanceSuggestion[] = []
   for (const club of bag) {
     const s = statsForClub(stats, club)
-    if (!s || s.count < MIN_SHOTS || isWood(club.name)) continue
-    const yards = Math.round(s.average)
-    if (Math.abs(yards - club.carry) >= 5) out.push({ club, stats: s, yards, includesRoll: false })
+    const roll = rollYards(club.name)
+    const need = isWedge(club.name) ? MIN_WEDGE_SHOTS : MIN_SHOTS
+    if (!s || roll === undefined || s.count < need || club.carry <= 0) continue
+    const yards = Math.round(s.average - roll)
+    if (Math.abs(yards - club.carry) < 5 || Math.abs(yards - club.carry) > club.carry * 0.2) continue
+    if (yards < 20 || yards > 400) continue
+    out.push({ club, stats: s, yards, roll })
   }
   return out
 }
@@ -204,10 +247,12 @@ export function distanceSuggestions(bag: Club[], stats: ClubStats[]): DistanceSu
 /** Fairway results from rounds played in the app and imported totals. */
 export function fairwayCounts(scores: HoleScore[][], history: PastRound[]): MissCounts {
   const c: MissCounts = { hit: 0, left: 0, right: 0, short: 0, long: 0, tracked: 0 }
+  const valid = ['hit', 'left', 'right', 'short', 'long'] as const
   for (const s of scores.flat()) {
-    if (!s.fairway) continue
+    const f = valid.find((v) => v === s.fairway)
+    if (!f) continue
     c.tracked++
-    c[s.fairway === 'hit' ? 'hit' : s.fairway]++
+    c[f]++
   }
   for (const r of history) add(c, r.fairways)
   return c
@@ -233,18 +278,18 @@ export type Side = 'left' | 'right'
 export type Depth = 'short' | 'long'
 
 /**
- * Which way you miss, when one side clearly wins: at least 8 misses, and
+ * Which way you miss, when one side clearly wins: at least 20 misses, and
  * the bigger side has half as many again as the other.
  */
 export function missSide(c: Pick<MissCounts, 'left' | 'right'>): Side | undefined {
-  if (c.left + c.right < 8) return undefined
+  if (c.left + c.right < 20) return undefined
   if (c.right >= c.left * 1.5 && c.right - c.left >= 3) return 'right'
   if (c.left >= c.right * 1.5 && c.left - c.right >= 3) return 'left'
   return undefined
 }
 
 export function missDepth(c: Pick<MissCounts, 'short' | 'long'>): Depth | undefined {
-  if (c.short + c.long < 8) return undefined
+  if (c.short + c.long < 12) return undefined
   if (c.short >= c.long * 1.5 && c.short - c.long >= 3) return 'short'
   if (c.long >= c.short * 1.5 && c.long - c.short >= 3) return 'long'
   return undefined
@@ -259,14 +304,28 @@ export interface ClubTip {
   takeMore: boolean
 }
 
+/**
+ * A left/right pattern that's real, not noise: enough shots, and an average
+ * miss clearly bigger than the scatter (more than two standard errors).
+ */
+export function realLateral(stats: ClubStats | undefined): number | undefined {
+  if (!stats || stats.aimed < MIN_AIMED || stats.lateral === undefined || stats.lateralSpread === undefined) return undefined
+  if (Math.abs(stats.lateral) < MIN_TENDENCY_YARDS) return undefined
+  if (Math.abs(stats.lateral) <= (2 * stats.lateralSpread) / Math.sqrt(stats.aimed)) return undefined
+  return stats.lateral
+}
+
 /** What the caddy should allow for with this club, from your shots and rounds. */
 export function clubTip(stats: ClubStats | undefined, greens: MissCounts, clubName: string): ClubTip {
   const tip: ClubTip = { aimYards: 0, takeMore: false }
-  if (stats && stats.aimed >= MIN_SHOTS && stats.lateral !== undefined && Math.abs(stats.lateral) >= MIN_TENDENCY_YARDS) {
-    tip.aimYards = -Math.round(stats.lateral)
-    tip.reason = `You miss your ${clubName} ${Math.abs(Math.round(stats.lateral))} yd ${stats.lateral > 0 ? 'right' : 'left'} on average`
+  const lat = realLateral(stats)
+  if (lat !== undefined) {
+    // Shift the aim a little toward the fat side, never the whole miss:
+    // a wide scatter still has to fit on the green.
+    tip.aimYards = -Math.sign(lat) * Math.min(MAX_MISS_AIM_YARDS, Math.round(Math.abs(lat)))
+    tip.reason = `You miss your ${clubName} ${Math.abs(Math.round(lat))} yd ${lat > 0 ? 'right' : 'left'} on average`
   }
-  const clubShort = stats && stats.aimed >= MIN_SHOTS && stats.depth !== undefined && stats.depth <= -MIN_TENDENCY_YARDS
+  const clubShort = stats && stats.aimed >= MIN_AIMED && stats.depth !== undefined && stats.depth <= -MIN_TENDENCY_YARDS
   tip.takeMore = Boolean(clubShort) || missDepth(greens) === 'short'
   return tip
 }
@@ -287,17 +346,17 @@ export function insights(fairways: MissCounts, greens: MissCounts, stats: ClubSt
     const other = side === 'left' ? 'right' : 'left'
     out.push({
       title: `Off the tee you miss ${side}`,
-      detail: `${pct(fairways[side], fwMisses)}% of your missed fairways go ${side} (${fairways[side]} ${side}, ${fairways[other]} ${other}). Aim at the ${other} side of the fairway, and favour the ${other} side of trouble.`,
+      detail: `${pct(fairways[side], fwMisses)}% of your missed fairways go ${side} (${fairways[side]} ${side}, ${fairways[other]} ${other}). Aim down the ${other} side of the fairway, and keep trouble on the ${side} out of play.`,
     })
   }
   const depth = missDepth(greens)
   if (depth) {
     const other = depth === 'short' ? 'long' : 'short'
     out.push({
-      title: depth === 'short' ? 'You come up short of greens' : 'You go long on approach shots',
+      title: depth === 'short' ? 'Most of your missed greens are short' : 'Most of your missed greens are long',
       detail:
         depth === 'short'
-          ? `You missed short ${greens.short} times and long ${greens.long}. When you're between clubs, take the longer one. The caddy does this for you now.`
+          ? `You missed short ${greens.short} times and long ${greens.long}. When you're between clubs, take the longer one. The caddy does this for you, except downwind or downhill.`
           : `You missed long ${greens.long} times and short ${greens[other]}. When you're between clubs, take the shorter one.`,
     })
   }
@@ -308,19 +367,20 @@ export function insights(fairways: MissCounts, greens: MissCounts, stats: ClubSt
       detail: `${greens[greenSide]} of your missed greens were ${greenSide}, ${greens[greenSide === 'left' ? 'right' : 'left']} the other way. Aim a little ${greenSide === 'left' ? 'right' : 'left'} of the flag, toward the fat side.`,
     })
   }
+  if (!side && fwMisses >= 20 && fairways.tracked) {
+    out.push({
+      title: 'You miss fairways both ways',
+      detail: `${fairways.left} left and ${fairways.right} right. Play to the widest part of the fairway, and take less than driver where it's tight.`,
+    })
+  }
   for (const s of stats) {
-    if (s.aimed >= MIN_SHOTS && s.lateral !== undefined && Math.abs(s.lateral) >= 6) {
+    const lat = realLateral(s)
+    if (lat !== undefined && Math.abs(lat) >= 6) {
       out.push({
-        title: `${s.name}: ${Math.abs(Math.round(s.lateral))} yd ${s.lateral > 0 ? 'right' : 'left'}`,
-        detail: `Over ${s.aimed} shots your ${s.name} finished ${Math.abs(Math.round(s.lateral))} yd ${s.lateral > 0 ? 'right' : 'left'} of where you aimed, on average. The caddy allows for it in the aim.`,
+        title: `${s.name}: ${Math.abs(Math.round(lat))} yd ${lat > 0 ? 'right' : 'left'}`,
+        detail: `Over ${s.aimed} shots your ${s.name} finished ${Math.abs(Math.round(lat))} yd ${lat > 0 ? 'right' : 'left'} of where you aimed, on average. The caddy aims a little ${lat > 0 ? 'left' : 'right'} to allow for it.`,
       })
     }
-  }
-  if (fairways.tracked >= 14) {
-    out.push({ title: `Fairways: ${pct(fairways.hit, fairways.tracked)}%`, detail: `${fairways.hit} of ${fairways.tracked} fairways hit.` })
-  }
-  if (greens.tracked >= 18) {
-    out.push({ title: `Greens in regulation: ${pct(greens.hit, greens.tracked)}%`, detail: `${greens.hit} of ${greens.tracked} greens hit in regulation.` })
   }
   return out
 }

@@ -61,11 +61,11 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
 
   // What your own shots and rounds say: computed only when they change.
   const learned = useMemo(() => {
-    const stats = clubStats(data.shots)
+    const stats = clubStats(data.shots, data.bag)
     const greens = greenCounts(data.history)
     const teeMiss = missSide(fairwayCounts(data.rounds.map((r) => r.scores), data.history))
     return { stats, greens, teeMiss, shortOfGreens: missDepth(greens) === 'short' }
-  }, [data.shots, data.history, data.rounds])
+  }, [data.shots, data.bag, data.history, data.rounds])
 
   const result = caddyAdvice(data, view, player, loc.quality, target, { weather, fromFt, toFt, preferLonger: learned.shortOfGreens })
   return { ...result, learned }

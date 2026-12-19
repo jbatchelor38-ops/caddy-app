@@ -36,7 +36,16 @@ export function defaults(): AppData {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const isLngLat = (v: unknown) =>
-  Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+  Array.isArray(v) &&
+  v.length === 2 &&
+  v.every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+  Math.abs(v[0] as number) <= 180 &&
+  Math.abs(v[1] as number) <= 90
+
+/** Bigger than any real golfer's history: a file with more is damaged. */
+const MAX_SHOTS = 50000
+const MAX_HISTORY = 5000
+const inRange = (v: unknown, lo: number, hi: number): v is number => finite(v) && v >= lo && v <= hi
 
 function validCourse(c: unknown): c is Course {
   return (
@@ -72,16 +81,16 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const optNum = (v: unknown) => (finite(v) ? v : undefined)
 
 function cleanShot(s: unknown): Shot | undefined {
-  if (!isObj(s) || typeof s.id !== 'string' || typeof s.clubName !== 'string' || !isLngLat(s.from) || !finite(s.at)) return undefined
+  if (!isObj(s) || typeof s.id !== 'string' || s.id.length > 80 || typeof s.clubName !== 'string' || !isLngLat(s.from) || !finite(s.at)) return undefined
   if (s.source !== 'app' && s.source !== '18birdies') return undefined
   const shot: Shot = { id: s.id, source: s.source, at: s.at, clubName: s.clubName.slice(0, 40), from: s.from as LngLat }
-  if (typeof s.roundId === 'string') shot.roundId = s.roundId
-  if (finite(s.hole)) shot.hole = s.hole
-  if (typeof s.clubId === 'string') shot.clubId = s.clubId
+  if (typeof s.roundId === 'string' && s.roundId.length <= 80) shot.roundId = s.roundId
+  if (inRange(s.hole, 0, 27)) shot.hole = s.hole
+  if (typeof s.clubId === 'string' && s.clubId.length <= 80) shot.clubId = s.clubId
   if (isLngLat(s.to)) shot.to = s.to as LngLat
   if (isLngLat(s.aim)) shot.aim = s.aim as LngLat
-  if (finite(s.aimYards)) shot.aimYards = s.aimYards
-  if (finite(s.playsLike)) shot.playsLike = s.playsLike
+  if (inRange(s.aimYards, 1, 600)) shot.aimYards = s.aimYards
+  if (inRange(s.playsLike, 1, 600)) shot.playsLike = s.playsLike
   if (s.excluded === true) shot.excluded = true
   return shot
 }
@@ -89,13 +98,13 @@ function cleanShot(s: unknown): Shot | undefined {
 function cleanMiss(m: unknown): MissCounts | undefined {
   if (!isObj(m)) return undefined
   const keys = ['hit', 'left', 'right', 'short', 'long', 'tracked'] as const
-  if (!keys.every((k) => finite(m[k]) && (m[k] as number) >= 0)) return undefined
+  if (!keys.every((k) => inRange(m[k], 0, 27))) return undefined
   return Object.fromEntries(keys.map((k) => [k, m[k]])) as unknown as MissCounts
 }
 
 function cleanPastRound(r: unknown): PastRound | undefined {
-  if (!isObj(r) || typeof r.id !== 'string' || r.source !== '18birdies' || !finite(r.at) || !finite(r.strokes)) return undefined
-  if (!Array.isArray(r.holeStrokes) || !r.holeStrokes.every((h) => h === null || finite(h))) return undefined
+  if (!isObj(r) || typeof r.id !== 'string' || r.id.length > 80 || r.source !== '18birdies' || !finite(r.at) || !inRange(r.strokes, 0, 300)) return undefined
+  if (!Array.isArray(r.holeStrokes) || r.holeStrokes.length > 27 || !r.holeStrokes.every((h) => h === null || inRange(h, 0, 30))) return undefined
   const p: PastRound = {
     id: r.id,
     source: '18birdies',
@@ -152,12 +161,12 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     if (ok.length) d.bag = ok
   }
   if (Array.isArray(src.shots)) {
-    const ok = src.shots.map(cleanShot).filter((s): s is Shot => Boolean(s))
+    const ok = src.shots.slice(0, MAX_SHOTS).map(cleanShot).filter((s): s is Shot => Boolean(s))
     if (ok.length < src.shots.length) dropped.push(`${src.shots.length - ok.length} shot(s)`)
     d.shots = ok
   }
   if (Array.isArray(src.history)) {
-    const ok = src.history.map(cleanPastRound).filter((r): r is PastRound => Boolean(r))
+    const ok = src.history.slice(0, MAX_HISTORY).map(cleanPastRound).filter((r): r is PastRound => Boolean(r))
     if (ok.length < src.history.length) dropped.push(`${src.history.length - ok.length} past round(s)`)
     d.history = ok
   }

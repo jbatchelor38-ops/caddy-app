@@ -1,4 +1,4 @@
-import { matchClub } from '../domain/learning'
+import { clubCode, matchClub } from '../domain/learning'
 import type { Club, LngLat, MissCounts, PastRound, Shot } from '../domain/types'
 
 /**
@@ -83,18 +83,49 @@ function misses(stats: Obj, prefix: 'fairway' | 'gir'): MissCounts | undefined {
     const entered = m.hit + m.left + m.right + m.short + m.long
     return entered > 0 ? { ...m, tracked: Math.min(entered, tracked) } : undefined
   }
-  // A green missed with no chance (after a penalty, say) is still a miss, so
-  // every hole counts here.
-  return { hit: get('gir'), left: get('girLefts'), right: get('girRights'), short: get('girShorts'), long: get('girLongs'), tracked }
+  const m = { hit: get('gir'), left: get('girLefts'), right: get('girRights'), short: get('girShorts'), long: get('girLongs') }
+  // girHoleCount counts every hole, entered or not. Count the holes with a
+  // result, plus greens you had no chance at (after a penalty, say), which
+  // are misses with no direction.
+  const entered = m.hit + m.left + m.right + m.short + m.long + get('girNoChances')
+  return entered > 0 ? { ...m, tracked: Math.min(entered, tracked) } : undefined
 }
 
 /** Timestamps in the file are milliseconds; accept seconds too. */
 const ms = (t: number) => (t < 1e11 ? t * 1000 : t)
+/** Golf GPS started around 2000; nothing comes from the future. */
+const plausibleTime = (t: number) => t > 946_684_800_000 && t < Date.now() + 86_400_000
+const inRange = (v: number | undefined, lo: number, hi: number) => (v !== undefined && v >= lo && v <= hi ? v : undefined)
+
+/** More than any golfer's account holds; a bigger file isn't one of these. */
+export const MAX_IMPORT_ROUNDS = 3000
+export const MAX_IMPORT_SHOTS = 30000
+/** A shot longer than this is a GPS glitch. */
+const MAX_SHOT_YARDS = 450
+const MAX_UNMATCHED_LISTED = 10
+
+/** Bag order, longest first, so the clubs not in your bag read naturally. */
+function bagOrder(name: string): number {
+  const c = clubCode(name)
+  if (c === 'driver') return 0
+  const n = Number(c.match(/^(\d+)/)?.[1] ?? 0)
+  if (/w$/.test(c)) return 10 + n
+  if (/h$/.test(c)) return 30 + n
+  if (/i$/.test(c)) return 50 + n
+  return ({ pw: 70, gw: 71, sw: 72, lw: 73 } as Record<string, number>)[c] ?? 90
+}
+
+const yardsApart = (a: LngLat, b: LngLat) => {
+  const dLat = (b[1] - a[1]) * 121_643
+  const dLng = (b[0] - a[0]) * 121_643 * Math.cos((a[1] * Math.PI) / 180)
+  return Math.hypot(dLat, dLng)
+}
 
 export function parse18Birdies(json: unknown, bag: Club[]): Import18Result {
   if (!is18BirdiesFile(json)) throw new NotAn18BirdiesFile()
   const my = (json as { myData: Obj }).myData
   const rounds = (my.activityData as { rounds: unknown[] }).rounds
+  if (rounds.length > MAX_IMPORT_ROUNDS) throw new Error(`This file has ${rounds.length} rounds, more than the ${MAX_IMPORT_ROUNDS} the app can take at once.`)
 
   // Course names, by 18Birdies' club id.
   const courseNames = new Map<string, string>()
@@ -106,18 +137,21 @@ export function parse18Birdies(json: unknown, bag: Club[]): Import18Result {
 
   const result: Import18Result = { history: [], shots: [], unmatchedClubs: [], skipped: 0 }
   const unmatched = new Set<string>()
+  const seen = new Set<string>()
 
   for (const r of rounds) {
     const id = isObj(r) ? str(r.id) : undefined
-    const at = isObj(r) ? num(r.timestamp) : undefined
+    const rawAt = isObj(r) ? num(r.timestamp) : undefined
+    const at = rawAt !== undefined && plausibleTime(ms(rawAt)) ? rawAt : undefined
     const holes = isObj(r) && Array.isArray(r.holeStrokes) ? r.holeStrokes : undefined
-    if (!isObj(r) || !id || at === undefined || !holes || (holes.length !== 9 && holes.length !== 18)) {
+    if (!isObj(r) || !id || id.length > 64 || seen.has(id) || at === undefined || !holes || (holes.length !== 9 && holes.length !== 18)) {
       result.skipped++
       continue
     }
+    seen.add(id)
     const holeStrokes = holes.map((h) => (num(h) && (h as number) > 0 && (h as number) < 20 ? (h as number) : null))
     const played = holeStrokes.filter((h) => h !== null).length
-    const strokes = num(r.strokes) ?? holeStrokes.reduce<number>((a, h) => a + (h ?? 0), 0)
+    const strokes = inRange(num(r.strokes), 1, 250) ?? holeStrokes.reduce<number>((a, h) => a + (h ?? 0), 0)
     const stats = isObj(r.stats) ? r.stats : {}
     const clubId = isObj(r.clubId) ? str(r.clubId.id) : str(r.clubId)
     const past: PastRound = {
@@ -128,7 +162,7 @@ export function parse18Birdies(json: unknown, bag: Club[]): Import18Result {
       holeStrokes,
       strokes,
     }
-    const toPar = num(r.score)
+    const toPar = inRange(num(r.score), -40, 200)
     if (toPar !== undefined) past.toPar = toPar
     const fairways = misses(stats, 'fairway')
     if (fairways) past.fairways = fairways
@@ -137,19 +171,21 @@ export function parse18Birdies(json: unknown, bag: Club[]): Import18Result {
     // 18Birdies doesn't say how many holes had putts entered (that count is
     // always 0), so a total under one putt a hole means putts stopped being
     // entered partway: leave those out rather than make putting look great.
-    const putts = num(stats.putts)
+    const putts = inRange(num(stats.putts), 0, 150)
     if (putts !== undefined && played > 0 && putts >= played) past.putts = putts
     const hcp = Number(str(r.roundHandicap))
-    if (str(r.roundHandicap) && Number.isFinite(hcp)) past.handicap = hcp
+    if (str(r.roundHandicap) && Number.isFinite(hcp) && hcp >= -10 && hcp <= 60) past.handicap = hcp
     result.history.push(past)
 
     const entries = Array.isArray(r.shotEntries) ? r.shotEntries : []
     entries.forEach((s, i) => {
-      if (!isObj(s)) return
+      if (!isObj(s) || result.shots.length >= MAX_IMPORT_SHOTS) return
+      const type = isObj(s.stickTypeAndNumber) ? str(s.stickTypeAndNumber.type)?.toUpperCase() : undefined
+      if (!type || !['DRIVER', 'WOOD', 'HYBRID', 'IRON', 'WEDGE'].includes(type)) return
       const name = stickName(s.stickTypeAndNumber)
       const from = point(s.startPoint)
       const to = point(s.endPoint)
-      if (!name || !from || !to || name === 'Putter') return
+      if (!name || !from || !to || yardsApart(from, to) > MAX_SHOT_YARDS) return
       const club = matchClub(name, bag)
       if (!club) unmatched.add(name)
       const shot: Shot = {
@@ -161,14 +197,16 @@ export function parse18Birdies(json: unknown, bag: Club[]): Import18Result {
         from,
         to,
       }
-      const hole = num(s.holeNumber)
+      const hole = inRange(num(s.holeNumber), 1, 27)
       if (hole !== undefined) shot.hole = hole
+      const shotAt = num(s.timestamp)
+      if (shotAt === undefined || !plausibleTime(ms(shotAt))) shot.at = ms(at)
       if (club) shot.clubId = club.id
       result.shots.push(shot)
     })
   }
 
-  result.unmatchedClubs = [...unmatched].sort()
+  result.unmatchedClubs = [...unmatched].sort((a, b) => bagOrder(a) - bagOrder(b) || a.localeCompare(b)).slice(0, MAX_UNMATCHED_LISTED)
   const times = result.history.map((h) => h.at)
   if (times.length) {
     result.firstAt = Math.min(...times)

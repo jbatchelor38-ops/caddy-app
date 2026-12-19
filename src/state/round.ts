@@ -92,7 +92,10 @@ export function caddyAdvice(
 
   // Into the wind (or the gusts), between two clubs: take the longer one and swing easy.
   const windUp = Boolean(pl && ((pl.headMph ?? 0) >= CLUB_UP_HEAD_MPH || pl.gustPlaysLike))
-  const clubUpReason: 'wind' | 'tendency' | undefined = windUp ? 'wind' : cond.preferLonger ? 'tendency' : undefined
+  // Your habit of coming up short counts too, but not downwind or downhill,
+  // where the longer club is how balls end up over the green.
+  const helping = Boolean(pl && ((pl.headMph ?? 0) <= -5 || (pl.riseFt ?? 0) <= -15))
+  const clubUpReason: 'wind' | 'tendency' | undefined = windUp ? 'wind' : cond.preferLonger && !helping ? 'tendency' : undefined
   const clubUp = Boolean(clubUpReason)
   if (advice?.kind === 'between' && advice.club && advice.alternative && clubUp && advice.alternative.carry > advice.club.carry) {
     advice = { ...advice, club: advice.alternative, alternative: advice.club, label: `${advice.alternative.name} or ${advice.club.name}` }

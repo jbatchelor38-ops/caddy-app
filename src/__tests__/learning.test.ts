@@ -6,7 +6,7 @@ import type { LngLat, Shot } from '../domain/types'
 import { offset } from '../geo/geo'
 import { userDataSignature } from '../state/backup'
 import { defaults, sanitize } from '../state/data'
-import { logShot, markShot, pendingShot } from '../state/game'
+import { justLogged, logShot, markShot, pendingShot, undoShot } from '../state/game'
 import { yardsBetween } from '../geo/geo'
 
 // Made-up data only: a field in the middle of nowhere, invented ids.
@@ -71,26 +71,52 @@ describe('club stats', () => {
   })
   it('learns a miss to the right and tells the caddy to aim left', () => {
     const aim = offset(ORIGIN, yd(150), 0)
-    const shots = [6, 7, 5, 8, 6].map((deg) => shot({ yards: 150, bearing: deg, aim, aimYards: 150 }))
-    const [s] = clubStats(shots)
+    const degs = [6, 7, 5, 8, 6, 4, 7, 5, 6, 8]
+    const none = { hit: 0, left: 0, right: 0, short: 0, long: 0, tracked: 0 }
+    // Five shots isn't a pattern yet.
+    const [early] = clubStats(degs.slice(0, 5).map((deg) => shot({ yards: 150, bearing: deg, aim, aimYards: 150 })))
+    expect(clubTip(early, none, '7 Iron').aimYards).toBe(0)
+    const [s] = clubStats(degs.map((deg) => shot({ yards: 150, bearing: deg, aim, aimYards: 150 })))
     expect(s.lateral).toBeGreaterThan(12)
-    const tip = clubTip(s, { hit: 0, left: 0, right: 0, short: 0, long: 0, tracked: 0 }, '7 Iron')
-    expect(tip.aimYards).toBeLessThan(-12)
+    const tip = clubTip(s, none, '7 Iron')
+    // Aim a little left, never the whole 16 yards.
+    expect(tip.aimYards).toBe(-5)
     expect(tip.reason).toMatch(/right on average/)
+  })
+  it("doesn't call a wide scatter a miss", () => {
+    const aim = offset(ORIGIN, yd(150), 0)
+    const degs = [12, -6, 10, -8, 14, -4, 11, -9, 13, -3]
+    const [s] = clubStats(degs.map((deg) => shot({ yards: 150, bearing: deg, aim, aimYards: 150 })))
+    expect(clubTip(s, { hit: 0, left: 0, right: 0, short: 0, long: 0, tracked: 0 }, '7 Iron').aimYards).toBe(0)
+  })
+  it('judges chips against the bag, so they never drag a wedge down', () => {
+    const bag = defaultBag()
+    const pw = bag.find((c) => clubCode(c.name) === 'pw')!
+    const full = Array.from({ length: 10 }, (_, i) => shot({ yards: pw.carry - 12 + (i % 3), clubName: pw.name }))
+    const chips = [30, 25, 40, 35, 28, 33, 45, 30, 27, 38, 31, 29].map((y) => shot({ yards: y, clubName: pw.name }))
+    const [s] = clubStats([...full, ...chips], bag)
+    expect(s.count).toBe(10)
+    expect(s.dropped).toBe(12)
+    expect(s.average).toBeGreaterThan(pw.carry - 13)
+    // Nine full wedges isn't enough to change the bag.
+    expect(distanceSuggestions(bag, clubStats(full.slice(0, 9), bag))).toEqual([])
+    expect(distanceSuggestions(bag, clubStats(full, bag)).map((x) => x.club.name)).toEqual([pw.name])
   })
   it('suggests a new bag distance only with enough shots, never for woods', () => {
     const bag = defaultBag()
     const irons = [140, 142, 141, 139, 143].map((y) => shot({ yards: y }))
     const drives = [260, 262, 258, 261, 259].map((y) => shot({ yards: y, clubName: 'Driver' }))
-    const s = distanceSuggestions(bag, clubStats([...irons, ...drives]))
-    expect(s.map((x) => [x.club.name, x.yards])).toEqual([['7 Iron', 141]])
+    const s = distanceSuggestions(bag, clubStats([...irons, ...drives], bag))
+    // GPS says where it stopped: 5 yards come off for roll.
+    expect(s.map((x) => [x.club.name, x.yards])).toEqual([['7 Iron', 136]])
     expect(distanceSuggestions(bag, clubStats(irons.slice(0, 4)))).toEqual([])
   })
 })
 
 describe('tendencies', () => {
   it('calls a side only when it clearly wins', () => {
-    expect(missSide({ left: 3, right: 10 })).toBe('right')
+    expect(missSide({ left: 3, right: 10 })).toBeUndefined()
+    expect(missSide({ left: 8, right: 20 })).toBe('right')
     expect(missSide({ left: 9, right: 11 })).toBeUndefined()
     expect(missSide({ left: 1, right: 4 })).toBeUndefined()
     expect(missDepth({ short: 30, long: 10 })).toBe('short')
@@ -100,7 +126,7 @@ describe('tendencies', () => {
     const gr = { hit: 10, left: 10, right: 12, short: 40, long: 8, tracked: 80 }
     const titles = insights(fw, gr, []).map((i) => i.title)
     expect(titles).toContain('Off the tee you miss right')
-    expect(titles).toContain('You come up short of greens')
+    expect(titles).toContain('Most of your missed greens are short')
     expect(clubTip(undefined, gr, '7 Iron').takeMore).toBe(true)
   })
   it('averages the last 10 full rounds', () => {
@@ -176,6 +202,26 @@ describe('18Birdies import', () => {
     expect(JSON.stringify(r)).not.toMatch(/not-read/)
   })
 
+  it('counts only greens with a result, and no-chance greens as misses', () => {
+    const file = fakeArchive()
+    const rounds = file.myData.activityData.rounds as Record<string, unknown>[]
+    rounds[0].stats = { gir: 3, girLefts: 1, girRights: 2, girShorts: 2, girLongs: 0, girNoChances: 2, girHoleCount: 18 }
+    const a = parse18Birdies(file, bag).history[0]
+    expect(a.greens).toEqual({ hit: 3, left: 1, right: 2, short: 2, long: 0, tracked: 10 })
+  })
+
+  it('skips repeated or broken rounds and wild shots', () => {
+    const file = fakeArchive()
+    const rounds = file.myData.activityData.rounds as Record<string, unknown>[]
+    rounds.push({ ...rounds[0] }, { ...rounds[0], id: 'x'.repeat(100) }, { ...rounds[0], id: 'future', timestamp: Date.now() + 1e10 })
+    const entries = rounds[0].shotEntries as Record<string, unknown>[]
+    entries.push({ ...entries[0], endPoint: { latitude: 41, longitude: -100 } })
+    const r = parse18Birdies(file, bag)
+    expect(r.history).toHaveLength(3)
+    expect(r.skipped).toBe(4)
+    expect(r.shots).toHaveLength(2)
+  })
+
   it('refuses a file that is something else', () => {
     expect(is18BirdiesFile({ app: 'caddy' })).toBe(false)
     expect(() => parse18Birdies({ app: 'caddy' }, bag)).toThrow(NotAn18BirdiesFile)
@@ -206,20 +252,47 @@ describe('logging shots in a round', () => {
   it('finishes the last shot where the next one starts', () => {
     let d = defaults()
     d = logShot(d, round, { club, from: ORIGIN, aim: offset(ORIGIN, yd(150), 0), aimYards: 150, playsLike: 158, hole: 0 }, yardsBetween)
-    expect(pendingShot(d, round)?.clubName).toBe('7 Iron')
+    expect(pendingShot(d, round, 0)?.clubName).toBe('7 Iron')
     const next = offset(ORIGIN, yd(146), 3)
     d = logShot(d, round, { club: defaultBag()[11], from: next, hole: 0 }, yardsBetween)
     expect(d.shots[0].to).toEqual(next)
     expect(d.shots).toHaveLength(2)
-    expect(pendingShot(d, round, Date.now() + 60 * 60 * 1000)).toBeUndefined()
+    expect(pendingShot(d, round, 0, Date.now() + 60 * 60 * 1000)).toBeUndefined()
     d = markShot(d, d.shots[1].id, offset(next, 20, 0))
-    expect(pendingShot(d, round)).toBeUndefined()
+    expect(pendingShot(d, round, 0)).toBeUndefined()
   })
 
   it("doesn't join shots that are too far apart to be one shot", () => {
     let d = logShot(defaults(), round, { club, from: ORIGIN, hole: 0 }, yardsBetween)
-    d = logShot(d, round, { club, from: offset(ORIGIN, yd(600), 0), hole: 1 }, yardsBetween)
+    d = logShot(d, round, { club, from: offset(ORIGIN, yd(600), 0), hole: 0 }, yardsBetween)
     expect(d.shots[0].to).toBeUndefined()
+  })
+
+  it('never joins a shot to one on the next hole', () => {
+    let d = logShot(defaults(), round, { club, from: ORIGIN, hole: 1 }, yardsBetween)
+    expect(pendingShot(d, round, 2)).toBeUndefined()
+    d = logShot(d, round, { club, from: offset(ORIGIN, yd(60), 90), hole: 2 }, yardsBetween)
+    expect(d.shots[0].to).toBeUndefined()
+  })
+
+  it('shows the shot you just logged, with its own club, until you walk away', () => {
+    const iron = defaultBag()[5]
+    let d = logShot(defaults(), round, { club: iron, from: ORIGIN, hole: 3 }, yardsBetween)
+    expect(justLogged(d, round, 3, offset(ORIGIN, yd(4), 0), yardsBetween)?.clubName).toBe(iron.name)
+    expect(justLogged(d, round, 3, offset(ORIGIN, yd(40), 0), yardsBetween)).toBeUndefined()
+    d = markShot(d, d.shots[0].id, offset(ORIGIN, yd(150), 0))
+    expect(justLogged(d, round, 3, ORIGIN, yardsBetween)).toBeUndefined()
+  })
+
+  it('undo takes the shot back and un-finishes the one before', () => {
+    let d = logShot(defaults(), round, { club, from: ORIGIN, hole: 0 }, yardsBetween)
+    const next = offset(ORIGIN, yd(150), 0)
+    d = logShot(d, round, { club, from: next, hole: 0 }, yardsBetween)
+    expect(d.shots[0].to).toEqual(next)
+    d = undoShot(d, d.shots[1].id)
+    expect(d.shots).toHaveLength(1)
+    expect(d.shots[0].to).toBeUndefined()
+    expect(pendingShot(d, round, 0)?.id).toBe(d.shots[0].id)
   })
 })
 

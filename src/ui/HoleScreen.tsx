@@ -136,7 +136,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
   const { advice, farAway, playsLike } = useCaddy(view)
-  const pending = pendingShot(data, round)
+  const pending = pendingShot(data, round, idx + 1)
 
   // Look up the height of every tee and green in this round while there's
   // signal: once per round, and again when mapping moves a spot.
@@ -313,19 +313,22 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                   </span>
                 </p>
               )}
-              {pending && (
-                <div className="pending-shot">
-                  <span className="small">
-                    Your {pending.clubName}
-                    {player && trusted ? `: ${dist(pending.from) ?? '–'} ${u} from where you hit` : ''}
-                  </span>
-                  <button
-                    className="btn-small"
-                    disabled={!player || !trusted || yardsBetween(pending.from, player) < 5}
-                    onClick={() => player && update((d) => markShot(d, pending.id, player))}
-                  >Ball's Here</button>
-                </div>
-              )}
+              {pending && (() => {
+                const canMark = Boolean(player && trusted && !fix?.simulated && yardsBetween(pending.from, player) >= 5)
+                return (
+                  <div className="pending-shot">
+                    <span className="small">
+                      Your {pending.clubName}
+                      {player && trusted && !fix?.simulated ? `: ${dist(pending.from) ?? '–'} ${u} from where you hit` : ''}
+                    </span>
+                    <button
+                      className="btn-small"
+                      disabled={!canMark}
+                      onClick={() => player && canMark && update((d) => markShot(d, pending.id, player))}
+                    >{canMark ? "Ball's Here" : fix?.simulated ? 'Needs GPS' : 'Walk to your ball'}</button>
+                  </div>
+                )
+              })()}
               <button className="btn-filled" onClick={onAskCaddy}><SparkleIcon size={20} /> Ask Caddy</button>
             </>
           )}

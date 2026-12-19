@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { clubTip, MIN_SHOTS, statsForClub } from '../domain/learning'
+import { clubTip, MIN_AIMED, MIN_SHOTS, realLateral, statsForClub } from '../domain/learning'
 import { aimSide, describeWind, makesNoDifference } from '../domain/playsLike'
 import type { PlaysLike } from '../domain/playsLike'
-import type { Club, Units } from '../domain/types'
+import type { Club, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
-import { logShot, pendingShot, removeShot } from '../state/game'
+import { justLogged, logShot, pendingShot, undoShot } from '../state/game'
 import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
@@ -59,12 +59,12 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
   const { data, update } = useStore()
   const { loc, target, weather, weatherStatus, refreshWeather } = useLive()
   const { hole, idx } = view
-  const [logged, setLogged] = useState<string | undefined>()
+  const round = data.rounds.find((r) => r.id === data.activeRoundId)
   const units = data.settings.units
   const u = unitShort(units)
   const d = (y: number) => `${inUnits(y, units)} ${u}`
   const player = loc.fix?.position
-  const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, onTee } = useCaddy(view)
+  const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned } = useCaddy(view)
   const middle = greenMiddle(hole.green)
   const show = (to?: [number, number]) => (player && to ? `${displayDistance(player, to, units)} ${u}` : '–')
   const good = loc.quality === 'good'
@@ -181,54 +181,51 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
         </>
       )}
 
-      {chosen && good && !farAway && player && (
+      {chosen && good && !farAway && player && !loc.fix?.simulated && pickYards !== undefined && pickYards >= LOG_MIN_YARDS && (
         <LogShot
           clubName={chosen.name}
-          logged={logged}
+          logged={justLogged(data, round, idx + 1, player, yardsBetween)}
           onLog={() => {
-            const aimAt = target ?? middle
-            const round = data.rounds.find((r) => r.id === data.activeRoundId)
             if (!round) return
-            update((d) => {
-              const next = logShot(d, round, {
+            // Only record an aim the shot was really played at: a spot you
+            // tapped, or the green when this club can reach it. A drive or
+            // lay-up "aimed at the green" would read as a huge miss.
+            const aimAt = target ?? middle
+            const aimYards = aimAt ? yardsBetween(player, aimAt) : undefined
+            const realAim = aimAt && aimYards !== undefined && (target || Math.abs(aimYards - chosen.carry) <= chosen.carry * 0.15)
+            update((d) =>
+              logShot(d, round, {
                 club: chosen,
                 from: player,
-                aim: aimAt,
-                aimYards: aimAt ? yardsBetween(player, aimAt) : undefined,
-                playsLike: pl?.playsLike,
+                ...(realAim ? { aim: aimAt, aimYards, playsLike: pl?.playsLike } : {}),
                 hole: idx + 1,
-              }, yardsBetween)
-              setLogged(next.shots[next.shots.length - 1].id)
-              return next
-            })
+              }, yardsBetween),
+            )
           }}
-          onUndo={() => {
-            if (logged) update((d) => removeShot(d, logged))
-            setLogged(undefined)
-          }}
-          pending={Boolean(pendingShot(data, data.rounds.find((r) => r.id === data.activeRoundId)))}
+          onUndo={(id) => update((d) => undoShot(d, id))}
+          pending={Boolean(pendingShot(data, round, idx + 1))}
         />
       )}
 
-      {chosen && myStats && myStats.count > 0 && (
+      {chosen && myStats && myStats.count >= 3 && (
         <>
           <span className="group-label">Your {chosen.name}</span>
           <div className="group">
             <div className="row-item">
-              <span>Goes on average</span>
+              <span>Your real average (GPS, with roll)</span>
               <b>{d(myStats.average)}{myStats.count < MIN_SHOTS ? ' (early read)' : ''}</b>
             </div>
-            {myStats.aimed >= MIN_SHOTS && myStats.lateral !== undefined && (
+            {myStats.aimed >= MIN_AIMED && myStats.lateral !== undefined && (
               <div className="row-item">
                 <span>Usual miss</span>
                 <b>
-                  {Math.abs(myStats.lateral) < 4 ? 'Straight' : `${d(Math.abs(myStats.lateral))} ${myStats.lateral > 0 ? 'right' : 'left'}`}
+                  {realLateral(myStats) === undefined ? 'No clear side' : `${d(Math.abs(myStats.lateral))} ${myStats.lateral > 0 ? 'right' : 'left'}`}
                   {myStats.depth !== undefined && Math.abs(myStats.depth) >= 4 ? `, ${d(Math.abs(myStats.depth))} ${myStats.depth > 0 ? 'long' : 'short'}` : ''}
                 </b>
               </div>
             )}
           </div>
-          <p className="footnote">From {myStats.count} shot{myStats.count === 1 ? '' : 's'} you've logged{onTee ? '' : ''}. See them all in Bag › My Game.</p>
+          <p className="footnote">From {myStats.count} shot{myStats.count === 1 ? '' : 's'} you've logged. See them all in Bag › My Game.</p>
         </>
       )}
 
@@ -332,27 +329,30 @@ function PlaysLikeMath({ pl, units, target, missing, retry }: {
 }
 
 /** Logs the shot you're about to hit, so the caddy learns your distances and misses. */
+/** Chips, pitches and putts aren't logged: they'd only muddy your full-swing distances. */
+const LOG_MIN_YARDS = 50
+
 function LogShot({ clubName, logged, onLog, onUndo, pending }: {
   clubName: string
-  logged?: string
+  logged?: Shot
   onLog: () => void
-  onUndo: () => void
+  onUndo: (id: string) => void
   pending: boolean
 }) {
   if (logged) {
     return (
       <div className="logged">
-        <span>Logged your {clubName}. After the shot, tap <b>Ball's Here</b> on the Hole tab when you reach it, or just log your next shot from there.</span>
-        <button className="text-btn strong" onClick={onUndo}>Undo</button>
+        <span>Logged your {logged.clubName}. At your ball, tap <b>Ball's Here</b> on the Hole tab.</span>
+        <button className="text-btn strong" onClick={() => onUndo(logged.id)}>Undo</button>
       </div>
     )
   }
   return (
     <>
-      <button className="btn-tinted" onClick={onLog}>Log This Shot: {clubName}</button>
+      <button className="btn-filled" onClick={onLog}>Log This Shot: {clubName}</button>
       <p className="footnote">
         {pending ? 'Your last shot will be marked as finishing where you stand now. ' : ''}
-        Tap just before you hit, from where the ball is. The caddy learns how far each club really goes and which way you miss.
+        Tap just before a full swing, from where the ball is. The caddy learns how far each club really goes and which way you miss.
       </p>
     </>
   )
