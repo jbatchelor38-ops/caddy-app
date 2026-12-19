@@ -90,6 +90,11 @@ export interface Club {
   /** Average carry in yards. */
   carry: number
   enabled: boolean
+  /**
+   * You turned down a suggested carry for this club: keep this number, and
+   * don't suggest a change again until this many more good shots are logged.
+   */
+  kept?: { carry: number; shots: number }
 }
 
 export type Units = 'yards' | 'meters'

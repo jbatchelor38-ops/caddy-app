@@ -10,6 +10,8 @@ import type { Club, HoleScore, MissCounts, PastRound, Shot } from './types'
 export const MIN_SHOTS = 5
 /** Wedges need more: they're hit at part swings so often. */
 export const MIN_WEDGE_SHOTS = 10
+/** After Keep, how many more good shots before a club's number is questioned again. */
+export const KEEP_NEW_SHOTS = 5
 /** A left/right pattern needs this many shots with an aim point before the caddy aims for it. */
 export const MIN_AIMED = 10
 /** The most the caddy shifts your aim for your usual miss. */
@@ -133,6 +135,8 @@ export interface ClubStats {
   logged: number
   /** Average distance, adjusted to a calm, flat day where the shot says how it played. */
   average: number
+  /** The middle counted shot: a couple of bad ones can't drag it down. */
+  middle: number
   /** Typical distance either side of the average (one standard deviation). */
   distanceSpread: number
   /** Typical range: the middle 60% of counted shots. */
@@ -168,7 +172,7 @@ export function clubStats(shots: Shot[], bag: Club[] = []): ClubStats[] {
   const out: ClubStats[] = []
   for (const [code, g] of groups) {
     if (g.results.length === 0) {
-      out.push({ code, name: g.name, count: 0, logged: g.logged, average: 0, distanceSpread: 0, low: 0, high: 0, dropped: 0, aimed: 0 })
+      out.push({ code, name: g.name, count: 0, logged: g.logged, average: 0, middle: 0, distanceSpread: 0, low: 0, high: 0, dropped: 0, aimed: 0 })
       continue
     }
     // Judge "normal" against the bag's number when there is one: with lots of
@@ -188,6 +192,7 @@ export function clubStats(shots: Shot[], bag: Club[] = []): ClubStats[] {
       count: kept.length,
       logged: g.logged,
       average: mean(stocks),
+      middle: median(stocks),
       distanceSpread: spread(stocks),
       low: sorted[Math.floor(sorted.length * 0.2)],
       high: sorted[Math.ceil(sorted.length * 0.8) - 1],
@@ -222,10 +227,13 @@ export interface DistanceSuggestion {
 
 /**
  * Clubs whose real carry differs from the bag by 5 yards or more, with
- * enough shots to trust. GPS measures where the ball stopped, so a little
- * is taken off for roll. Woods, hybrids and long irons roll too much for
- * that to be reliable and are never suggested, and a change is capped at
- * 20% so a run of half swings can't wreck the bag.
+ * enough shots to trust. It goes by the middle shot, not the average, so a
+ * couple of chunked shots can't drag it down. GPS measures where the ball
+ * stopped, so a little is taken off for roll. Woods, hybrids and long irons
+ * roll too much for that to be reliable and are never suggested, and a
+ * change is capped at 20% so a run of half swings can't wreck the bag.
+ * A club where you tapped Keep stays quiet until KEEP_NEW_SHOTS more good
+ * shots come in, or you change its number.
  */
 export function distanceSuggestions(bag: Club[], stats: ClubStats[]): DistanceSuggestion[] {
   const out: DistanceSuggestion[] = []
@@ -234,7 +242,8 @@ export function distanceSuggestions(bag: Club[], stats: ClubStats[]): DistanceSu
     const roll = rollYards(club.name)
     const need = isWedge(club.name) ? MIN_WEDGE_SHOTS : MIN_SHOTS
     if (!s || roll === undefined || s.count < need || club.carry <= 0) continue
-    const yards = Math.round(s.average - roll)
+    if (club.kept && club.kept.carry === club.carry && s.count < club.kept.shots + KEEP_NEW_SHOTS) continue
+    const yards = Math.round(s.middle - roll)
     if (Math.abs(yards - club.carry) < 5 || Math.abs(yards - club.carry) > club.carry * 0.2) continue
     if (yards < 20 || yards > 400) continue
     out.push({ club, stats: s, yards, roll })

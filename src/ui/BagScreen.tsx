@@ -126,7 +126,7 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
         </div>
       )}
 
-      {!editing && <GameTiles game={game} />}
+      {!editing && <GameTiles game={game} onOpenClub={setOpenClub} />}
 
       <div className="group spaced">
         <button className="row-item link" onClick={onCourses}>
