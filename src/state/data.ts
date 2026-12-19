@@ -1,6 +1,6 @@
 import { addMissingStarHillNines, addMissingStarHillRatings, starHillCourse } from '../data/starHill'
 import { defaultBag } from '../domain/bag'
-import type { Club, Course, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
+import type { Club, Course, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
 
 export interface AppData {
   courses: Course[]
@@ -68,6 +68,36 @@ function validCourse(c: unknown): c is Course {
         n.holes.every((h) => isObj(h) && typeof h.number === 'number' && typeof h.par === 'number' && isObj(h.green)),
     )
   )
+}
+
+const HAZARD_KINDS: HazardKind[] = ['water', 'bunker', 'trees', 'ob']
+/** More than any hole has; a file with more is damaged. */
+export const MAX_HAZARDS = 40
+
+function cleanHazard(z: unknown): Hazard | undefined {
+  if (!isObj(z) || typeof z.id !== 'string' || z.id.length > 80 || !HAZARD_KINDS.includes(z.kind as HazardKind) || !isLngLat(z.a)) return undefined
+  const h: Hazard = { id: z.id, kind: z.kind as HazardKind, a: z.a as LngLat }
+  if (isLngLat(z.b)) h.b = z.b as LngLat
+  return h
+}
+
+/** Keeps a hole's good parts: a hole from before hazards existed has none. */
+function cleanHole(h: Hole): Hole {
+  const { hazards, fairway, tee, ...rest } = h
+  const green: Hole['green'] = {}
+  for (const k of ['front', 'middle', 'back'] as const) if (isLngLat(h.green?.[k])) green[k] = h.green[k]
+  const out: Hole = { ...rest, green }
+  if (isLngLat(tee)) out.tee = tee
+  if (isLngLat(fairway)) out.fairway = fairway
+  if (Array.isArray(hazards)) {
+    const seen = new Set<string>()
+    const ok = hazards
+      .slice(0, MAX_HAZARDS)
+      .map(cleanHazard)
+      .filter((z): z is Hazard => Boolean(z) && !seen.has(z!.id) && Boolean(seen.add(z!.id)))
+    if (ok.length) out.hazards = ok
+  }
+  return out
 }
 
 /** 9-hole Course Ratings run about 27 to 40; Slope 55 to 155 by the rules. */
@@ -161,6 +191,7 @@ function cleanPastRound(r: unknown): PastRound | undefined {
   if (putts !== undefined) p.putts = putts
   // Same limits as the importer: it's used as a score differential.
   if (inRange(r.handicap, -10, 60)) p.handicap = r.handicap
+  if (finite(r.importedAt) && r.importedAt >= Date.UTC(2015, 0, 1) && r.importedAt <= Date.now() + 86_400_000) p.importedAt = r.importedAt
   return p
 }
 
@@ -184,7 +215,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     if (ok.length)
       d.courses = ok.map((c) =>
         addMissingStarHillRatings(
-          addMissingStarHillNines({ ...c, tees: c.tees.filter((t): t is string => typeof t === 'string' && t.length <= 40 && !BAD_KEYS.has(t)), nines: c.nines.map((n) => cleanNine({ ...n, holes: n.holes.map((h) => ({ ...h, green: h.green ?? {} })) })) }),
+          addMissingStarHillNines({ ...c, tees: c.tees.filter((t): t is string => typeof t === 'string' && t.length <= 40 && !BAD_KEYS.has(t)), nines: c.nines.map((n) => cleanNine({ ...n, holes: n.holes.map(cleanHole) })) }),
         ),
       )
   }

@@ -7,6 +7,19 @@ export interface GreenPoints {
   back?: LngLat
 }
 
+export type HazardKind = 'water' | 'bunker' | 'trees' | 'ob'
+
+/**
+ * Trouble on a hole, mapped with one or two taps: where it starts and where
+ * it ends, as you'd walk past it. One tap is a spot (a pot bunker, a tree).
+ */
+export interface Hazard {
+  id: string
+  kind: HazardKind
+  a: LngLat
+  b?: LngLat
+}
+
 export interface Hole {
   number: number
   par: number
@@ -14,7 +27,10 @@ export interface Hole {
   /** Scorecard yardage by tee name. */
   yards?: Record<string, number>
   tee?: LngLat
+  /** Where you like your tee shot to finish: on a dogleg, the caddy aims here instead of at the green. */
+  fairway?: LngLat
   green: GreenPoints
+  hazards?: Hazard[]
 }
 
 /** USGA Course Rating and Slope Rating for one nine from one set of tees (9-hole values). */
@@ -148,4 +164,6 @@ export interface PastRound {
   greens?: MissCounts
   putts?: number
   handicap?: number
+  /** When it was imported into the app. */
+  importedAt?: number
 }

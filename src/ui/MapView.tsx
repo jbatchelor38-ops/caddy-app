@@ -2,7 +2,7 @@ import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef } from 'react'
-import type { GreenPoints, LngLat, Settings } from '../domain/types'
+import type { GreenPoints, Hazard, LngLat, Settings } from '../domain/types'
 import { bearingBetween, greenMiddle } from '../geo/geo'
 
 // MapLibre 6 loads its worker from a separate file; point it at the bundled copy.
@@ -21,17 +21,24 @@ const IMAGERY = {
   },
 } as const
 
-export type MarkerKind = 'tee' | 'front' | 'middle' | 'back' | 'player' | 'target'
+export type MarkerKind = 'tee' | 'fairway' | 'front' | 'middle' | 'back' | 'player' | 'target' | 'aim'
 
 export interface MapViewProps {
   holeKey: string
   courseCenter: LngLat
   tee?: LngLat
+  /** Where you like your tee shot to finish. */
+  fairway?: LngLat
   green: GreenPoints
   player?: LngLat
   /** Greys the player dot when the GPS fix is weak or old. */
   playerStale?: boolean
   target?: LngLat
+  /** The caddy's suggested aim spot, when you haven't tapped a target. */
+  aim?: LngLat
+  /** Mapped trouble, and a half-placed one while mapping. */
+  hazards?: Hazard[]
+  draftHazard?: Hazard
   imagery: Settings['imagery']
   /** Labels drawn at the middle of each line segment. */
   playerToTargetLabel?: string
@@ -47,6 +54,7 @@ export function MapView(props: MapViewProps) {
   const onTap = useRef(props.onTap)
   const loaded = useRef(false)
   const pendingLines = useRef<GeoJSON.FeatureCollection>(emptyLines())
+  const pendingHazards = useRef<GeoJSON.FeatureCollection>(emptyLines())
   useEffect(() => {
     onTap.current = props.onTap
   })
@@ -61,9 +69,41 @@ export function MapView(props: MapViewProps) {
         sources: {
           imagery: { type: 'raster', tiles: [...src.tiles], tileSize: 256, maxzoom: src.maxzoom, attribution: src.attribution },
           lines: { type: 'geojson', data: emptyLines() },
+          hazards: { type: 'geojson', data: emptyLines() },
         },
         layers: [
           { id: 'imagery', type: 'raster', source: 'imagery' },
+          // Trouble: a thick coloured band from one end to the other, a dot for a single spot.
+          {
+            id: 'hazard-casing',
+            type: 'line',
+            source: 'hazards',
+            filter: ['==', ['geometry-type'], 'LineString'],
+            layout: { 'line-cap': 'round' },
+            paint: { 'line-color': 'rgba(0,0,0,0.75)', 'line-width': 10 },
+          },
+          {
+            id: 'hazard-lines',
+            type: 'line',
+            source: 'hazards',
+            filter: ['==', ['geometry-type'], 'LineString'],
+            layout: { 'line-cap': 'round' },
+            paint: { 'line-color': HAZARD_COLOR, 'line-width': 6 },
+          },
+          {
+            id: 'hazard-points',
+            type: 'circle',
+            source: 'hazards',
+            filter: ['==', ['geometry-type'], 'Point'],
+            // A half-placed hazard is a hollow ring, so it can't pass for a saved one.
+            paint: {
+              'circle-color': HAZARD_COLOR,
+              'circle-opacity': ['case', ['get', 'draft'], 0, 1],
+              'circle-radius': ['case', ['get', 'draft'], 10, 7],
+              'circle-stroke-color': ['case', ['get', 'draft'], HAZARD_COLOR, 'rgba(0,0,0,0.75)'],
+              'circle-stroke-width': ['case', ['get', 'draft'], 3.5, 2.5],
+            },
+          },
           {
             id: 'lines',
             type: 'line',
@@ -84,6 +124,7 @@ export function MapView(props: MapViewProps) {
     m.on('load', () => {
       loaded.current = true
       ;(m.getSource('lines') as maplibregl.GeoJSONSource | undefined)?.setData(pendingLines.current)
+      ;(m.getSource('hazards') as maplibregl.GeoJSONSource | undefined)?.setData(pendingHazards.current)
     })
     map.current = m
     const placed = markers.current
@@ -132,11 +173,13 @@ export function MapView(props: MapViewProps) {
     if (!m) return
     const wanted: [MarkerKind, LngLat | undefined][] = [
       ['tee', props.tee],
+      ['fairway', props.fairway],
       ['front', props.green.front],
       ['middle', middle],
       ['back', props.green.back],
       ['player', props.player],
       ['target', props.target],
+      ['aim', props.target ? undefined : props.aim],
     ]
     for (const [kind, pos] of wanted) {
       const existing = markers.current.get(kind)
@@ -154,6 +197,22 @@ export function MapView(props: MapViewProps) {
     }
     markers.current.get('player')?.getElement().classList.toggle('stale', Boolean(props.playerStale))
   })
+
+  // Hazards.
+  useEffect(() => {
+    const all = [...(props.hazards ?? []), ...(props.draftHazard ? [{ ...props.draftHazard, draft: true }] : [])]
+    pendingHazards.current = {
+      type: 'FeatureCollection',
+      // A band for a hazard with two ends (round caps, no end dots), a dot for one spot.
+      features: all.map((h): GeoJSON.Feature => {
+        const props = { kind: h.kind, draft: 'draft' in h }
+        return h.b
+          ? { type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: [h.a, h.b] } }
+          : { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: h.a } }
+      }),
+    }
+    if (loaded.current) (map.current?.getSource('hazards') as maplibregl.GeoJSONSource | undefined)?.setData(pendingHazards.current)
+  }, [props.hazards, props.draftHazard])
 
   // Lines and labels: player -> target -> green, or player -> green.
   useEffect(() => {
@@ -203,6 +262,17 @@ export function MapView(props: MapViewProps) {
 
   return <div ref={el} className="map" />
 }
+
+/** Water blue, bunker tan, trees green, out of bounds white. The same colours as the .hz dots in index.css. */
+const HAZARD_COLOR: maplibregl.ExpressionSpecification = [
+  'match',
+  ['get', 'kind'],
+  'water', '#2f9bff',
+  'bunker', '#c9a25e',
+  'trees', '#4caf50',
+  'ob', '#ffffff',
+  '#ffffff',
+]
 
 function emptyLines(): GeoJSON.FeatureCollection {
   return { type: 'FeatureCollection', features: [] }

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Course, GreenPoints, Hole, LngLat, Round } from '../domain/types'
+import type { Course, GreenPoints, Hazard, HazardKind, Hole, LngLat, Round } from '../domain/types'
+import { HAZARD_NAMES, hazardLabel } from '../domain/strategy'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
+import { MAX_HAZARDS } from '../state/data'
 import { useLive } from '../state/live'
 import { BackupNudge } from './Backup'
 import { FAR_AWAY_YARDS, holeView, nineChoices } from '../state/round'
@@ -14,8 +16,8 @@ import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { MapView } from './MapView'
 
-type EditPoint = 'tee' | 'front' | 'middle' | 'back'
-type TapMode = 'target' | 'practice' | EditPoint
+type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
+type TapMode = 'target' | 'practice' | 'hazard' | EditPoint
 
 const screenAwake = createScreenAwake()
 
@@ -127,6 +129,9 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const [editing, setEditing] = useState(false)
   const [shownHole, setShownHole] = useState(idx)
   const [undo, setUndo] = useState<Hole | undefined>()
+  // Mapping trouble: which kind, and the first end while waiting for the second.
+  const [hazardKind, setHazardKind] = useState<HazardKind>('water')
+  const [draft, setDraft] = useState<LngLat | undefined>()
   const [screenOn, setScreenOn] = useState(true)
 
   // A target belongs to one hole: drop it when the hole changes.
@@ -134,6 +139,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
     setShownHole(idx)
     setTarget(undefined)
     setUndo(undefined)
+    setDraft(undefined)
   }
 
   useEffect(() => {
@@ -146,7 +152,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const player = fix?.position
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
-  const { advice, farAway, playsLike } = useCaddy(view)
+  const { advice, farAway, playsLike, plan, hazards } = useCaddy(view)
   const pending = pendingShot(data, round, idx + 1)
 
   // Look up the height of every tee and green in this round while there's
@@ -177,9 +183,19 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   }
   const setPoint = (kind: EditPoint, p: LngLat | undefined) => {
     if (kind === 'tee') setHole({ ...hole, tee: p })
+    else if (kind === 'fairway') setHole({ ...hole, fairway: p })
     else setHole({ ...hole, green: { ...hole.green, [kind]: p } as GreenPoints })
   }
   const go = (i: number) => update((d) => withRound(d, { ...round, current: i }))
+  const addHazard = (a: LngLat, b?: LngLat) => {
+    const z: Hazard = { id: newId('hz'), kind: hazardKind, a }
+    if (b) z.b = b
+    setHole({ ...hole, hazards: [...(hole.hazards ?? []), z] })
+    setDraft(undefined)
+  }
+  const full = (hole.hazards?.length ?? 0) >= MAX_HAZARDS
+  // First tap marks one end of the hazard, the second the other end.
+  const hazardPoint = (p: LngLat) => (full ? undefined : draft ? addHazard(draft, p) : setDraft(p))
 
   const onTap = (p: LngLat) => {
     if (mode === 'practice') {
@@ -187,6 +203,8 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
       setMode('target')
     } else if (mode === 'target') {
       setTarget(p)
+    } else if (mode === 'hazard') {
+      hazardPoint(p)
     } else {
       setPoint(mode, p)
     }
@@ -210,10 +228,14 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
           holeKey={`${course.id}-${nineIdx}-${hole.number}`}
           courseCenter={course.center}
           tee={hole.tee}
+          fairway={hole.fairway}
           green={hole.green}
           player={player}
           playerStale={!trusted}
           target={target}
+          aim={!editing && plan && !farAway && plan.exact && (plan.kind === 'tee' || Math.abs(plan.shift) >= 3) ? plan.at : undefined}
+          hazards={hole.hazards}
+          draftHazard={draft && editing && mode === 'hazard' ? { id: 'draft', kind: hazardKind, a: draft } : undefined}
           imagery={data.settings.imagery}
           playerToTargetLabel={label(from, target)}
           targetToGreenLabel={label(target, middle)}
@@ -239,6 +261,15 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
           )}
           {gpsChip}
           {mode === 'practice' && <span className="pill accent">Tap where you're standing</span>}
+          {editing && mode === 'hazard' && (
+            <span className="pill accent" role="status" aria-live="polite">
+              {full
+                ? `${MAX_HAZARDS} hazards is the most for one hole`
+                : draft
+                  ? 'Now tap the other end, or tap One Spot'
+                  : `Tap one end of the ${HAZARD_NAMES[hazardKind].toLowerCase()}`}
+            </span>
+          )}
           {data.settings.keepScreenOn && !screenOn && <span className="pill">Screen may sleep</span>}
           {target && !editing && (
             <button className="pill" onClick={() => setTarget(undefined)}>Clear target <CloseIcon size={12} /></button>
@@ -256,6 +287,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
             className={editing ? 'glass circle on' : 'glass circle'}
             onClick={() => {
               setEditing(!editing)
+              setDraft(undefined)
               setMode(editing ? 'target' : mapped ? 'target' : hole.tee ? 'front' : 'tee')
             }}
             aria-label="Map this hole"
@@ -282,20 +314,35 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
             <EditPanel
               hole={hole}
               mode={mode}
-              setMode={setMode}
+              setMode={(m) => {
+                // Leaving the hazards: a half-placed one goes too.
+                if (m !== 'hazard') setDraft(undefined)
+                setMode(m)
+              }}
               canUseGps={Boolean(fix && !fix.simulated && trusted)}
               useGps={(k) => fix && setPoint(k, fix.position)}
               clear={(k) => setPoint(k, undefined)}
-              canUndo={Boolean(undo)}
+              hazardKind={hazardKind}
+              setHazardKind={(k) => { setHazardKind(k); setMode('hazard') }}
+              full={full}
+              draft={Boolean(draft)}
+              hazardGps={() => fix && hazardPoint(fix.position)}
+              finishDraft={() => draft && addHazard(draft)}
+              removeHazard={(id) => setHole({ ...hole, hazards: (hole.hazards ?? []).filter((z) => z.id !== id) })}
+              canUndo={Boolean(undo) || Boolean(draft && mode === 'hazard')}
               undo={() => {
+                if (draft && mode === 'hazard') return setDraft(undefined)
                 if (!undo) return
                 const prev = undo
                 setHole(prev)
                 setUndo(undefined)
               }}
               done={() => {
+                // One tap and then Done: keep it as a single spot.
+                if (draft && mode === 'hazard') addHazard(draft)
                 setEditing(false)
                 setMode('target')
+                setDraft(undefined)
               }}
             />
           ) : !mapped ? (
@@ -328,8 +375,39 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                       ? ` · plays like ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)} ${u}`
                       : ''}
                     {target ? ' to your target' : ' to the middle'}
+                    {plan && Math.abs(plan.shift) >= 3
+                      ? plan.exact
+                        ? ` · aim ${units === 'yards' ? Math.abs(plan.shift) : Math.round(Math.abs(plan.shift) * 0.9144)} ${u} ${plan.shift > 0 ? 'right' : 'left'}`
+                        : ` · favor the ${plan.shift > 0 ? 'right' : 'left'}`
+                      : ''}
                   </span>
                 </p>
+              )}
+              {hazards.length > 0 && (
+                <div className="hazard-line">
+                  {hazards.slice(0, 2).map((r) => {
+                    const n = (y: number) => (units === 'yards' ? Math.round(y) : Math.round(y * 0.9144))
+                    const reach = n(r.reachPlays ?? r.reach)
+                    const clear = n(r.clearPlays ?? r.clear)
+                    return (
+                      <span key={r.hazard.id}>
+                        <i className={`hz hz-${r.hazard.kind}`} aria-hidden="true" /> {hazardLabel(r)}{' '}
+                        {r.side === 'across' ? (
+                          <><b>{reach}–{clear}</b> {u}<span className="sr-only"> to reach, then to clear</span></>
+                        ) : r.spot ? (
+                          <><b>{reach}</b> {u}</>
+                        ) : r.alongside ? (
+                          <>to <b>{n(r.clear)}</b> {u}</>
+                        ) : (
+                          <><b>{reach}–{n(r.clear)}</b> {u}<span className="sr-only"> where it starts and ends</span></>
+                        )}
+                      </span>
+                    )
+                  })}
+                  {hazards.length > 2 && (
+                    <button className="link-btn" onClick={onAskCaddy}>+{hazards.length - 2} more on the Caddy tab</button>
+                  )}
+                </div>
               )}
               {pending && (() => {
                 const canMark = Boolean(player && trusted && !fix?.simulated && yardsBetween(pending.from, player) >= 5)
@@ -356,6 +434,9 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   )
 }
 
+const HAZARD_KINDS: HazardKind[] = ['water', 'bunker', 'trees', 'ob']
+const SHORT_NAMES: Record<HazardKind, string> = { water: 'Water', bunker: 'Bunker', trees: 'Trees', ob: 'OB' }
+
 function EditPanel(props: {
   hole: Hole
   mode: TapMode
@@ -363,33 +444,90 @@ function EditPanel(props: {
   canUseGps: boolean
   useGps: (k: EditPoint) => void
   clear: (k: EditPoint) => void
+  hazardKind: HazardKind
+  setHazardKind: (k: HazardKind) => void
+  full: boolean
+  draft: boolean
+  hazardGps: () => void
+  finishDraft: () => void
+  removeHazard: (id: string) => void
   canUndo: boolean
   undo: () => void
   done: () => void
 }) {
   const { hole, mode } = props
-  const kinds: EditPoint[] = ['tee', 'front', 'middle', 'back']
-  const isSet = (k: EditPoint) => (k === 'tee' ? hole.tee : hole.green[k])
+  const kinds: EditPoint[] = ['tee', 'fairway', 'front', 'middle', 'back']
+  const isSet = (k: EditPoint) => (k === 'tee' ? hole.tee : k === 'fairway' ? hole.fairway : hole.green[k])
   const editing = kinds.includes(mode as EditPoint) ? (mode as EditPoint) : undefined
+  const hazards = mode === 'hazard'
+  const count = (k: HazardKind) => (hole.hazards ?? []).filter((z) => z.kind === k).length
   return (
     <>
-      <p className="footnote">
-        Pick a spot, then tap it on the map, or stand on it and tap Use GPS. Middle is optional:
-        without it the app uses halfway between front and back.
-      </p>
-      <div className="segmented" role="group" aria-label="Spot to place">
-        {kinds.map((k) => (
-          <button key={k} type="button" aria-pressed={mode === k} onClick={() => props.setMode(k)}>
-            {isSet(k) ? '✓ ' : ''}{k[0].toUpperCase() + k.slice(1)}
-          </button>
-        ))}
+      <div className="segmented" role="group" aria-label="What to map">
+        <button type="button" aria-pressed={!hazards} onClick={() => props.setMode(hole.tee ? 'front' : 'tee')}>Tee &amp; Green</button>
+        <button type="button" aria-pressed={hazards} onClick={() => props.setHazardKind(props.hazardKind)}>
+          Hazards{hole.hazards?.length ? ` (${hole.hazards.length})` : ''}
+        </button>
       </div>
-      <div className="btn-row">
-        <button className="btn-tinted" disabled={!editing || !props.canUseGps} onClick={() => editing && props.useGps(editing)}>Use GPS</button>
-        <button className="btn-tinted" disabled={!editing || !isSet(editing)} onClick={() => editing && props.clear(editing)}>Clear</button>
-        <button className="btn-tinted" disabled={!props.canUndo} onClick={props.undo}>Undo</button>
-        <button className="btn-filled" onClick={props.done}>Done</button>
-      </div>
+      {hazards ? (
+        <>
+          <div className="segmented" role="group" aria-label="Kind of hazard">
+            {HAZARD_KINDS.map((k) => (
+              <button key={k} type="button" aria-pressed={props.hazardKind === k} onClick={() => props.setHazardKind(k)}>
+                <i className={`hz hz-${k}`} aria-hidden="true" /> {SHORT_NAMES[k]}
+              </button>
+            ))}
+          </div>
+          {!hole.hazards?.length && (
+            <p className="footnote">
+              Water or a bunker beside the fairway: tap where it starts and where it ends. A creek across it: tap
+              its near bank and far bank on your line, or each end. One bunker or tree: tap it once, then One Spot.
+            </p>
+          )}
+          {(hole.hazards?.length ?? 0) > 0 && (
+            <div className="hazard-list">
+              {(hole.hazards ?? []).map((z, i) => {
+                const n = (hole.hazards ?? []).slice(0, i + 1).filter((x) => x.kind === z.kind).length
+                return (
+                  <span key={z.id} className="hazard-chip">
+                    <i className={`hz hz-${z.kind}`} aria-hidden="true" /> {SHORT_NAMES[z.kind]}{count(z.kind) > 1 ? ` ${n}` : ''}
+                    <button aria-label={`Remove ${HAZARD_NAMES[z.kind]}${count(z.kind) > 1 ? ` ${n}` : ''}`} onClick={() => props.removeHazard(z.id)}>
+                      <CloseIcon size={12} />
+                    </button>
+                  </span>
+                )
+              })}
+            </div>
+          )}
+          <div className="btn-row sticky">
+            <button className="btn-tinted" disabled={!props.canUseGps || props.full} onClick={props.hazardGps}>Use GPS</button>
+            <button className="btn-tinted" disabled={!props.draft} onClick={props.finishDraft}>One Spot</button>
+            <button className="btn-tinted" disabled={!props.canUndo} onClick={props.undo}>Undo</button>
+            <button className="btn-filled" onClick={props.done}>Done</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="footnote">
+            Pick a spot, then tap it on the map, or stand on it and tap Use GPS. Middle is optional:
+            without it the app uses halfway between front and back. Fairway is optional too: on a
+            dogleg, tap where you like your tee shot to finish and the caddy aims there.
+          </p>
+          <div className="segmented" role="group" aria-label="Spot to place">
+            {kinds.map((k) => (
+              <button key={k} type="button" aria-pressed={mode === k} onClick={() => props.setMode(k)}>
+                {isSet(k) ? '✓ ' : ''}{k[0].toUpperCase() + k.slice(1)}
+              </button>
+            ))}
+          </div>
+          <div className="btn-row">
+            <button className="btn-tinted" disabled={!editing || !props.canUseGps} onClick={() => editing && props.useGps(editing)}>Use GPS</button>
+            <button className="btn-tinted" disabled={!editing || !isSet(editing)} onClick={() => editing && props.clear(editing)}>Clear</button>
+            <button className="btn-tinted" disabled={!props.canUndo} onClick={props.undo}>Undo</button>
+            <button className="btn-filled" onClick={props.done}>Done</button>
+          </div>
+        </>
+      )}
     </>
   )
 }

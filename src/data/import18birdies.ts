@@ -219,10 +219,11 @@ export function parse18Birdies(json: unknown, bag: Club[]): Import18Result {
 export function mergeImport<T extends { history: PastRound[]; shots: Shot[] }>(
   data: T,
   imp: Import18Result,
+  now = Date.now(),
 ): { data: T; rounds: number; shots: number } {
   const haveRounds = new Set(data.history.map((h) => h.id))
   const haveShots = new Set(data.shots.map((s) => s.id))
-  const rounds = imp.history.filter((h) => !haveRounds.has(h.id))
+  const rounds = imp.history.filter((h) => !haveRounds.has(h.id)).map((h) => ({ ...h, importedAt: now }))
   const shots = imp.shots.filter((s) => !haveShots.has(s.id))
   return {
     data: { ...data, history: [...data.history, ...rounds].sort((a, b) => b.at - a.at), shots: [...data.shots, ...shots] },

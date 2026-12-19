@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import type { Hole, LngLat } from '../domain/types'
-import { greenMiddle, yardsBetween } from '../geo/geo'
+import type { Club, Hole, LngLat } from '../domain/types'
+import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import { elevationKey, elevations } from '../platform/elevation'
 import { useLive } from './live'
-import { clubStats, fairwayCounts, greenCounts, missDepth, missSide } from '../domain/learning'
+import { clubStats, fairwayCounts, greenCounts, missDepth, missSide, realLateral, statsForClub } from '../domain/learning'
+import { aimSide, playsLike } from '../domain/playsLike'
+import { alongAcross, hazardsInPlay, planShot, troubleLong } from '../domain/strategy'
+import type { HazardRead, ShotPlan } from '../domain/strategy'
 import { caddyAdvice, holeView } from './round'
 import { useStore } from './store'
 
@@ -67,8 +70,88 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     return { stats, greens, teeMiss, shortOfGreens: missDepth(greens) === 'short' }
   }, [data.shots, data.bag, data.history, data.rounds])
 
-  const result = caddyAdvice(data, view, player, loc.quality, target, { weather, fromFt, toFt, preferLonger: learned.shortOfGreens })
-  return { ...result, learned }
+  // Trouble on this hole, measured from where you stand toward the green.
+  const middle = greenMiddle(view.hole.green)
+  const here = loc.quality === 'good' && player && middle ? { player, middle } : undefined
+  const reads = here ? hazardsInPlay(view.hole.hazards, here.player, here.middle) : []
+  // Water or OB just long: your habit of coming up short shouldn't club you into it.
+  const troubleLongAhead = here ? Boolean(troubleLong(reads, yardsBetween(here.player, here.middle))) : false
+
+  const result = caddyAdvice(data, view, player, loc.quality, target, {
+    weather,
+    fromFt,
+    toFt,
+    preferLonger: learned.shortOfGreens && !troubleLongAhead,
+  })
+
+  // Trouble ahead, with what it takes to reach and clear it today.
+  const ready = here && !result.farAway ? here : undefined
+  const use = { wind: s.useWind, temperature: s.useTemperature, elevation: false }
+  const hazards: HazardRead[] = ready
+    ? reads.map((r) => {
+        if (!weather || (!s.useWind && !s.useTemperature)) return r
+        const shotBearingDeg = bearingBetween(ready.player, ready.middle)
+        const plays = (yards: number) => playsLike({ yards, shotBearingDeg, weather, use }).playsLike
+        const reachPlays = plays(r.reach)
+        const clearPlays = plays(r.clear)
+        return Math.abs(clearPlays - r.clear) >= 3 ? { ...r, reachPlays, clearPlays } : r
+      })
+    : []
+
+  /** Where to aim with this club, and why. None once you've tapped your own target, or near the green. */
+  const planFor = (club: Club | undefined): ShotPlan | undefined => {
+    const kind = result.advice?.kind
+    if (!ready || !club || target || kind === 'putt' || kind === 'pitch' || !kind) return undefined
+    const approach = kind !== 'driver' && kind !== 'layup'
+    const fmt = (y: number) => (s.units === 'yards' ? `${Math.round(y)} yd` : `${Math.round(y * 0.9144)} m`)
+    if (approach) {
+      const pl = result.playsLike
+      const side = pl ? aimSide(pl) : undefined
+      return planShot({
+        from: ready.player,
+        green: ready.middle,
+        club,
+        approach,
+        hazards,
+        bag: data.bag,
+        clubMiss: realLateral(statsForClub(learned.stats, club)),
+        windAim: side && pl?.driftYards ? (side === 'right' ? pl.driftYards : -pl.driftYards) : 0,
+        fmt,
+      })
+    }
+    // A tee shot or lay-up: down the fairway target when you're still short of it.
+    const fw = view.hole.fairway
+    const fairway =
+      fw && alongAcross(ready.player, ready.middle, fw).along > 40
+        ? { at: fw, hazards: hazardsInPlay(view.hole.hazards, ready.player, fw, yardsBetween(ready.player, fw) + 60) }
+        : undefined
+    // What this club really carries today, and how far the crosswind moves it.
+    let carries = club.carry
+    let windAim = 0
+    if (weather && (s.useWind || s.useTemperature)) {
+      const shotBearingDeg = bearingBetween(ready.player, fairway?.at ?? ready.middle)
+      const pw = playsLike({ yards: club.carry, shotBearingDeg, weather, use })
+      carries = club.carry - (pw.playsLike - club.carry)
+      const side = aimSide(pw)
+      if (side && pw.driftYards) windAim = side === 'right' ? pw.driftYards : -pw.driftYards
+    }
+    return planShot({
+      from: ready.player,
+      green: ready.middle,
+      club,
+      carries,
+      approach,
+      hazards: reads,
+      fairway,
+      maybeDogleg: result.onTee && view.hole.par >= 4 && !fairway,
+      bag: data.bag,
+      teeMiss: result.onTee ? learned.teeMiss : undefined,
+      windAim,
+      fmt,
+    })
+  }
+
+  return { ...result, learned, hazards, planFor, plan: planFor(result.advice?.club) }
 }
 
 /** Looks up every tee and green on the round's holes, one at a time, so they're ready offline. */
