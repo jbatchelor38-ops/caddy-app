@@ -5,4 +5,6 @@ try {
   var dark = a === 'dark' || (a === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   if (dark) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#000000')
-} catch (e) {}
+} catch {
+  // Storage blocked: the app sets the theme itself once it loads.
+}
