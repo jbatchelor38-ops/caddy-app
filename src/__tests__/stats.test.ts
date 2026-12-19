@@ -3,7 +3,7 @@ import { starHillCourse } from '../data/starHill'
 import { byYear, niceTicks, recentChange, rollingAverage } from '../domain/trends'
 import type { PastRound } from '../domain/types'
 import { defaults } from '../state/data'
-import { allRounds, full18, puttPoints, scorePoints, strokesTable } from '../state/stats'
+import { allRounds, full18, ninePoints, puttPoints, scorePoints, strokesTable } from '../state/stats'
 
 const day = 86_400_000
 const pts = (vals: number[]) => vals.map((value, i) => ({ at: i * day, value }))
@@ -31,6 +31,9 @@ describe('trends', () => {
     expect(niceTicks(78, 97)).toEqual([75, 80, 85, 90, 95, 100])
     expect(niceTicks(30, 30)).toEqual([29, 29.5, 30, 30.5, 31])
     expect(niceTicks(NaN, 3)).toEqual([])
+    // A damaged save with absurd numbers draws no axis instead of hanging.
+    expect(niceTicks(1e20, 1e20)).toEqual([])
+    expect(niceTicks(1e16, 1e16 + 2)).toEqual([])
     const t = niceTicks(12.3, 24.8)
     expect(t[0]).toBeLessThanOrEqual(12.3)
     expect(t[t.length - 1]).toBeGreaterThanOrEqual(24.8)
@@ -66,8 +69,19 @@ describe('round stats', () => {
     expect(rs.find((r) => r.id === 'b')!.putts).toBeUndefined()
     expect(rs.find((r) => r.id === 'c')!.putts).toBe(16)
     expect(full18(rs).map((r) => r.id)).toEqual(['b', 'a'])
-    expect(scorePoints(rs)).toEqual([{ at: day, value: 90 }, { at: 2 * day, value: 90 }])
+    expect(scorePoints(rs).map((p) => [p.at, p.value])).toEqual([[day, 90], [2 * day, 90]])
+    expect(ninePoints(rs).map((p) => p.value)).toEqual([45])
     expect(puttPoints(rs)).toEqual([{ at: 2 * day, value: 34 }])
+  })
+
+  it('count a round kept in both apps once, the app copy', () => {
+    const d = defaults()
+    d.courses = [starHillCourse()]
+    const holes = d.courses[0].nines[0].holes.concat(d.courses[0].nines[1].holes)
+    const at = new Date(2026, 5, 1, 9).getTime()
+    d.rounds = [{ id: 'r', courseId: d.courses[0].id, courseName: 'Star Hill', nineOrder: [0, 1], tee: 'White', startedAt: at, finishedAt: at + 1, current: 0, scores: holes.map((h) => ({ strokes: h.par + 1 })) } as never]
+    d.history = [past({ id: 'same', at: at + 3_600_000 }), past({ id: 'other', at: at + 2 * day })]
+    expect(allRounds(d).map((r) => [r.id, r.source])).toEqual([['r', 'app'], ['other', '18birdies']])
   })
 
   it('leave out unfinished app rounds', () => {
@@ -81,7 +95,7 @@ describe('round stats', () => {
 describe('strokes table', () => {
   it('lists every pairing once and every nine, per tee', () => {
     const rows = strokesTable(starHillCourse(), 14)
-    expect(rows.map((r) => r.label)).toEqual(['Lakes + Pines', 'Lakes + Sands', 'Pines + Sands', 'Lakes', 'Pines', 'Sands'])
+    expect(rows.map((r) => r.label)).toEqual(['Lakes + Pines', 'Lakes + Sands', 'Pines + Sands', 'Lakes (9 holes)', 'Pines (9 holes)', 'Sands (9 holes)'])
     // Lakes + Pines, White: 69.8 / 123, par 72 → round(14 × 123/113 − 2.2) = 13
     expect(rows[0].strokes.White).toBe(13)
     expect(rows[0].holes).toBe(18)

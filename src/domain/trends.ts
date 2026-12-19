@@ -6,6 +6,8 @@
 export interface Point {
   at: number
   value: number
+  /** Shown beside the date when the point is picked, e.g. the course. */
+  note?: string
 }
 
 /** The average of each point and the n-1 before it, once there are n. */
@@ -33,7 +35,9 @@ export function byYear(points: Point[]): YearSummary[] {
   const years = new Map<number, number[]>()
   for (const p of points) {
     const y = new Date(p.at).getFullYear()
-    years.set(y, [...(years.get(y) ?? []), p.value])
+    const list = years.get(y)
+    if (list) list.push(p.value)
+    else years.set(y, [p.value])
   }
   return [...years]
     .map(([year, vals]) => ({
@@ -55,8 +59,12 @@ export function niceTicks(lo: number, hi: number, count = 4): number[] {
   const raw = (hi - lo) / count
   const pow = 10 ** Math.floor(Math.log10(raw))
   const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= raw) ?? 10 * pow
+  // Huge or tiny values from a damaged save: draw no axis rather than loop.
+  if (!(step > 0) || !Number.isFinite(step) || (hi - lo) / step > 50) return []
   const start = Math.floor(lo / step + 1e-9)
   const end = Math.ceil(hi / step - 1e-9)
+  // At very large values i + 1 === i, so count steps rather than trust the loop.
+  if (!(end - start <= 50) || start + 1 === start) return []
   const ticks: number[] = []
   for (let i = start; i <= end; i++) ticks.push(Math.round(i * step * 1000) / 1000)
   return ticks

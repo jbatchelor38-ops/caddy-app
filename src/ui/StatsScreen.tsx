@@ -1,10 +1,13 @@
 import { useEffect, useMemo } from 'react'
 import { byYear, recentChange, rollingAverage } from '../domain/trends'
-import { allRounds, fairwayPoints, full18, greenPoints, puttPoints, scorePoints, strokesTable } from '../state/stats'
+import { allRounds, fairwayPoints, full18, greenPoints, ninePoints, puttPoints, scorePoints, strokesTable, toParPoints } from '../state/stats'
 import { useStore } from '../state/store'
 import { tracking } from '../state/tracking'
 import { ChevronLeft } from './icons'
 import { LineChart } from './LineChart'
+
+/** Golfers write a plus handicap with a plus sign: +1.2, not -1.2. */
+const plus = (v: number, digits = 0) => (v < 0 ? `+${(-v).toFixed(digits)}` : v.toFixed(digits))
 
 const mean = (vs: number[]) => (vs.length ? Math.round((vs.reduce((a, v) => a + v, 0) / vs.length) * 10) / 10 : undefined)
 
@@ -17,12 +20,19 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
   const t = useMemo(() => tracking(data), [data])
   const scores = scorePoints(rounds)
   const last10 = scores.slice(-10).map((p) => p.value)
-  const change = recentChange(scores, 5)
+  // Over par, not strokes, so a round at a shorter course doesn't look like progress.
+  const change = recentChange(toParPoints(rounds), 5)
+  const nines = ninePoints(rounds)
   const putts = puttPoints(rounds)
   const fairways = fairwayPoints(rounds)
   const greens = greenPoints(rounds)
   const years = byYear(scores)
   const hcp = t.handicap
+  // A nine that waited for a partner is posted later; plot it then, not before.
+  const hcpPoints = hcp.history.reduce<{ at: number; value: number }[]>(
+    (acc, h) => [...acc, { at: Math.max(h.at, acc[acc.length - 1]?.at ?? h.at), value: h.index }],
+    [],
+  )
   const rated = data.courses.filter((c) => c.nines.some((n) => n.ratings && Object.keys(n.ratings).length))
 
   return (
@@ -34,16 +44,16 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
       </header>
 
       <div className="tiles">
-        <div className="tile"><span>Last 10</span><b>{mean(last10) ?? '–'}</b></div>
+        <div className="tile"><span>Avg, last 10</span><b>{mean(last10) ?? '–'}</b></div>
         <div className="tile"><span>Best 18</span><b>{scores.length ? Math.min(...scores.map((p) => p.value)) : '–'}</b></div>
-        <div className="tile mine"><span>Handicap</span><b>{hcp.index !== undefined ? hcp.index.toFixed(1) : '–'}</b></div>
-        <div className="tile"><span>Putts/rd</span><b>{mean(putts.slice(-10).map((p) => p.value)) ?? '–'}</b></div>
+        <div className="tile mine"><span>Index (est.)</span><b>{hcp.index !== undefined ? plus(hcp.index, 1) : '–'}</b></div>
+        <div className="tile"><span>Putts, last 10</span><b>{mean(putts.slice(-10).map((p) => p.value)) ?? '–'}</b></div>
       </div>
       {change !== undefined && (
         <p className="footnote">
-          {change === 0
-            ? 'Your last 5 rounds average the same as the 5 before.'
-            : `Your last 5 rounds average ${Math.abs(change)} stroke${Math.abs(change) === 1 ? '' : 's'} ${change < 0 ? 'better' : 'worse'} than the 5 before.`}
+          {Math.abs(change) < 1.5
+            ? 'Your last 5 full 18s are about the same, against par, as the 5 before. Tiles and charts are 18-hole rounds.'
+            : `Your last 5 full 18s average ${Math.abs(change)} strokes ${change < 0 ? 'better' : 'worse'}, against par, than the 5 before.`}
         </p>
       )}
 
@@ -55,16 +65,28 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
           </div>
         </>
       ) : (
-        <p className="footnote">Your score trend shows once there are two full 18-hole rounds, played here or imported from 18Birdies.</p>
+        <p className="footnote">Your score trend shows once there are two full 18-hole rounds, played here or imported from 18Birdies. Nine-hole rounds get their own chart.</p>
       )}
 
-      {hcp.history.length >= 2 && (
+      {nines.length >= 2 && (
         <>
-          <span className="group-label">Handicap</span>
+          <span className="group-label">Score, 9 holes</span>
           <div className="group chart-card">
-            <LineChart label="handicap" points={hcp.history.map((h) => ({ at: h.at, value: h.index }))} format={(v) => v.toFixed(1)} />
+            <LineChart label="strokes" points={nines} average={rollingAverage(nines, 5)} averageLabel="5-round average" />
           </div>
-          <p className="footnote">After each score that counts. An estimate worked out the World Handicap System way.</p>
+        </>
+      )}
+
+      {hcpPoints.length >= 2 && (
+        <>
+          <span className="group-label">Handicap Index, estimated</span>
+          <div className="group chart-card">
+            <LineChart label="index" points={hcpPoints} format={(v) => plus(v, 1)} />
+          </div>
+          <p className="footnote">
+            Worked out again after each score posted, the World Handicap System way (best 8 of your last 20). Lower is better. Not an
+            official index, and the first few points jump around until there are 20 scores.
+          </p>
         </>
       )}
 
@@ -118,7 +140,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
           if (!tees.length) return null
           return (
             <div key={course.id}>
-              <span className="group-label">Your strokes at {course.name}</span>
+              <span className="group-label">Course handicap at {course.name}</span>
               <div className="group table-wrap">
                 <table className="sc">
                   <thead>
@@ -128,15 +150,15 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
                     {rows.map((r) => (
                       <tr key={r.label}>
                         <th scope="row">{r.label}</th>
-                        {tees.map((tee) => <td key={tee}>{r.strokes[tee] ?? '–'}</td>)}
+                        {tees.map((tee) => <td key={tee}>{r.strokes[tee] !== undefined ? plus(r.strokes[tee]!) : '–'}</td>)}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
               <p className="footnote">
-                Course Handicap from your {hcp.index!.toFixed(1)} on each pair of nines (either order) and each nine alone, using the
-                course and slope ratings on the course page.
+                Strokes you get from your {plus(hcp.index!, 1)} index on each pair of nines (either order) and each nine alone, using the
+                course and slope ratings on the course page. Net stroke-play events usually give 95% of this.
               </p>
             </div>
           )

@@ -22,6 +22,8 @@ export interface RoundStat {
   greenChances?: number
 }
 
+export const dayKey = (t: number) => new Date(t).toDateString()
+
 /** Every finished round, oldest first. */
 export function allRounds(d: AppData): RoundStat[] {
   const out: RoundStat[] = []
@@ -48,8 +50,12 @@ export function allRounds(d: AppData): RoundStat[] {
       greenChances: t.girChances || undefined,
     })
   }
+  // A round kept in both apps counts once, the app's own copy, as for the
+  // handicap.
+  const appDays = new Set(out.map((r) => dayKey(r.at)))
   for (const h of d.history) {
-    const played = h.holeStrokes.filter((x) => x !== null).length
+    if (appDays.has(dayKey(h.at))) continue
+    const played = h.holeStrokes.filter((x) => x).length
     out.push({
       id: h.id,
       at: h.at,
@@ -74,13 +80,20 @@ export function allRounds(d: AppData): RoundStat[] {
 /** Full 18-hole rounds only: the ones scores can be compared on. */
 export const full18 = (rs: RoundStat[]) => rs.filter((r) => r.holes === 18 && r.complete && r.strokes > 0)
 
-export const scorePoints = (rs: RoundStat[]): Point[] => full18(rs).map((r) => ({ at: r.at, value: r.strokes }))
+export const scorePoints = (rs: RoundStat[]): Point[] => full18(rs).map((r) => ({ at: r.at, value: r.strokes, note: r.courseName }))
+/** Complete nine-hole rounds, kept apart from 18s. */
+export const ninePoints = (rs: RoundStat[]): Point[] =>
+  rs.filter((r) => r.holes === 9 && r.complete && r.strokes > 0).map((r) => ({ at: r.at, value: r.strokes, note: r.courseName }))
+/** Strokes over par for full 18s: fairer than strokes across courses with different pars. */
+export const toParPoints = (rs: RoundStat[]): Point[] =>
+  full18(rs).filter((r) => r.toPar !== undefined).map((r) => ({ at: r.at, value: r.toPar! }))
+const pct = (hit: number, of: number) => Math.min(100, Math.max(0, Math.round((hit / of) * 100)))
 export const puttPoints = (rs: RoundStat[]): Point[] =>
   full18(rs).filter((r) => r.putts !== undefined).map((r) => ({ at: r.at, value: r.putts! }))
 export const fairwayPoints = (rs: RoundStat[]): Point[] =>
-  rs.filter((r) => r.fairwayChances && r.fairwayChances >= 5).map((r) => ({ at: r.at, value: Math.round((r.fairwaysHit! / r.fairwayChances!) * 100) }))
+  rs.filter((r) => r.fairwayChances && r.fairwayChances >= 5).map((r) => ({ at: r.at, value: pct(r.fairwaysHit!, r.fairwayChances!) }))
 export const greenPoints = (rs: RoundStat[]): Point[] =>
-  rs.filter((r) => r.greenChances && r.greenChances >= 9).map((r) => ({ at: r.at, value: Math.round((r.greensHit! / r.greenChances!) * 100) }))
+  rs.filter((r) => r.greenChances && r.greenChances >= 9).map((r) => ({ at: r.at, value: pct(r.greensHit!, r.greenChances!) }))
 
 export interface StrokesRow {
   label: string
@@ -94,17 +107,21 @@ export interface StrokesRow {
  * each tee: what you'd look up on the first tee.
  */
 export function strokesTable(course: Course, index: number): StrokesRow[] {
-  const n = course.nines.length
+  // A damaged save could hold hundreds of nines or tees; a real course has a few.
+  const n = Math.min(course.nines.length, 8)
+  const tees = course.tees.slice(0, 8)
   const combos: number[][] = []
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) combos.push([i, j])
+  if (n === 1) combos.push([0, 0])
   for (let i = 0; i < n; i++) combos.push([i])
   return combos.map((order) => {
     const holes = order.length === 1 ? 9 : 18
     const strokes: Record<string, number | undefined> = {}
-    for (const tee of course.tees) {
+    for (const tee of tees) {
       const r = roundRating(course, { nineOrder: order, tee })
       strokes[tee] = r ? courseHandicap(index, r, holes) : undefined
     }
-    return { label: order.map((o) => course.nines[o].name).join(' + '), holes, strokes }
+    const label = order.length === 1 ? `${course.nines[order[0]].name} (9 holes)` : order[0] === order[1] ? `${course.nines[0].name} twice` : order.map((o) => course.nines[o].name).join(' + ')
+    return { label, holes, strokes }
   })
 }

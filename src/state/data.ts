@@ -141,7 +141,8 @@ function validRound(r: unknown): r is Round {
     typeof r.courseId === 'string' &&
     Array.isArray(r.nineOrder) &&
     Array.isArray(r.scores) &&
-    typeof r.startedAt === 'number'
+    typeof r.startedAt === 'number' &&
+    Number.isFinite(r.startedAt)
   )
 }
 
@@ -187,8 +188,8 @@ function cleanPastRound(r: unknown): PastRound | undefined {
   if (fairways) p.fairways = fairways
   const greens = cleanMiss(r.greens)
   if (greens) p.greens = greens
-  const putts = optNum(r.putts)
-  if (putts !== undefined) p.putts = putts
+  // Same limit as the importer.
+  if (inRange(r.putts, 0, 150)) p.putts = r.putts
   // Same limits as the importer: it's used as a score differential.
   if (inRange(r.handicap, -10, 60)) p.handicap = r.handicap
   if (finite(r.importedAt) && r.importedAt >= Date.UTC(2015, 0, 1) && r.importedAt <= Date.now() + 86_400_000) p.importedAt = r.importedAt
