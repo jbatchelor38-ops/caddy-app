@@ -516,3 +516,12 @@ button.tile:active { opacity: 0.6; }
 .debrief-notes p { margin: 0; font-size: 15px; }
 .row-item b.good { color: var(--green-text); }
 .row-item b.bad { color: var(--red-text); }
+
+/* Round history on the Card tab */
+.history-year { display: contents; }
+.history-score { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; padding-right: 6px; }
+.history-score b { font-family: var(--rounded); font-size: 18px; }
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sc.across th, .sc.across td { padding: 6px 2px; }
+.sc.across tr.head th { font-size: 13px; font-weight: 600; color: var(--secondary); }
+.sc.across th:first-child { padding-left: 16px; }
