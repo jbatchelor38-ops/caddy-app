@@ -45,3 +45,9 @@ export const CloseIcon = ({ size = 16 }: { size?: number }) => (
 export const GpsIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...base} width={size} height={size}><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>
 )
+export const SpeakerIcon = ({ size = 20 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /><path d="M19 6a8.5 8.5 0 0 1 0 12" /></svg>
+)
+export const StopIcon = ({ size = 20 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>
+)

@@ -6,6 +6,8 @@ import { holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { EmptyState } from './EmptyState'
 import { CardIcon, ChevronLeft, ChevronRight } from './icons'
+import { Debrief } from './Debrief'
+import { SafeBoundary } from './SafeBoundary'
 import { PastRoundCard, RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
 
@@ -73,6 +75,12 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
 
       {isActive && course && <CurrentHole round={shown} course={course} />}
 
+      {!isActive && shown.finishedAt && (
+        <SafeBoundary message="The debrief couldn\u2019t be worked out for this round. Your scores are fine.">
+          <Debrief round={shown} course={course} />
+        </SafeBoundary>
+      )}
+
       <Card round={shown} course={course} onHole={isActive ? (i) => update((d) => withRound(d, { ...shown, current: i })) : undefined} />
 
       <div className="group stats">
@@ -94,6 +102,8 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
                 onClick={() => {
                   setConfirmFinish(false)
                   update((d) => ({ ...withRound(d, { ...shown, finishedAt: Date.now() }), activeRoundId: undefined }))
+                  // Straight to the debrief.
+                  setViewId(shown.id)
                 }}
               >Finish</button>
               <button className="btn-tinted" onClick={() => setConfirmFinish(false)}>Keep Playing</button>

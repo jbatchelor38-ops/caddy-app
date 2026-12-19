@@ -18,9 +18,22 @@ interface Live {
   /** The spot tapped on the map, shared by the Hole and Caddy tabs. */
   target?: LngLat
   setTarget: (p: LngLat | undefined) => void
+  /** The club you picked over the caddy's, shared by the Hole and Caddy tabs. */
+  pick?: ClubPick
+  setPick: (p: ClubPick | undefined) => void
   weather?: Weather
   weatherStatus: WeatherStatus
   refreshWeather: () => void
+}
+
+/**
+ * A club you chose instead of the caddy's pick. It only counts for the spot
+ * it was chosen at: `key` names the round, the hole and the caddy's own
+ * club, so walking to a new spot or the next hole drops it.
+ */
+export interface ClubPick {
+  clubId: string
+  key: string
 }
 
 const LiveContext = createContext<Live | null>(null)
@@ -30,9 +43,10 @@ export function LiveProvider({ active, center, children }: { active: boolean; ce
   // center is only passed while wind or temperature is switched on.
   const loc = useLocation(active)
   const [target, setTarget] = useState<LngLat | undefined>()
+  const [pick, setPick] = useState<ClubPick | undefined>()
   const { weather, status, refresh } = useWeather(active ? center : undefined)
   return (
-    <LiveContext.Provider value={{ loc, target, setTarget, weather, weatherStatus: status, refreshWeather: refresh }}>
+    <LiveContext.Provider value={{ loc, target, setTarget, pick, setPick, weather, weatherStatus: status, refreshWeather: refresh }}>
       {children}
     </LiveContext.Provider>
   )

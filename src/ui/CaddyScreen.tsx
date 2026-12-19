@@ -4,7 +4,7 @@ import { aimSide, describeWind, makesNoDifference } from '../domain/playsLike'
 import { hazardLabel } from '../domain/strategy'
 import type { ShotPlan } from '../domain/strategy'
 import type { PlaysLike } from '../domain/playsLike'
-import type { Club, Shot, Units } from '../domain/types'
+import type { Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { justLogged, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
 import { useOnline } from '../platform/network'
@@ -13,34 +13,26 @@ import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
 import { awayText, unitShort } from './format'
-import { EmptyState } from './EmptyState'
-import { ChevronLeft, ChevronRight, SparkleIcon } from './icons'
+import { ChevronLeft, ChevronRight } from './icons'
+import { CaddyHome } from './CaddyHome'
+import { SafeBoundary } from './SafeBoundary'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
+import { SpeakButton } from './Speak'
 
 /** A wind reading this old gets a warning under the big number. */
 const STALE_WIND_MIN = 15
 
 export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCourses: () => void }) {
   const { data } = useStore()
-  const [picked, setPicked] = useState<string | undefined>()
   const [showPlan, setShowPlan] = useState(false)
   const active = activeRound(data)
 
   if (!active) {
     return (
-      <div className="page">
-        <header className="page-head">
-          <h1 className="large-title">Caddy</h1>
-        </header>
-        <EmptyState icon={<SparkleIcon size={30} />} title="Your caddy is ready" action="Set Up a Round" onAction={onHole}>
-          <ul>
-            <li>Picks a club for every shot from your real distances</li>
-            <li>Adjusts for wind, temperature and slope</li>
-            <li>Shows where to aim and what to stay away from</li>
-          </ul>
-        </EmptyState>
-      </div>
+      <SafeBoundary message="The caddy couldn\u2019t read your saved stats. Your rounds and scores are fine.">
+        <CaddyHome />
+      </SafeBoundary>
     )
   }
 
@@ -51,7 +43,7 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
       </PlanBoundary>
     )
   }
-  return <CaddyView view={holeView(active.round, active.course)} onHole={onHole} onCourses={onCourses} onPlan={() => setShowPlan(true)} picked={picked} setPicked={setPicked} />
+  return <CaddyView view={holeView(active.round, active.course)} onHole={onHole} onCourses={onCourses} onPlan={() => setShowPlan(true)} />
 }
 
 /** Yards in the user's units, rounded. */
@@ -95,13 +87,11 @@ function aimText(yards: number, units: Units): string | undefined {
   return `Aim ${inUnits(Math.abs(r), units)} ${unitShort(units)} ${side}`
 }
 
-function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
+function CaddyView({ view, onHole, onCourses, onPlan }: {
   view: ReturnType<typeof holeView>
   onHole: () => void
   onCourses: () => void
   onPlan: () => void
-  picked?: string
-  setPicked: (id: string) => void
 }) {
   const { data, update } = useStore()
   const { loc, target, weather, weatherStatus, refreshWeather } = useLive()
@@ -120,18 +110,13 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
   const u = unitShort(units)
   const d = (y: number) => `${inUnits(y, units)} ${u}`
   const player = loc.fix?.position
-  const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, planFor } = useCaddy(view)
+  const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, plan: chosenPlan, choices, chosen, picked, choose } = useCaddy(view)
   const middle = greenMiddle(hole.green)
   const show = (to?: [number, number]) => (player && to && !farAway ? `${displayDistance(player, to, units)} ${u}` : '–')
   const good = loc.quality === 'good'
   // Your last shot here, once measured, so a chunk can be marked as a mishit.
   const lastShot = lastFinished(data, round, idx + 1)
 
-  // Three clubs to choose from: the pick, one shorter and one longer.
-  const clubs = data.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => a.carry - b.carry)
-  const pickIdx = advice?.club ? clubs.findIndex((c) => c.id === advice.club!.id) : -1
-  const choices: Club[] = pickIdx >= 0 ? clubs.slice(Math.max(0, pickIdx - 1), pickIdx + 2) : []
-  const chosen = choices.find((c) => c.id === picked) ?? advice?.club
   const yardsRounded = yards !== undefined ? Math.round(yards) : undefined
   // A plays-like that changes nothing isn't worth showing.
   const showPl = pl && !makesNoDifference(pl) ? pl : undefined
@@ -143,7 +128,7 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
   const wAim = windAim(showPl)
   const aim = aimText(wAim + tip.aimYards, units)
   // The caddy's plan for the club in hand: where to aim, from your misses and the trouble.
-  const plan = good ? planFor(chosen) : undefined
+  const plan = good ? chosenPlan : undefined
   const where = target ? 'your target' : 'the middle'
   const missingParts = [missing.wind && 'wind', missing.elevation && 'slope', missing.temperature && 'temperature'].filter(Boolean) as string[]
 
@@ -160,7 +145,9 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
       const why = [tip.aimYards && tip.reason ? tip.reason.replace(/^You miss/, 'you miss') : '', wAim ? 'the crosswind' : ''].filter(Boolean)
       tips.push(`${aim}${why.length ? ` (${why.join(', plus ')})` : ''}.`)
     }
-    if (advice.kind === 'putt') tips.push("You're right by the green. Putt if it's smooth, chip if there's fringe in the way.")
+    if (picked && chosen && advice.club && advice.kind !== 'putt')
+      tips.push(`Your pick, the ${chosen.name}, carries ${d(chosen.carry)}. The caddy's call was the ${advice.club.name}.`)
+    else if (advice.kind === 'putt') tips.push("You're right by the green. Putt if it's smooth, chip if there's fringe in the way.")
     else if (advice.kind === 'pitch') tips.push(`A soft pitch with your ${advice.club?.name}.`)
     else if (advice.kind === 'layup') tips.push(`It's ${d(yards ?? 0)} to ${where}, more than your longest club. Lay up with your ${advice.club?.name} to a spot you like.`)
     else if (advice.kind === 'driver' && plan) {
@@ -223,6 +210,12 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
           </div>
         </div>
         {why && <p className="body">{why}</p>}
+        {advice && good && !farAway && pickYards !== undefined && (
+          <SpeakButton
+            text={`${chosen?.name ?? advice.label}. ${showPl ? `Plays like ${d(pickYards)}` : `${d(yardsRounded ?? pickYards)} ${target ? 'to your target' : 'to the middle'}`}. ${why}`}
+            label="Read the call"
+          />
+        )}
         {good && showPl && staleWind && missingParts.length === 0 && (
           <div className="hero-warn">
             <span>Wind from {windAgeMin} min ago. Check the flag.</span>
@@ -243,7 +236,7 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
           <span className="group-label">Club</span>
           <div className="segmented" role="group" aria-label="Club">
             {choices.map((c) => (
-              <button key={c.id} type="button" aria-pressed={c.id === chosen?.id} onClick={() => setPicked(c.id)}>
+              <button key={c.id} type="button" aria-pressed={c.id === chosen?.id} onClick={() => choose(c.id)}>
                 {c.name}
               </button>
             ))}
@@ -260,34 +253,6 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
             </p>
           )}
         </>
-      )}
-
-      {lastShot && <LastShot shot={lastShot} units={units} />}
-
-      {chosen && good && !farAway && player && !loc.fix?.simulated && pickYards !== undefined && pickYards >= LOG_MIN_YARDS && (
-        <LogShot
-          clubName={chosen.name}
-          logged={justLogged(data, round, idx + 1, player, yardsBetween)}
-          onLog={() => {
-            if (!round) return
-            // Only record an aim the shot was really played at: a spot you
-            // tapped, or the green when this club can reach it. A drive or
-            // lay-up "aimed at the green" would read as a huge miss.
-            const aimAt = target ?? middle
-            const aimYards = aimAt ? yardsBetween(player, aimAt) : undefined
-            const realAim = aimAt && aimYards !== undefined && (target || Math.abs(aimYards - chosen.carry) <= chosen.carry * 0.15)
-            update((d) =>
-              logShot(d, round, {
-                club: chosen,
-                from: player,
-                ...(realAim ? { aim: aimAt, aimYards, playsLike: pl?.playsLike } : {}),
-                hole: idx + 1,
-              }, yardsBetween),
-            )
-          }}
-          onUndo={(id) => update((d) => undoShot(d, id))}
-          pending={Boolean(pendingShot(data, round, idx + 1))}
-        />
       )}
 
       {hazards.length > 0 && (
@@ -323,6 +288,34 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
             Across your line: to its near and far banks on your line. Beside it: to where it starts and ends.
           </p>
         </>
+      )}
+
+      {lastShot && <LastShot shot={lastShot} units={units} />}
+
+      {chosen && good && !farAway && player && !loc.fix?.simulated && pickYards !== undefined && pickYards >= LOG_MIN_YARDS && (
+        <LogShot
+          clubName={chosen.name}
+          logged={justLogged(data, round, idx + 1, player, yardsBetween)}
+          onLog={() => {
+            if (!round) return
+            // Only record an aim the shot was really played at: a spot you
+            // tapped, or the green when this club can reach it. A drive or
+            // lay-up "aimed at the green" would read as a huge miss.
+            const aimAt = target ?? middle
+            const aimYards = aimAt ? yardsBetween(player, aimAt) : undefined
+            const realAim = aimAt && aimYards !== undefined && (target || Math.abs(aimYards - chosen.carry) <= chosen.carry * 0.15)
+            update((d) =>
+              logShot(d, round, {
+                club: chosen,
+                from: player,
+                ...(realAim ? { aim: aimAt, aimYards, playsLike: pl?.playsLike } : {}),
+                hole: idx + 1,
+              }, yardsBetween),
+            )
+          }}
+          onUndo={(id) => update((d) => undoShot(d, id))}
+          pending={Boolean(pendingShot(data, round, idx + 1))}
+        />
       )}
 
       {chosen && myStats && myStats.count >= 3 && (
