@@ -623,9 +623,32 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 .chip svg { width: 15px; height: 15px; flex: none; }
 .page-head .head-row .btn-pill { white-space: nowrap; }
 
-/* Score on the Play map: score and putts, the rest one tap away */
-.sheet-score { border-top: 0.5px solid var(--separator); padding-top: 10px; }
+/* Score on the Play map: one slim row for score and putts, then Ask Caddy and More Stats */
+.sheet-score { border-top: 0.5px solid var(--separator); padding-top: 8px; }
 .score.compact { gap: 6px; }
-.score.compact .score-row { gap: 14px; }
-.score.compact .stepper .val { font-size: 32px; }
-.score.compact .more-score { align-self: center; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--green-text); }
+.score.compact .score-row { gap: 12px; }
+.score.compact .stepper { flex-direction: row; align-items: center; gap: 6px; min-width: 0; }
+.score.compact .stepper > div { flex: 1; gap: 2px; }
+.score.compact .stepper .label { font-size: 12px; }
+.score.compact .round-btn { width: 44px; height: 44px; font-size: 24px; }
+.score.compact .stepper .val { font-size: 26px; min-width: 34px; min-height: 44px; }
+.score-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.score.compact .more-score { min-height: 44px; font-size: 15px; font-weight: 600; color: var(--green-text); }
+.btn-pill.ask-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--green); color: #fff; }
+@media (max-height: 720px) {
+  .away b { font-size: 28px; }
+  .away span { font-size: 13px; }
+  .away { padding: 2px 0 0; gap: 2px; }
+}
+/* Unfolded: a slimmer panel that only grows as tall as it needs, so the map gets most of the screen. */
+@media (orientation: landscape) and (min-width: 600px) {
+  .sheet { width: 312px; bottom: auto; max-height: calc(100% - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding-top: 80px; }
+  .hole-bar { width: 290px; right: calc(23px + env(safe-area-inset-right)); }
+  .status { right: 400px; }
+  .tools { right: 340px; }
+  .app.on-map .maplibregl-ctrl-bottom-right { right: 330px; }
+  .yd.main b { font-size: 52px; }
+  .yd.side b { font-size: 24px; }
+  /* The panel is narrow: labels go above the steppers. */
+  .score.compact .stepper { flex-direction: column; align-items: stretch; gap: 2px; }
+}

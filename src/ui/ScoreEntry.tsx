@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { tap } from '../platform/haptics'
 import { missedGreen } from '../domain/scoring'
 import { FIRST_PUTT_BUCKETS } from '../domain/strokesGained'
@@ -8,7 +9,7 @@ import type { FairwayResult, Hole, HoleScore } from '../domain/types'
  * Score entry for one hole. `compact` (on the Play map) shows just score and
  * putts, with the rest one tap away, so the map stays in view.
  */
-export function ScoreEntry({ hole, score, onChange, compact }: { hole: Hole; score: HoleScore; onChange: (s: HoleScore) => void; compact?: boolean }) {
+export function ScoreEntry({ hole, score, onChange, compact, extra }: { hole: Hole; score: HoleScore; onChange: (s: HoleScore) => void; compact?: boolean; extra?: ReactNode }) {
   const fw: [FairwayResult, string][] = [['left', 'Left'], ['hit', 'Fairway'], ['right', 'Right']]
   const [more, setMore] = useState(false)
   const short = compact && !more
@@ -25,9 +26,12 @@ export function ScoreEntry({ hole, score, onChange, compact }: { hole: Hole; sco
         <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} onChange={(v) => onChange(tidy({ ...score, putts: v }, hole, score))} />
       </div>
       {compact && (
-        <button type="button" className="text-btn more-score" aria-expanded={more} onClick={() => setMore(!more)}>
-          {more ? 'Fewer Details' : hole.par > 3 ? 'Fairway, Penalties & More' : 'Penalties & More'}
-        </button>
+        <div className="score-foot">
+          {extra}
+          <button type="button" className="text-btn more-score" aria-expanded={more} onClick={() => setMore(!more)}>
+            {more ? 'Less' : 'More Stats'}
+          </button>
+        </div>
       )}
       {!short && hole.par > 3 && (
         <div className="field-block">
