@@ -118,8 +118,10 @@ input, select { font-size: 17px; }
   font-size: 11px; font-weight: 600;
 }
 .tabbar button[aria-current='page'] { background: var(--green-tint); color: var(--green-text); }
+/* Alerts sit just above the tab bar, away from the iPhone's status area and camera. */
 .banner {
-  position: fixed; z-index: 30; left: 10px; right: 10px; top: calc(10px + env(safe-area-inset-top));
+  position: fixed; z-index: 30; left: 10px; right: 10px;
+  bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 10px + env(safe-area-inset-bottom));
   display: flex; gap: 10px; align-items: center; justify-content: space-between;
   padding: 10px 14px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); font-size: 15px;
 }
@@ -360,6 +362,7 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
 
 /* Unfolded, sideways (iPhone Duo inner screen, tablets): tab rail on the left, panel on the right. */
 @media (orientation: landscape) and (min-width: 600px) {
+  .banner { left: calc(100px + env(safe-area-inset-left)); right: auto; max-width: 480px; bottom: calc(14px + env(safe-area-inset-bottom)); }
   .tabbar {
     left: calc(12px + env(safe-area-inset-left)); right: auto; top: 50%; bottom: auto; transform: translateY(-50%);
     width: 68px; height: auto; padding: 6px 0; border-radius: 34px; grid-template-columns: 1fr; gap: 4px;
@@ -375,6 +378,18 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
   .status { left: calc(96px + env(safe-area-inset-left)); right: 470px; top: calc(14px + env(safe-area-inset-top)); }
   .tools { right: 410px; top: calc(14px + env(safe-area-inset-top)); }
   .app.on-map .maplibregl-ctrl-bottom-right { top: auto; bottom: 0; right: 400px; }
+}
+
+/*
+ * Phones upright: start pages below the status area. The iPhone Duo's
+ * outer screen draws its status pill in the top-right corner without
+ * reporting a safe area, so titles sit lower (as in iOS's own apps) and
+ * buttons on the right of the title row stay out of that corner.
+ */
+@media (orientation: portrait) and (max-width: 700px) {
+  .page { padding-top: max(calc(14px + env(safe-area-inset-top)), calc(var(--corner-clear-h) - 56px)); }
+  .title-row > :last-child:not(:first-child),
+  .nav-row > :last-child:not(:first-child) { margin-right: calc(var(--corner-clear) - 16px); }
 }
 
 /* Wide windows (a computer, a tablet sideways): keep pages centred in the window. */
