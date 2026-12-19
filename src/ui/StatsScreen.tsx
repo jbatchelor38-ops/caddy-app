@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { byYear, recentChange, rollingAverage } from '../domain/trends'
-import { allRounds, fairwayPoints, full18, greenPoints, ninePoints, puttPoints, scorePoints, strokesTable, toParPoints } from '../state/stats'
+import { allRounds, fairwayPoints, full18, greenPoints, ninePoints, puttPoints, rollingRate, scorePoints, strokesTable, toParPoints } from '../state/stats'
 import { useStore } from '../state/store'
 import { tracking } from '../state/tracking'
 import { ChevronLeft } from './icons'
@@ -87,6 +87,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
           <p className="footnote">
             Worked out again after each score posted, the World Handicap System way (best 8 of your last 20). Lower is better. Not an
             official index, and the first few points jump around until there are 20 scores.
+            {t.nextCourseHandicap?.lowerWith ? ` Next time on ${t.nextCourseHandicap.where}, a ${t.nextCourseHandicap.lowerWith} or better would lower it.` : ''}
           </p>
         </>
       )}
@@ -104,7 +105,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
         <>
           <span className="group-label">Fairways hit</span>
           <div className="group chart-card">
-            <LineChart label="of fairways" points={fairways} average={rollingAverage(fairways, 5)} averageLabel="5-round average" format={(v) => `${v}%`} domain={[0, 100]} />
+            <LineChart label="of fairways" points={fairways} average={rollingRate(rounds, 'fairways', 5)} averageLabel="5-round average" format={(v) => `${v}%`} domain={[0, 100]} />
           </div>
         </>
       )}
@@ -113,7 +114,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
         <>
           <span className="group-label">Greens in regulation</span>
           <div className="group chart-card">
-            <LineChart label="of greens" points={greens} average={rollingAverage(greens, 5)} averageLabel="5-round average" format={(v) => `${v}%`} domain={[0, 100]} />
+            <LineChart label="of greens" points={greens} average={rollingRate(rounds, 'greens', 5)} averageLabel="5-round average" format={(v) => `${v}%`} domain={[0, 100]} />
           </div>
         </>
       )}
