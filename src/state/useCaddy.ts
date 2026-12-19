@@ -164,11 +164,19 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   return { ...result, learned, hazards, planFor, choices, chosen, picked: Boolean(mine), choose, plan: planFor(chosen) }
 }
 
-/** Looks up every tee and green on the round's holes, one at a time, so they're ready offline. */
-export async function prefetchHoleHeights(holes: Hole[], signal: AbortSignal): Promise<void> {
+/** Looks up every tee and green on the round's holes, a few at a time, so they're ready offline. Returns how many heights are known. */
+export async function prefetchHoleHeights(holes: Hole[], signal: AbortSignal, onProgress?: (done: number, total: number) => void): Promise<{ known: number; total: number }> {
   const spots = holes.flatMap((h) => [h.tee, h.green.front, greenMiddle(h.green), h.green.back]).filter((p): p is LngLat => Boolean(p))
-  for (const p of spots) {
-    if (signal.aborted) return
-    await elevations.get(p, 5)
+  let next = 0
+  let done = 0
+  let known = 0
+  const worker = async () => {
+    while (next < spots.length && !signal.aborted) {
+      const v = await elevations.get(spots[next++], 5)
+      if (v !== undefined) known++
+      onProgress?.(++done, spots.length)
+    }
   }
+  await Promise.all([worker(), worker(), worker(), worker()])
+  return { known, total: spots.length }
 }

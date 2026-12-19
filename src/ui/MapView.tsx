@@ -70,10 +70,14 @@ export function MapView(props: MapViewProps) {
         version: 8,
         sources: {
           imagery: { type: 'raster', tiles: [...src.tiles], tileSize: 256, maxzoom: src.maxzoom, attribution: src.attribution },
+          // Public-domain USGS photos under Esri. Saved by Courses › Save for No Signal, so with a weak
+          // or no signal any Esri tile that wasn't kept shows the saved USGS photo instead of black.
+          backup: { type: 'raster', tiles: [...IMAGERY.usgs.tiles], tileSize: 256, maxzoom: IMAGERY.usgs.maxzoom, attribution: IMAGERY.usgs.attribution },
           lines: { type: 'geojson', data: emptyLines() },
           hazards: { type: 'geojson', data: emptyLines() },
         },
         layers: [
+          { id: 'backup', type: 'raster', source: 'backup', layout: { visibility: props.imagery === 'esri' ? 'visible' : 'none' } },
           { id: 'imagery', type: 'raster', source: 'imagery' },
           // A white glow under one hazard, shown only while it flashes.
           {
@@ -154,6 +158,15 @@ export function MapView(props: MapViewProps) {
     }
     // Recreate only when the imagery source changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.imagery])
+
+  // Show the USGS layer under Esri only (with USGS chosen it's already the main layer).
+  useEffect(() => {
+    const m = map.current
+    if (!m) return
+    const apply = () => m.getLayer('backup') && m.setLayoutProperty('backup', 'visibility', props.imagery === 'esri' ? 'visible' : 'none')
+    if (loaded.current) apply()
+    else m.once('load', apply)
   }, [props.imagery])
 
   // Frame the hole: tee at the bottom, green at the top.

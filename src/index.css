@@ -81,6 +81,7 @@ input, select { font-size: 17px; }
   --green: #248a3d;
   --green-tint: rgba(48, 209, 88, 0.18);
   --green-text: #30d158;
+  --attack-text: #30d158;
   --blue: #0a84ff;
   --blue-text: #409cff;
   --orange-text: #ff9f0a;
@@ -197,6 +198,17 @@ input, select { font-size: 17px; }
 .segmented button { min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--label); }
 .segmented.compact { flex: none; width: 204px; }
 .segmented.head-seg { width: 100%; max-width: 360px; }
+/* A row of small facts under a page title, and the page's button on the right. */
+.head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 14px;
+  background: var(--fill); color: var(--tertiary); font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.chip i { width: 9px; height: 9px; border-radius: 5px; background: var(--green-text); display: inline-block; }
+.chip i.mine { background: var(--blue); }
+.chip.accent { background: var(--green-tint); color: var(--attack-text, var(--green-text)); font-family: var(--rounded); font-size: 20px; font-weight: 800; }
+.btn-pill { flex: none; height: 44px; min-width: 72px; padding: 0 18px; border-radius: 22px; background: var(--green-tint); color: var(--attack-text, var(--green-text)); font-size: 16px; font-weight: 600; }
 .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: var(--secondary); margin-bottom: -6px; }
 .segmented.compact button { min-height: 32px; font-size: 14px; border-radius: 9px; }
 .segmented button[aria-pressed='true'] { background: var(--seg-on); font-weight: 600; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); }
@@ -363,10 +375,7 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
 .carry-stack { width: 56px; flex: none; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; }
 .carry-stack .carry { width: auto; }
 .carry-stack .mine { font-size: 12px; font-weight: 600; color: var(--blue-text); font-variant-numeric: tabular-nums; }
-.bag-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 16px 6px; font-size: 13px; color: var(--secondary); border-top: 0.5px solid var(--hairline); }
-.bag-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.bag-legend i { width: 10px; height: 10px; border-radius: 5px; background: var(--green); display: inline-block; }
-.bag-legend i.mine { background: var(--blue); }
+.bag-note { margin: 0; padding: 8px 16px 8px; font-size: 13px; color: var(--secondary); border-top: 0.5px solid var(--hairline); }
 .club-name { width: 76px; flex: none; font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .axis .club-name { font-size: 12px; font-weight: 600; }
 .axis-track { flex: 1; position: relative; height: 16px; }
@@ -421,6 +430,8 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
   .page-head { min-height: calc(var(--corner-clear-h) - 24px); padding-right: var(--corner-clear); }
   /* New Round's 18/9 switch sits low in that band, level with the pill's lower half, with even gaps around it. */
   .page-head .head-seg { margin-top: auto; margin-bottom: 20px; }
+  /* Same for the fact chips: they sit low in the band beside the pill, not up by the title. */
+  .page-head .head-row { margin-top: auto; margin-bottom: 20px; }
 }
 
 /* Wide windows (a computer, a tablet sideways): keep pages centred in the window. */
@@ -545,3 +556,47 @@ h2.group-label { margin-top: 6px; margin-bottom: -4px; }
 .sc.across th, .sc.across td { padding: 6px 2px; }
 .sc.across tr.head th { font-size: 13px; font-weight: 600; color: var(--secondary); }
 .sc.across th:first-child { padding-left: 16px; }
+
+/* Empty screens: a card that says what's coming and how to start */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
+  padding: 26px 20px 20px;
+}
+.empty-state h2 { margin: 0; font-size: 20px; font-weight: 700; }
+.empty-icon {
+  width: 60px; height: 60px; border-radius: 30px; display: grid; place-items: center;
+  background: var(--green-tint); color: var(--green-text);
+}
+.empty-icon svg { width: 30px; height: 30px; }
+.empty-body { color: var(--secondary); font-size: 15px; line-height: 1.4; }
+.empty-body p { margin: 0; }
+.empty-body ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.empty-body li::before { content: '✓  '; color: var(--green-text); font-weight: 700; }
+.empty-state .btn-filled { align-self: stretch; margin-top: 6px; }
+
+/* Tap feedback: a quick press-in, like iOS buttons */
+.btn-filled, .btn-tinted, .btn-destructive, .btn-small, .btn-pill, .round-btn, .tabbar button, .segmented button {
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.2s ease;
+}
+.btn-filled:active:not(:disabled), .btn-tinted:active:not(:disabled), .btn-destructive:active:not(:disabled),
+.btn-small:active:not(:disabled), .btn-pill:active:not(:disabled), .round-btn:active:not(:disabled) {
+  transform: scale(0.96); opacity: 0.85;
+}
+.tabbar button:active { transform: scale(0.92); }
+button.row-item:active, .row-item.link:active { background: var(--fill); }
+
+/* Screens fade in as they open (opacity only, so fixed sheets inside stay put) */
+@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+.page { animation: page-in 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .page { animation: none; }
+  .btn-filled, .btn-tinted, .btn-destructive, .btn-small, .btn-pill, .round-btn, .tabbar button, .segmented button { transition: none; }
+}
+
+/* Number boxes: no desktop spinners, so two-digit values fit */
+.sc.edit input::-webkit-inner-spin-button, .sc.edit input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.sc.edit input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+.empty-body ul { align-items: flex-start; text-align: left; width: fit-content; margin: 0 auto; }
+
+/* A button that shows its own progress stays at full strength while busy */
+.btn-tinted.busy:disabled { opacity: 1; }
