@@ -179,6 +179,13 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
           <button className="text-btn" onClick={onHole}><ChevronLeft size={22} /> Hole {idx + 1}</button>
         </div>
         <h1 className="large-title">Caddy</h1>
+        <div className="head-row">
+          <div className="chips">
+            <span className="chip">{view.nine.name} {hole.number}</span>
+            <span className="chip">Par {hole.par}</span>
+            {round && hole.yards?.[round.tee] !== undefined && <span className="chip">{d(hole.yards[round.tee]!)}</span>}
+          </div>
+        </div>
       </header>
 
       <div className="card hero-card">

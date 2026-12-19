@@ -197,6 +197,17 @@ input, select { font-size: 17px; }
 .segmented button { min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--label); }
 .segmented.compact { flex: none; width: 204px; }
 .segmented.head-seg { width: 100%; max-width: 360px; }
+/* A row of small facts under a page title, and the page's button on the right. */
+.head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 14px;
+  background: var(--fill); color: var(--tertiary); font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.chip i { width: 9px; height: 9px; border-radius: 5px; background: var(--green-text); display: inline-block; }
+.chip i.mine { background: var(--blue); }
+.chip.accent { background: var(--green-tint); color: var(--green-text); font-family: var(--rounded); font-size: 15px; font-weight: 700; }
+.btn-pill { flex: none; height: 32px; padding: 0 16px; border-radius: 16px; background: var(--green-tint); color: var(--green-text); font-size: 15px; font-weight: 600; }
 .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: var(--secondary); margin-bottom: -6px; }
 .segmented.compact button { min-height: 32px; font-size: 14px; border-radius: 9px; }
 .segmented button[aria-pressed='true'] { background: var(--seg-on); font-weight: 600; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); }
@@ -360,10 +371,7 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
 .carry-stack { width: 56px; flex: none; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; }
 .carry-stack .carry { width: auto; }
 .carry-stack .mine { font-size: 12px; font-weight: 600; color: var(--blue-text); font-variant-numeric: tabular-nums; }
-.bag-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 16px 6px; font-size: 13px; color: var(--secondary); border-top: 0.5px solid var(--hairline); }
-.bag-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.bag-legend i { width: 10px; height: 10px; border-radius: 5px; background: var(--green); display: inline-block; }
-.bag-legend i.mine { background: var(--blue); }
+.bag-note { margin: 0; padding: 8px 16px 8px; font-size: 13px; color: var(--secondary); border-top: 0.5px solid var(--hairline); }
 .club-name { width: 76px; flex: none; font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .axis .club-name { font-size: 12px; font-weight: 600; }
 .axis-track { flex: 1; position: relative; height: 16px; }
@@ -417,6 +425,8 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
   .page-head { min-height: calc(var(--corner-clear-h) - 24px); padding-right: var(--corner-clear); }
   /* New Round's 18/9 switch sits low in that band, level with the pill's lower half, with even gaps around it. */
   .page-head .head-seg { margin-top: auto; margin-bottom: 20px; }
+  /* Same for the fact chips: they sit low in the band beside the pill, not up by the title. */
+  .page-head .head-row { margin-top: auto; margin-bottom: 20px; }
 }
 
 /* Wide windows (a computer, a tablet sideways): keep pages centred in the window. */

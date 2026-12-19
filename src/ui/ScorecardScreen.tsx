@@ -47,16 +47,23 @@ export function ScorecardScreen() {
         {!isActive && (
           <div className="nav-row"><button className="text-btn" onClick={() => setViewId(undefined)}><ChevronLeft size={22} /> Back</button></div>
         )}
-        <div className="title-row">
-          <div className="stack">
-            <h1 className="large-title">Scorecard</h1>
-            <span className="secondary">
-              {shown.courseName}, {isActive ? `${shown.tee} tees` : new Date(shown.startedAt).toLocaleDateString()}
-            </span>
-          </div>
-          <div className="stack end">
-            <span className="to-par">{all.holesPlayed ? toParLabel(all.strokes, all.parPlayed) : '–'}</span>
-            <span className="secondary small">{all.holesPlayed ? `thru ${all.holesPlayed}` : 'no scores yet'}</span>
+        <div className="stack">
+          <h1 className="large-title">Scorecard</h1>
+          <span className="secondary">
+            {shown.courseName}, {isActive ? `${shown.tee} tees` : new Date(shown.startedAt).toLocaleDateString()}
+          </span>
+        </div>
+        <div className="head-row">
+          <div className="chips">
+            {all.holesPlayed ? (
+              <>
+                <span className="chip accent">{toParLabel(all.strokes, all.parPlayed)}</span>
+                <span className="chip">{all.strokes} strokes</span>
+                <span className="chip">thru {all.holesPlayed}</span>
+              </>
+            ) : (
+              <span className="chip">No scores yet</span>
+            )}
           </div>
         </div>
       </header>

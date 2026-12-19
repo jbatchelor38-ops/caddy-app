@@ -22,6 +22,14 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
       <header className="page-head">
         <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Back</button></div>
         <h1 className="large-title">Courses</h1>
+        <div className="head-row">
+          <div className="chips">
+            <span className="chip">{data.courses.length} {data.courses.length === 1 ? 'course' : 'courses'}</span>
+            <span className="chip">
+              {data.courses.flatMap((c) => c.nines.flatMap((n) => n.holes)).filter((h) => greenMiddle(h.green)).length} greens mapped
+            </span>
+          </div>
+        </div>
       </header>
       <div className="group">
         {data.courses.map((c) => {
