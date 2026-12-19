@@ -7,6 +7,7 @@ import { useLive } from '../state/live'
 import { BackupNudge } from './Backup'
 import { holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
+import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
@@ -303,9 +304,10 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                 <p className="advice-line">
                   <SparkleIcon size={18} /> <b>{advice.label}</b>
                   <span className="secondary">
-                    {playsLike && playsLike.playsLike !== Math.round(playsLike.yards)
-                      ? ` · plays ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)}`
-                      : target ? ' to your target' : ' to the middle'}
+                    {playsLike && !makesNoDifference(playsLike)
+                      ? ` · plays like ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)} ${u}`
+                      : ''}
+                    {target ? ' to your target' : ' to the middle'}
                   </span>
                 </p>
               )}

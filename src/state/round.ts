@@ -2,7 +2,7 @@ import { suggestClub } from '../domain/bag'
 import { playsLike } from '../domain/playsLike'
 import type { PlaysLike, Weather } from '../domain/playsLike'
 import { roundHoles } from '../domain/scoring'
-import type { Course, LngLat, Round } from '../domain/types'
+import type { Club, Course, LngLat, Round } from '../domain/types'
 import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import type { AppData } from './data'
 import type { GpsQuality } from './useLocation'
@@ -28,13 +28,33 @@ export interface Conditions {
   toFt?: number
 }
 
-/** Plays-like only matters for a real shot, not a putt or chip. */
-export const PLAYS_LIKE_MIN_YARDS = 30
+/** Plays-like starts here: shorter shots are feel, and roll matters more than air. */
+export const PLAYS_LIKE_MIN_YARDS = 60
+/** How far past your longest club (not the driver) a target still counts as in reach. */
+const REACH_MARGIN_YARDS = 15
+/** Into a headwind at least this strong, take the longer club when between two. */
+const CLUB_UP_HEAD_MPH = 5
+
+/** The farthest you could reach with one swing that isn't the driver. */
+export function reachYards(bag: Club[]): number | undefined {
+  const clubs = bag.filter((c) => c.enabled && c.carry > 0)
+  const fairway = clubs.filter((c) => !/driver/i.test(c.name))
+  const pool = fairway.length ? fairway : clubs
+  return pool.length ? Math.max(...pool.map((c) => c.carry)) + REACH_MARGIN_YARDS : undefined
+}
+
+/** What wind and air do to a club when the target is out of reach (a drive, a lay-up). */
+export interface ClubInWind {
+  club: Club
+  /** About how far it carries today, wind and temperature counted. */
+  carries: number
+}
 
 /**
- * The caddy's pick for the target, or else the middle of the green. The
- * club is picked for the plays-like distance when wind, height or
- * temperature are known; the straight distance is still shown.
+ * The caddy's pick for the target, or else the middle of the green. When
+ * the target is in reach, the club is picked for the plays-like distance;
+ * the straight distance is still shown. Off the tee or on a lay-up, the
+ * caddy says what the wind does to the club you'll hit instead.
  */
 export function caddyAdvice(
   d: AppData,
@@ -51,25 +71,45 @@ export function caddyAdvice(
   const aim = target ?? middle
   const yards = player && target ? yardsBetween(player, target) : toMiddle
   const s = d.settings
+  const use = { wind: s.useWind, elevation: s.useElevation, temperature: s.useTemperature }
+  const reach = reachYards(d.bag)
+  const inReach = yards !== undefined && reach !== undefined && yards <= reach
+  const bearing = player && aim ? bearingBetween(player, aim) : undefined
+
   let pl: PlaysLike | undefined
-  if (player && aim && yards !== undefined && yards >= PLAYS_LIKE_MIN_YARDS && !farAway) {
-    pl = playsLike({
-      yards,
-      shotBearingDeg: bearingBetween(player, aim),
-      weather: cond.weather,
-      fromFt: cond.fromFt,
-      toFt: cond.toFt,
-      use: { wind: s.useWind, elevation: s.useElevation, temperature: s.useTemperature },
-    })
+  if (bearing !== undefined && yards !== undefined && yards >= PLAYS_LIKE_MIN_YARDS && inReach && !farAway) {
+    pl = playsLike({ yards, shotBearingDeg: bearing, weather: cond.weather, fromFt: cond.fromFt, toFt: cond.toFt, use })
     // Nothing to adjust for (all off, or nothing known yet): no plays-like.
     if (pl.wind === undefined && pl.elevation === undefined && pl.temperature === undefined) pl = undefined
   }
   const pickYards = pl ? pl.playsLike : yards
-  const advice =
+  let advice =
     quality === 'good' && !farAway && pickYards !== undefined
       ? suggestClub(d.bag, pickYards, { onTee: onTee && !target })
       : undefined
-  return { advice, yards, playsLike: pl, toTarget: Boolean(target), farAway, onTee }
+
+  // Into the wind (or the gusts), between two clubs: take the longer one and swing easy.
+  const clubUp = Boolean(pl && ((pl.headMph ?? 0) >= CLUB_UP_HEAD_MPH || pl.gustPlaysLike))
+  if (advice?.kind === 'between' && advice.club && advice.alternative && clubUp && advice.alternative.carry > advice.club.carry) {
+    advice = { ...advice, club: advice.alternative, alternative: advice.club, label: `${advice.alternative.name} or ${advice.club.name}` }
+  }
+
+  // A drive or lay-up: plays-like to the green would describe a shot you
+  // aren't hitting, so say what today's wind and air do to this club.
+  let clubInWind: ClubInWind | undefined
+  if (!pl && advice?.club && (advice.kind === 'driver' || advice.kind === 'layup') && bearing !== undefined && cond.weather) {
+    const c = advice.club
+    const p = playsLike({ yards: c.carry, shotBearingDeg: bearing, weather: cond.weather, use: { ...use, elevation: false } })
+    const carries = c.carry - (p.playsLike - c.carry)
+    if (Math.abs(carries - c.carry) >= 3) clubInWind = { club: c, carries }
+  }
+
+  const missing = {
+    wind: Boolean(pl && s.useWind && pl.wind === undefined),
+    temperature: Boolean(pl && s.useTemperature && pl.temperature === undefined),
+    elevation: Boolean(pl && s.useElevation && pl.elevation === undefined),
+  }
+  return { advice, yards, playsLike: pl, clubInWind, clubUp, missing, toTarget: Boolean(target), farAway, onTee, inReach }
 }
 
 export interface NineChoice {

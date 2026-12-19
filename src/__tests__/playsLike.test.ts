@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultBag } from '../domain/bag'
-import { aimForWind, compass, describeWind, playsLike, windComponents } from '../domain/playsLike'
+import { aimSide, describeWind, makesNoDifference, playsLike, windComponents } from '../domain/playsLike'
 import type { Weather } from '../domain/playsLike'
 import type { Course, LngLat, Round } from '../domain/types'
 import { ElevationCache, elevationKey, parseElevation } from '../platform/elevation'
@@ -34,17 +34,20 @@ describe('plays like', () => {
     expect(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ windMph: 10, windFromDeg: 180 }) }).playsLike).toBe(142)
   })
 
-  it('counts a yard for every 3 feet of rise or drop', () => {
+  it('counts a yard for every 3 feet of rise or drop, and calls small changes level', () => {
     const up = playsLike({ yards: 150, shotBearingDeg: 0, fromFt: 20, toFt: 32 })
     expect(up.elevation).toBe(4)
     expect(up.riseFt).toBe(12)
     expect(up.playsLike).toBe(154)
     expect(playsLike({ yards: 150, shotBearingDeg: 0, fromFt: 32, toFt: 20 }).playsLike).toBe(146)
+    expect(playsLike({ yards: 150, shotBearingDeg: 0, fromFt: 20, toFt: 24 }).elevation).toBe(0)
+    // A 400 ft difference on one hole is bad data: ignored.
+    expect(playsLike({ yards: 150, shotBearingDeg: 0, fromFt: 0, toFt: 400 }).elevation).toBeUndefined()
   })
 
   it('plays longer in cold air and shorter in hot air', () => {
-    expect(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ tempF: 50 }) }).temperature).toBe(5)
-    expect(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ tempF: 90 }) }).temperature).toBe(-5)
+    expect(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ tempF: 50 }) }).temperature).toBe(3)
+    expect(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ tempF: 90 }) }).temperature).toBe(-3)
   })
 
   it('adds the rounded parts so the explanation sums exactly', () => {
@@ -67,18 +70,33 @@ describe('plays like', () => {
     const nothing = playsLike({ yards: 150, shotBearingDeg: 0 })
     expect(nothing.playsLike).toBe(150)
     expect(nothing.elevation).toBeUndefined()
+    // A setting left out means on.
+    expect(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ windMph: 10 }), use: { elevation: false } }).wind).toBe(15)
   })
 
   it('says which way to aim for a crosswind', () => {
     const p = playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ windMph: 10, windFromDeg: 90 }) })
-    expect(p.driftYards).toBe(6)
-    expect(aimForWind(p)).toBe('Aim 6 yd right')
+    expect(p.driftYards).toBe(8)
+    expect(aimSide(p)).toBe('right')
     expect(describeWind(p)).toBe('10 mph from the right')
-    expect(aimForWind(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ windMph: 2, windFromDeg: 90 }) }))).toBeUndefined()
+    expect(aimSide(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ windMph: 2, windFromDeg: 90 }) }))).toBeUndefined()
   })
 
-  it('names compass points', () => {
-    expect([0, 44, 90, 180, 225, 350, -90].map(compass)).toEqual(['N', 'NE', 'E', 'S', 'SW', 'N', 'W'])
+  it('works out the gusts into the wind, and flags strong wind', () => {
+    const p = playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ windMph: 12, gustMph: 22, windFromDeg: 0 }) })
+    expect(p.playsLike).toBe(168)
+    // Halfway to the gust: 17 mph into you.
+    expect(p.gustPlaysLike).toBe(176)
+    expect(describeWind(p)).toBe('12 mph into you, gusts 22')
+    expect(p.strongWind).toBe(false)
+    // Downwind gusts don't make it longer.
+    expect(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ windMph: 12, gustMph: 22, windFromDeg: 180 }) }).gustPlaysLike).toBeUndefined()
+    expect(playsLike({ yards: 150, shotBearingDeg: 0, weather: calm({ windMph: 22, windFromDeg: 0 }) }).strongWind).toBe(true)
+  })
+
+  it('knows when nothing changes', () => {
+    expect(makesNoDifference(playsLike({ yards: 146, shotBearingDeg: 0, weather: calm({ windMph: 1 }), fromFt: 10, toFt: 12 }))).toBe(true)
+    expect(makesNoDifference(playsLike({ yards: 146, shotBearingDeg: 0, weather: calm({ windMph: 10 }) }))).toBe(false)
   })
 })
 
@@ -95,6 +113,9 @@ describe('weather service', () => {
       current: { time: '2026-12-19T15:00', interval: 900, temperature_2m: 52.3, wind_speed_10m: 11.4, wind_direction_10m: 225, wind_gusts_10m: 19 },
     }, Date.parse('2026-12-19T15:05:00Z'))
     expect(w).toEqual({ windMph: 11.4, windFromDeg: 225, gustMph: 19, tempF: 52.3, at: Date.parse('2026-12-19T15:00:00Z') })
+    // Nonsense extras are dropped rather than shown.
+    const odd = parseWeather({ current: { wind_speed_10m: 5, wind_direction_10m: 370, temperature_2m: 9999, wind_gusts_10m: -3 } })
+    expect(odd).toMatchObject({ windFromDeg: 10, tempF: undefined, gustMph: undefined })
   })
 
   it('ignores a broken answer', () => {
@@ -113,22 +134,29 @@ describe('elevation service', () => {
     expect(parseElevation('oops')).toBeUndefined()
   })
 
-  it('looks each spot up once and retries after a failure', async () => {
-    let calls = 0
+  it('looks each spot up once, sends it rounded, and waits before retrying a failure', async () => {
+    const sent: LngLat[] = []
     let fail = true
-    const cache = new ElevationCache(async () => {
-      calls++
+    const cache = new ElevationCache(async (p) => {
+      sent.push(p)
       if (fail) throw new Error('offline')
       return 30
     })
-    const p: LngLat = [-77.06, 34.69]
+    const p: LngLat = [-77.0612345, 34.6987654]
     expect(await cache.get(p)).toBeUndefined()
     fail = false
-    const [a, b] = await Promise.all([cache.get(p), cache.get(p)])
+    // Failed a moment ago: not asked again yet.
+    expect(await cache.get(p)).toBeUndefined()
+    expect(sent).toHaveLength(1)
+    const q: LngLat = [-77.05, 34.69]
+    const [a, b] = await Promise.all([cache.get(q), cache.get(q)])
     expect([a, b]).toEqual([30, 30])
-    expect(await cache.get(p)).toBe(30)
-    expect(calls).toBe(2)
-    expect(cache.peek(elevationKey(p))).toBe(30)
+    expect(await cache.get(q)).toBe(30)
+    expect(sent).toHaveLength(2)
+    expect(cache.peek(elevationKey(q))).toBe(30)
+    // Your own position goes out rounded to 4 decimals (about 10 m).
+    await cache.get([-77.0612345, 34.6987654], 4)
+    expect(sent[2]).toEqual([-77.0612, 34.6988])
   })
 })
 
@@ -160,5 +188,34 @@ describe('caddy advice with conditions', () => {
     const r = caddyAdvice(off, view, player, 'good', undefined, { weather: calm({ windMph: 10, windFromDeg: 0 }) })
     expect(r.playsLike).toBeUndefined()
     expect(r.advice?.club?.name).toBe('7 Iron')
+  })
+
+  it('says when wind data is missing', () => {
+    const r = caddyAdvice(d, view, player, 'good', undefined, { fromFt: 0, toFt: 30 })
+    expect(r.playsLike?.elevation).toBe(10)
+    expect(r.missing).toEqual({ wind: true, temperature: true, elevation: false })
+  })
+
+  it('takes the longer club into the wind when between two', () => {
+    // 156 yd into 4 mph would be "7 Iron or 6 Iron"; into 8 mph it plays 168-ish.
+    const between = offset(tee, 0, 0)
+    const g2 = offset(tee, 151 * 0.9144, 0)
+    const c2 = { ...course, nines: [{ ...course.nines[0], holes: course.nines[0].holes.map((h, i) => (i === 0 ? { ...h, green: { middle: g2 } } : h)) }] }
+    const v2 = holeView(round, c2)
+    // 151 + 9 (6 mph into) = 160: between 7 Iron (155) and 6 Iron (165).
+    const r = caddyAdvice(d, v2, between, 'good', undefined, { weather: calm({ windMph: 6, windFromDeg: 0 }) })
+    expect(r.advice?.kind).toBe('between')
+    expect(r.clubUp).toBe(true)
+    expect(r.advice?.club?.name).toBe('6 Iron')
+  })
+
+  it('off the tee, talks about the driver instead of plays-like to the green', () => {
+    const far = offset(tee, 380 * 0.9144, 0)
+    const c3 = { ...course, nines: [{ ...course.nines[0], holes: course.nines[0].holes.map((h, i) => (i === 0 ? { ...h, tee, green: { middle: far } } : h)) }] }
+    const r = caddyAdvice(d, holeView(round, c3), tee, 'good', undefined, { weather: calm({ windMph: 10, windFromDeg: 0 }) })
+    expect(r.playsLike).toBeUndefined()
+    expect(r.advice?.kind).toBe('driver')
+    // 230 carry into 10 mph: about 207.
+    expect(r.clubInWind?.carries).toBe(207)
   })
 })

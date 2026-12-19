@@ -80,8 +80,11 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
         ))}
       </div>
       <p className="footnote">
-        The caddy adjusts its club pick for these. Wind and temperature come from Open-Meteo using the
-        course's location; heights come from the US Geological Survey.
+        The caddy adjusts its club pick for these. Wind and temperature come from{' '}
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>, which is sent only the
+        course's location to about 1 km. Ground heights come from the US Geological Survey, which is sent
+        the tees, greens and targets it looks up and, for slope, where you're standing to about 10 m. Your
+        own spots are never saved.
       </p>
 
       <span className="group-label">Backup</span>

@@ -14,7 +14,7 @@ const CACHE_KEY = 'elevationCache'
 const MAX_ENTRIES = 3000
 
 export function elevationUrl(p: LngLat): string {
-  const q = new URLSearchParams({ x: p[0].toFixed(6), y: p[1].toFixed(6), units: 'Feet', wkid: '4326', includeDate: 'false' })
+  const q = new URLSearchParams({ x: String(p[0]), y: String(p[1]), units: 'Feet', wkid: '4326', includeDate: 'false' })
   return `${ELEVATION_HOST}/v1/json?${q}`
 }
 
@@ -37,8 +37,17 @@ export function elevationKey(p: LngLat, decimals: 4 | 5 = 5): string {
 
 type Listener = () => void
 
+/** Give up waiting for the saved cache after this (iPhone storage can hang on open). */
+const LOAD_TIMEOUT_MS = 3000
+/** After a failed lookup, wait this long before trying that spot again. */
+const RETRY_AFTER_MS = 5 * 60 * 1000
+
 export class ElevationCache {
+  /** Fixed spots (tees, greens, targets): saved on the phone. */
   private map = new Map<string, number>()
+  /** Where you've stood: kept in memory for this visit only, never saved. */
+  private temp = new Map<string, number>()
+  private failedAt = new Map<string, number>()
   private pending = new Map<string, Promise<number | undefined>>()
   private listeners = new Set<Listener>()
   private loaded: Promise<void>
@@ -48,8 +57,9 @@ export class ElevationCache {
 
   constructor(fetcher: (p: LngLat) => Promise<number | undefined> = fetchElevation) {
     this.fetcher = fetcher
-    this.loaded = this.storage
-      .get<Record<string, number>>(CACHE_KEY)
+    const saved = this.storage.get<Record<string, number>>(CACHE_KEY)
+    const timeout = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), LOAD_TIMEOUT_MS))
+    this.loaded = Promise.race([saved, timeout])
       .then((saved) => {
         if (saved && typeof saved === 'object') {
           for (const [k, v] of Object.entries(saved)) if (typeof v === 'number' && Number.isFinite(v)) this.map.set(k, v)
@@ -60,7 +70,7 @@ export class ElevationCache {
   }
 
   peek(key: string): number | undefined {
-    return this.map.get(key)
+    return this.map.get(key) ?? this.temp.get(key)
   }
 
   subscribe = (l: Listener): (() => void) => {
@@ -70,32 +80,49 @@ export class ElevationCache {
     }
   }
 
-  /** Looks a spot up (once at a time per spot). Failures aren't cached, so it retries next time. */
+  /**
+   * Looks a spot up (once at a time per spot). Only the rounded spot is
+   * sent, the same rounding as the cache key, so your own position goes out
+   * to about 10 m. Failures aren't cached; that spot is retried later.
+   */
   async get(p: LngLat, decimals: 4 | 5 = 5): Promise<number | undefined> {
     await this.loaded
     const key = elevationKey(p, decimals)
-    if (this.map.has(key)) return this.map.get(key)
+    const store = decimals === 5 ? this.map : this.temp
+    const have = store.get(key)
+    if (have !== undefined) {
+      // Most recently used goes to the back, so your home course stays.
+      store.delete(key)
+      store.set(key, have)
+      return have
+    }
     const inFlight = this.pending.get(key)
     if (inFlight) return inFlight
-    const job = this.fetcher(p)
+    const failed = this.failedAt.get(key)
+    if (failed && Date.now() - failed < RETRY_AFTER_MS) return undefined
+    const rounded: LngLat = [Number(p[0].toFixed(decimals)), Number(p[1].toFixed(decimals))]
+    const job = this.fetcher(rounded)
       .catch(() => undefined)
       .then((ft) => {
         this.pending.delete(key)
-        if (ft !== undefined) {
-          this.map.set(key, ft)
-          this.trim()
-          this.save()
-          this.emit()
+        if (ft === undefined) {
+          this.failedAt.set(key, Date.now())
+          return undefined
         }
+        this.failedAt.delete(key)
+        store.set(key, ft)
+        this.trim(store)
+        if (store === this.map) this.save()
+        this.emit()
         return ft
       })
     this.pending.set(key, job)
     return job
   }
 
-  private trim() {
-    // A Map keeps insertion order, so the oldest go first.
-    while (this.map.size > MAX_ENTRIES) this.map.delete(this.map.keys().next().value as string)
+  private trim(store: Map<string, number>) {
+    // Least recently used go first.
+    while (store.size > MAX_ENTRIES) store.delete(store.keys().next().value as string)
   }
 
   private saveTimer?: ReturnType<typeof setTimeout>
@@ -103,7 +130,7 @@ export class ElevationCache {
     clearTimeout(this.saveTimer)
     this.saveTimer = setTimeout(() => {
       void this.storage.set(CACHE_KEY, Object.fromEntries(this.map)).catch(() => undefined)
-    }, 1000)
+    }, 2000)
   }
 
   private emit() {

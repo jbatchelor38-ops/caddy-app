@@ -32,17 +32,29 @@ export function parseWeather(json: unknown, now = Date.now()): Weather | undefin
   if (windMph === undefined || windFromDeg === undefined || windMph < 0 || windMph > 120) return undefined
   // "time" is the start of the 15-minute slot, in GMT because we asked for it.
   const t = typeof cur.time === 'string' ? Date.parse(`${cur.time}Z`) : NaN
+  const gust = num('wind_gusts_10m')
+  const temp = num('temperature_2m')
   return {
     windMph,
-    windFromDeg,
-    gustMph: num('wind_gusts_10m'),
-    tempF: num('temperature_2m'),
+    windFromDeg: ((windFromDeg % 360) + 360) % 360,
+    gustMph: gust !== undefined && gust >= 0 && gust <= 150 ? gust : undefined,
+    tempF: temp !== undefined && temp > -40 && temp < 130 ? temp : undefined,
     at: Number.isFinite(t) && t <= now + 60 * 60 * 1000 ? t : now,
   }
 }
 
+/** Gives up after 10 seconds, so a weak signal doesn't leave it hanging. */
 export async function fetchWeather(at: LngLat, signal?: AbortSignal): Promise<Weather | undefined> {
-  const res = await fetch(weatherUrl(at), { signal, referrerPolicy: 'no-referrer' })
-  if (!res.ok) throw new Error(`Weather service answered ${res.status}`)
-  return parseWeather(await res.json())
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), 10_000)
+  const stop = () => ctl.abort()
+  signal?.addEventListener('abort', stop)
+  try {
+    const res = await fetch(weatherUrl(at), { signal: ctl.signal, referrerPolicy: 'no-referrer' })
+    if (!res.ok) throw new Error(`Weather service answered ${res.status}`)
+    return parseWeather(await res.json())
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
 }

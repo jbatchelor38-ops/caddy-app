@@ -36,7 +36,10 @@ export default function App() {
   const onMap = tab === 'hole' && inRound && !courses
 
   return (
-    <LiveProvider active={inRound} center={live?.course.center}>
+    <LiveProvider
+      active={inRound}
+      center={data.settings.useWind || data.settings.useTemperature ? live?.course.center : undefined}
+    >
       <div className={onMap ? 'app on-map' : 'app'}>
         {storageError && <div className="banner warn" role="alert">{storageError}</div>}
         {updateReady && (
@@ -51,7 +54,7 @@ export default function App() {
           ) : (
             <>
               {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={() => setCourses(true)} />}
-              {tab === 'caddy' && <CaddyScreen onHole={() => go('hole')} />}
+              {tab === 'caddy' && <CaddyScreen onHole={() => go('hole')} onCourses={() => setCourses(true)} />}
               {tab === 'card' && <ScorecardScreen />}
               {tab === 'bag' && <BagScreen onCourses={() => setCourses(true)} />}
             </>

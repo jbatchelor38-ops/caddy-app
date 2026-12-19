@@ -1,6 +1,6 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { Hole, LngLat } from '../domain/types'
-import { greenMiddle } from '../geo/geo'
+import { greenMiddle, yardsBetween } from '../geo/geo'
 import { elevationKey, elevations } from '../platform/elevation'
 import { useLive } from './live'
 import { caddyAdvice, holeView } from './round'
@@ -27,6 +27,9 @@ export function useElevation(p: LngLat | undefined, decimals: 4 | 5, waitMs = 0)
   return ft
 }
 
+/** A height from up to this far away still stands in while the new spot loads. */
+const KEEP_HEIGHT_YARDS = 35
+
 /** The caddy's advice for the hole on screen, with live wind, height and temperature. */
 export function useCaddy(view: ReturnType<typeof holeView>) {
   const { data } = useStore()
@@ -34,8 +37,27 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   const player = loc.fix?.position
   const aim = target ?? greenMiddle(view.hole.green)
   const s = data.settings
-  const fromFt = useElevation(s.useElevation && loc.quality === 'good' ? player : undefined, 4, 1500)
+  const tee = view.hole.tee
+  const onTee = Boolean(player && tee && yardsBetween(player, tee) < 30)
+  const trusted = s.useElevation && loc.quality === 'good' ? player : undefined
+  // On the tee, the tee's own saved height is better than a lookup.
+  const teeFt = useElevation(s.useElevation && onTee ? tee : undefined, 5)
+  const hereFt = useElevation(onTee ? undefined : trusted, 4, 1200)
   const toFt = useElevation(s.useElevation ? aim : undefined, 5)
+
+  // Walking onto a new 10 m patch: keep the last height until the new one
+  // arrives, so the slope line and the club don't flicker.
+  const last = useRef<{ at: LngLat; ft: number }>(undefined)
+  const found = onTee ? teeFt : hereFt
+  const foundAt = onTee ? tee : trusted
+  useEffect(() => {
+    if (found !== undefined && foundAt) last.current = { at: foundAt, ft: found }
+  }, [found, foundAt])
+  let fromFt = found
+  // eslint-disable-next-line react-hooks/refs
+  const prev = last.current
+  if (fromFt === undefined && prev && trusted && yardsBetween(prev.at, trusted) <= KEEP_HEIGHT_YARDS) fromFt = prev.ft
+
   return caddyAdvice(data, view, player, loc.quality, target, { weather, fromFt, toFt })
 }
 

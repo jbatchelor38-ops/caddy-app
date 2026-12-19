@@ -22,9 +22,20 @@ a scorecard, and your club distances.
   backup/restore to a file.
 
 Your rounds, maps and bag are stored only on the phone (IndexedDB), and your
-position is never saved or sent anywhere. The app does fetch satellite photos
-from Esri or USGS (which see the map area you're viewing, not your GPS fix), and
-contacts OpenStreetMap's Overpass servers only when you press the OSM button.
+position is never saved. The app fetches satellite photos from Esri or USGS
+(which see the map area you're viewing, not your GPS fix), and contacts
+OpenStreetMap's Overpass servers only when you press the OSM button.
+
+For plays-like distances (each can be switched off in Settings):
+
+- **Open-Meteo** gets the course's location rounded to about 1 km, every 10
+  minutes during a round, for wind and temperature.
+- **USGS elevation** gets the tee, green and target spots it looks up (cached on
+  the phone), and your own position rounded to about 10 m for the slope of the
+  shot (kept in memory only).
+
+Like any website, these services also see your IP address and that the request
+comes from the app's web address.
 
 ## Develop
 
