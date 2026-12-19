@@ -1,3 +1,4 @@
+import { tap } from '../platform/haptics'
 import { missedGreen } from '../domain/scoring'
 import { FIRST_PUTT_BUCKETS } from '../domain/strokesGained'
 import type { FairwayResult, Hole, HoleScore } from '../domain/types'
@@ -100,11 +101,15 @@ export function Stepper(props: {
   const v = props.value
   const clamp = (n: number) => Math.max(props.min, props.max !== undefined ? Math.min(props.max, n) : n)
   const down = () => {
+    tap()
     if (v === undefined) props.onChange(clamp(props.start - 1))
     else if (v <= props.min) props.onChange(undefined)
     else props.onChange(v - 1)
   }
-  const up = () => props.onChange(clamp(v === undefined ? props.start + 1 : v + 1))
+  const up = () => {
+    tap()
+    props.onChange(clamp(v === undefined ? props.start + 1 : v + 1))
+  }
   return (
     <div className="stepper">
       <span className="label">{props.label}</span>

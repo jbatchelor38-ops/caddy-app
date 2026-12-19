@@ -38,13 +38,36 @@ export function LiveProvider({ active, center, children }: { active: boolean; ce
   )
 }
 
+const READING_KEY = 'caddy-weather'
+
+function loadReading(): { w: Weather; key: string } | undefined {
+  try {
+    const r = JSON.parse(localStorage.getItem(READING_KEY) ?? 'null') as { w?: Weather; key?: unknown } | null
+    if (r && typeof r.key === 'string' && r.w && typeof r.w.at === 'number' && typeof r.w.windMph === 'number' && typeof r.w.windFromDeg === 'number') {
+      return { w: r.w, key: r.key }
+    }
+  } catch {
+    // Unreadable or blocked: start without one.
+  }
+  return undefined
+}
+
+function saveReading(r: { w: Weather; key: string }) {
+  try {
+    localStorage.setItem(READING_KEY, JSON.stringify(r))
+  } catch {
+    // Storage full or blocked: the reading still works until the app closes.
+  }
+}
+
 /**
  * Fetches the weather for a spot every 10 minutes while the app is open.
  * A reading is only handed out while it's fresh, and only for the spot it
  * was fetched for, so yesterday's wind at another course is never used.
  */
 function useWeather(at: LngLat | undefined) {
-  const [reading, setReading] = useState<{ w: Weather; key: string }>()
+  // The last reading is kept on the phone, so reopening the app with no signal still has it.
+  const [reading, setReading] = useState<{ w: Weather; key: string } | undefined>(loadReading)
   const [status, setStatus] = useState<WeatherStatus>('off')
   const [attempt, setAttempt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
@@ -66,6 +89,7 @@ function useWeather(at: LngLat | undefined) {
         .then((w) => {
           if (!w) throw new Error('no reading')
           setReading({ w, key })
+          saveReading({ w, key })
           setStatus('ok')
         })
         .catch(() => {

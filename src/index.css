@@ -507,3 +507,44 @@ button.tile:active { opacity: 0.6; }
 .sc.across th, .sc.across td { padding: 6px 2px; }
 .sc.across tr.head th { font-size: 13px; font-weight: 600; color: var(--secondary); }
 .sc.across th:first-child { padding-left: 16px; }
+
+/* Empty screens: a card that says what's coming and how to start */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
+  padding: 26px 20px 20px;
+}
+.empty-state h2 { margin: 0; font-size: 20px; font-weight: 700; }
+.empty-icon {
+  width: 60px; height: 60px; border-radius: 30px; display: grid; place-items: center;
+  background: var(--green-tint); color: var(--green-text);
+}
+.empty-icon svg { width: 30px; height: 30px; }
+.empty-body { color: var(--secondary); font-size: 15px; line-height: 1.4; }
+.empty-body p { margin: 0; }
+.empty-body ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.empty-body li::before { content: '✓  '; color: var(--green-text); font-weight: 700; }
+.empty-state .btn-filled { align-self: stretch; margin-top: 6px; }
+
+/* Tap feedback: a quick press-in, like iOS buttons */
+.btn-filled, .btn-tinted, .btn-destructive, .btn-small, .btn-pill, .round-btn, .chip, .tabbar button, .segmented button {
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.2s ease;
+}
+.btn-filled:active:not(:disabled), .btn-tinted:active:not(:disabled), .btn-destructive:active:not(:disabled),
+.btn-small:active:not(:disabled), .btn-pill:active:not(:disabled), .round-btn:active:not(:disabled) {
+  transform: scale(0.96); opacity: 0.85;
+}
+.tabbar button:active { transform: scale(0.92); }
+button.row-item:active, .row-item.link:active { background: var(--fill); }
+
+/* Screens fade in as they open (opacity only, so fixed sheets inside stay put) */
+@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+.page { animation: page-in 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .page { animation: none; }
+  .btn-filled, .btn-tinted, .btn-destructive, .btn-small, .btn-pill, .round-btn, .chip, .tabbar button, .segmented button { transition: none; }
+}
+
+/* Number boxes: no desktop spinners, so two-digit values fit */
+.sc.edit input::-webkit-inner-spin-button, .sc.edit input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.sc.edit input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+.empty-body ul { align-items: flex-start; text-align: left; width: fit-content; margin: 0 auto; }

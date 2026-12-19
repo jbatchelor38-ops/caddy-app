@@ -4,11 +4,12 @@ import type { Course, HoleScore, Round } from '../domain/types'
 import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
 import { useStore } from '../state/store'
-import { ChevronLeft, ChevronRight } from './icons'
+import { EmptyState } from './EmptyState'
+import { CardIcon, ChevronLeft, ChevronRight } from './icons'
 import { PastRoundCard, RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
 
-export function ScorecardScreen() {
+export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
   const { data, update } = useStore()
   const [viewId, setViewId] = useState<string | undefined>()
   const [confirmDelete, setConfirmDelete] = useState<string | undefined>()
@@ -27,8 +28,10 @@ export function ScorecardScreen() {
       <div className="page">
         <header className="page-head">
           <h1 className="large-title">Scorecard</h1>
-          <p className="secondary">Start a round on the Play tab.</p>
         </header>
+        <EmptyState icon={<CardIcon />} title="No round going" action={onPlay ? 'Start a Round' : undefined} onAction={onPlay}>
+          <p>Scores, putts, fairways and greens fill in here as you play.</p>
+        </EmptyState>
         {history}
       </div>
     )

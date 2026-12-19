@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { applyOsmHoles, fetchOsmHoles } from '../data/osm'
 import type { Course, Settings, TeeRating } from '../domain/types'
 import { greenMiddle } from '../geo/geo'
 import { validTeeRating } from '../state/data'
 import { useStore } from '../state/store'
 import { withCourse } from '../state/helpers'
+import { saveCourseMaps } from '../platform/offlineMaps'
+import { prefetchHoleHeights } from '../state/useCaddy'
 import { Backup } from './Backup'
 import { ChevronLeft, ChevronRight } from './icons'
 
@@ -127,6 +129,10 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
 function CourseEditor({ course, onClose }: { course: Course; onClose: () => void }) {
   const { update } = useStore()
   const [status, setStatus] = useState('')
+  const [offline, setOffline] = useState('')
+  const [saving, setSaving] = useState(false)
+  const abort = useRef<AbortController | undefined>(undefined)
+  useEffect(() => () => abort.current?.abort(), [])
   const save = (c: Course) => update((d) => withCourse(d, { ...c, updatedAt: Date.now() }))
 
   const checkOsm = async () => {
@@ -148,6 +154,30 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
       setStatus(`Found ${holes.length} holes. Filled in ${filled} that weren't mapped yet. Map data © OpenStreetMap contributors.`)
     } catch (e) {
       setStatus((e as Error).message)
+    }
+  }
+
+  const saveForNoSignal = async () => {
+    if (saving) return
+    const ctl = new AbortController()
+    abort.current = ctl
+    setSaving(true)
+    setOffline('Saving map photos…')
+    try {
+      const { saved, total } = await saveCourseMaps(course, (done, all) => setOffline(`Saving map photos… ${Math.round((done / all) * 100)}%`), ctl.signal)
+      if (ctl.signal.aborted) return
+      setOffline('Saving tee and green heights…')
+      await prefetchHoleHeights(course.nines.flatMap((n) => n.holes), ctl.signal)
+      if (ctl.signal.aborted) return
+      setOffline(
+        saved === 0
+          ? "Couldn't reach the map server. Try again on Wi-Fi."
+          : `Saved ${saved} of ${total} map photos and the hole heights. The map and slope work with no signal now.`,
+      )
+    } catch (e) {
+      if (!ctl.signal.aborted) setOffline((e as Error).message)
+    } finally {
+      if (!ctl.signal.aborted) setSaving(false)
     }
   }
 
@@ -177,11 +207,19 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
       <header className="page-head">
         <div className="nav-row"><button className="text-btn" onClick={onClose}><ChevronLeft size={22} /> Courses</button></div>
         <h1 className="large-title">{course.name}</h1>
+        <div className="head-row">
+          <div className="chips">
+            <span className="chip">{course.nines.reduce((n, x) => n + x.holes.length, 0)} holes</span>
+            <span className="chip">{course.nines.flatMap((n) => n.holes).filter((h) => greenMiddle(h.green)).length} greens mapped</span>
+          </div>
+        </div>
       </header>
       {course.note && <p className="footnote">{course.note}</p>}
       <button className="btn-tinted" onClick={() => void checkOsm()}>Check OpenStreetMap for Hole Maps</button>
       <p className="footnote">Only fills holes you haven't mapped. Map data © OpenStreetMap contributors (ODbL).</p>
       {status && <p className="footnote">{status}</p>}
+      <button className="btn-tinted" disabled={saving} onClick={() => void saveForNoSignal()}>Save for No Signal</button>
+      <p className="footnote">{offline || 'Stores map photos and hole heights on this phone, so the course works with no signal. Best on Wi-Fi, about 5 MB.'}</p>
 
       {course.nines.map((nine, n) => (
         <div key={n}>

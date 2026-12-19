@@ -7,12 +7,14 @@ import type { PlaysLike } from '../domain/playsLike'
 import type { Club, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { justLogged, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
+import { useOnline } from '../platform/network'
 import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
 import { awayText, unitShort } from './format'
-import { ChevronLeft, ChevronRight } from './icons'
+import { EmptyState } from './EmptyState'
+import { ChevronLeft, ChevronRight, SparkleIcon } from './icons'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
 
@@ -27,8 +29,14 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
       <div className="page">
         <header className="page-head">
           <h1 className="large-title">Caddy</h1>
-          <p className="secondary">Start a round on the Play tab and your caddy will pick clubs for every shot.</p>
         </header>
+        <EmptyState icon={<SparkleIcon size={30} />} title="Your caddy is ready" action="Start a Round" onAction={onHole}>
+          <ul>
+            <li>Picks a club for every shot from your real distances</li>
+            <li>Adjusts for wind, temperature and slope</li>
+            <li>Shows where to aim and what to stay away from</li>
+          </ul>
+        </EmptyState>
       </div>
     )
   }
@@ -94,6 +102,7 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
 }) {
   const { data, update } = useStore()
   const { loc, target, weather, weatherStatus, refreshWeather } = useLive()
+  const online = useOnline()
   const { hole, idx } = view
   const round = data.rounds.find((r) => r.id === data.activeRoundId)
   const units = data.settings.units
@@ -334,7 +343,11 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
       {!settingsOff && weatherStatus === 'error' && (
         <div className="group">
           <button className="row-item link" onClick={refreshWeather}>
-            <span>{weather ? `Couldn't refresh the weather. Using the reading from ${clock(weather.at)}.` : "Couldn't get the weather."}</span>
+            <span>
+              {weather
+                ? `${online ? "Couldn't refresh the weather" : 'No signal'}. Using the reading from ${clock(weather.at)}.`
+                : online ? "Couldn't get the weather." : 'No signal, so wind and temperature aren\'t counted.'}
+            </span>
             <b className="accent">Retry</b>
           </button>
         </div>
