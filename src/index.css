@@ -488,3 +488,12 @@ button.tile:active { opacity: 0.6; }
 .mode-chip.mode-attack { background: var(--green-tint); }
 .mode-chip.mode-steady { background: rgba(10, 132, 255, 0.14); }
 .mode-chip.mode-safe { background: rgba(255, 149, 0, 0.18); }
+
+/* Round history on the Card tab */
+.history-year { display: contents; }
+.history-score { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; padding-right: 6px; }
+.history-score b { font-family: var(--rounded); font-size: 18px; }
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sc.across th, .sc.across td { padding: 6px 2px; }
+.sc.across tr.head th { font-size: 13px; font-weight: 600; color: var(--secondary); }
+.sc.across th:first-child { padding-left: 16px; }
