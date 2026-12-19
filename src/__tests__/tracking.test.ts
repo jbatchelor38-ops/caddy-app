@@ -12,6 +12,7 @@ import {
 import type { ScoreRecord } from '../domain/handicap'
 import { expectedPutts, expectedStrokes, holeStrokesGained, summarizeSG } from '../domain/strokesGained'
 import type { Hole, HoleScore, Round } from '../domain/types'
+import { upDownResult } from '../domain/scoring'
 import { defaults, sanitize } from '../state/data'
 import { tracking } from '../state/tracking'
 
@@ -45,6 +46,24 @@ describe('Star Hill ratings', () => {
     const edited = starHillCourse()
     edited.nines[0].ratings = { White: { rating: 35.5, slope: 125 } }
     expect(sanitize({ courses: [edited] }).data.courses[0].nines[0].ratings).toEqual({ White: { rating: 35.5, slope: 125 } })
+  })
+
+  it('keeps ratings the golfer cleared, instead of putting the defaults back', () => {
+    const cleared = starHillCourse()
+    cleared.nines[0].ratings = {}
+    expect(sanitize({ courses: [cleared] }).data.courses[0].nines[0].ratings).toEqual({})
+  })
+
+  it('checks saved scores without losing good ones', () => {
+    const round = {
+      id: 'r', courseId: course.id, courseName: 'Star Hill', nineOrder: [0, 1, 99], tee: 'White', startedAt: 1, current: 0,
+      scores: [{ strokes: 5, putts: 2, firstPutt: 15, fairway: 'left', note: 'kept' }, { strokes: 4, putts: 9, firstPutt: 'abc', upDown: 'yes' }, null],
+    }
+    const r = sanitize({ rounds: [round] }).data.rounds[0]
+    expect(r.nineOrder).toEqual([0, 1])
+    expect(r.scores[0]).toEqual({ strokes: 5, putts: 2, firstPutt: 15, fairway: 'left', note: 'kept' })
+    expect(r.scores[1]).toEqual({ strokes: 4 })
+    expect(r.scores[2]).toEqual({})
   })
 
   it('drops ratings that make no sense', () => {
@@ -134,12 +153,39 @@ describe('handicap (World Handicap System)', () => {
     })
     d.rounds = [round('a', [0, 1], 1), round('b', [0], 2), round('c', [2, 0], 3), round('d', [1, 2], 4)]
     const t = tracking(d)
-    expect(t.handicap.ninesWaiting).toBe(1)
-    expect(t.handicap.scores).toBe(3)
+    // The nine waited for an index, then got the expected other nine added.
+    expect(t.handicap.ninesWaiting).toBe(0)
+    expect(t.handicap.scores).toBe(4)
+    expect(t.handicap.recent.find((l) => l.id === 'b')?.holes).toBe(9)
     // 81 on Lakes/Pines White: (81 - 69.8) x 113/123 = 10.3; the others are lower-rated.
     expect(t.handicap.recent.find((l) => l.id === 'a')?.differential).toBe(10.3)
-    expect(t.handicap.index).toBe(Math.min(...t.handicap.recent.map((l) => l.differential)) - 2)
+    expect(t.handicap.index).toBe(Math.min(...t.handicap.recent.map((l) => l.differential)) - 1)
     expect(t.nextCourseHandicap?.where).toBe('Pines / Sands from the White tees')
+  })
+
+  it('pairs two nines into an 18 before there is an index', () => {
+    const d = defaults()
+    const nine = (id: string, n: number, at: number): Round => ({
+      id, courseId: course.id, courseName: 'Star Hill', nineOrder: [n], tee: 'White', startedAt: at, finishedAt: at + 1, current: 0,
+      scores: course.nines[n].holes.map((h) => ({ strokes: h.par + 1 })),
+    })
+    d.rounds = [nine('a', 0, 1), nine('b', 1, 2), nine('c', 2, 3)]
+    const h = tracking(d).handicap
+    expect(h.scores).toBe(1)
+    expect(h.ninesWaiting).toBe(1)
+    // 45 + 45 on Lakes + Pines White: rating 69.8, slope (120 + 126) / 2 = 123.
+    expect(h.recent[0]).toMatchObject({ id: 'b', holes: 18, ags: 90, differential: 18.6 })
+  })
+
+  it('counts a round kept in both apps once', () => {
+    const d = defaults()
+    const at = new Date(2026, 5, 1, 9).getTime()
+    d.rounds = [{
+      id: 'app', courseId: course.id, courseName: 'Star Hill', nineOrder: [0, 1], tee: 'White', startedAt: at, finishedAt: at + 1, current: 0,
+      scores: [...course.nines[0].holes, ...course.nines[1].holes].map((h) => ({ strokes: h.par + 1 })),
+    }]
+    d.history = [{ id: '18birdies:x', source: '18birdies', at: at + 3600000, courseName: 'Star Hill', holeStrokes: Array(18).fill(5), strokes: 90, handicap: 18 }]
+    expect(tracking(d).handicap.scores).toBe(1)
   })
 
   it('uses 18Birdies differentials for full imported rounds only', () => {
@@ -149,6 +195,18 @@ describe('handicap (World Handicap System)', () => {
     })
     d.history = [past('a', 18, 20), past('b', 9, 30), past('c', 18), past('d', 18, 22), past('e', 18, 24)]
     expect(tracking(d).handicap.index).toBe(18)
+  })
+})
+
+describe('up and down', () => {
+  const par4: Hole = { number: 1, par: 4, green: {} }
+  it('is worked out from putts except after one putt', () => {
+    expect(upDownResult(par4, { strokes: 4, putts: 0 })).toBe(true)
+    expect(upDownResult(par4, { strokes: 6, putts: 2, upDown: true })).toBe(false)
+    expect(upDownResult(par4, { strokes: 4, putts: 1, upDown: true })).toBe(true)
+    expect(upDownResult(par4, { strokes: 4, putts: 1 })).toBeUndefined()
+    // Hit the green in regulation: doesn't apply.
+    expect(upDownResult(par4, { strokes: 4, putts: 2 })).toBeUndefined()
   })
 })
 
@@ -202,12 +260,19 @@ describe('strokes gained', () => {
   })
 
   it('waits for a round of holes per part, then scales to a round and names the weakest', () => {
-    const h = { offTee: -0.1, approach: -0.3, shortGame: -0.05, putting: -0.1 }
-    expect(summarizeSG(Array(13).fill(h)).perRound).toEqual({})
-    const s = summarizeSG(Array(36).fill(h))
+    const long = { long: true, offTee: -0.1, approach: -0.3, shortGame: -0.05, putting: -0.1 }
+    const p3 = { long: false, approach: -0.3, shortGame: -0.05, putting: -0.1 }
+    expect(summarizeSG(Array(13).fill(long)).perRound).toEqual({})
+    const s = summarizeSG([...Array(8).fill(p3), ...Array(28).fill(long)], 20)
     expect(s.perRound).toEqual({ offTee: -1.4, approach: -5.4, shortGame: -0.9, putting: -1.8 })
-    expect(s.weakest).toBe('approach')
-    const putts = summarizeSG(Array(18).fill({ shortGame: 0, putting: -0.1 }))
+    // A typical 20 handicap loses 3.4, 7.5, 2.5 and 1.8: putting is the gap.
+    expect(s.vsLevel).toEqual({ offTee: 2, approach: 2.1, shortGame: 1.6, putting: 0 })
+    expect(s.weakest).toBe('putting')
+    // Without a handicap there's nothing to compare with.
+    expect(summarizeSG([...Array(8).fill(p3), ...Array(28).fill(long)]).weakest).toBeUndefined()
+    // Approach needs par 4s and 5s too, not only par-3 tee shots.
+    expect(summarizeSG(Array(18).fill(p3)).perRound.approach).toBeUndefined()
+    const putts = summarizeSG(Array(18).fill({ long: false, shortGame: 0, putting: -0.1 }))
     expect(putts.perRound).toEqual({ shortGame: 0, putting: -1.8 })
     expect(putts.holes.offTee).toBe(0)
   })

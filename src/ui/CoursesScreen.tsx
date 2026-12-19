@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { applyOsmHoles, fetchOsmHoles } from '../data/osm'
 import type { Course, Settings, TeeRating } from '../domain/types'
 import { greenMiddle } from '../geo/geo'
+import { validTeeRating } from '../state/data'
 import { useStore } from '../state/store'
 import { withCourse } from '../state/helpers'
 import { Backup } from './Backup'
@@ -223,7 +224,7 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
                       <input
                         aria-label={`${nine.name} ${tee} tees ${field === 'rating' ? 'course rating' : 'slope'}`}
                         type="number"
-                        inputMode="decimal"
+                        inputMode={field === 'rating' ? 'decimal' : 'numeric'}
                         step={field === 'rating' ? 0.1 : 1}
                         value={nine.ratings?.[tee]?.[field] || ''}
                         onChange={(e) => setRating(n, tee, field, Number(e.target.value) || 0)}
@@ -234,6 +235,12 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
               ))}
             </tbody>
           </table></div>
+          {Object.entries(nine.ratings ?? {}).some(([, r]) => !validTeeRating(r)) && (
+            <p className="footnote warn">
+              Some {nine.name} ratings won't be used yet: enter this nine's own values, a Course Rating from 25 to 45
+              (about half the 18-hole number) and a Slope from 55 to 155, both boxes filled.
+            </p>
+          )}
         </div>
       ))}
       <p className="footnote">

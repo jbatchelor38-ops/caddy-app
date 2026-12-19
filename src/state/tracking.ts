@@ -1,9 +1,10 @@
 import { courseHandicap, handicapIndex, roundRating } from '../domain/handicap'
 import type { HandicapResult, ScoreRecord } from '../domain/handicap'
-import { isGreenInRegulation, roundHoles } from '../domain/scoring'
+import { isGreenInRegulation, roundHoles, upDownResult } from '../domain/scoring'
 import { holeStrokesGained, shotsOnHole, summarizeSG } from '../domain/strokesGained'
 import type { HoleSG, SGSummary } from '../domain/strokesGained'
 import { greenMiddle, yardsBetween } from '../geo/geo'
+import type { Shot } from '../domain/types'
 import type { AppData } from './data'
 
 export interface ShortGame {
@@ -52,8 +53,12 @@ export function tracking(d: AppData): Tracking {
   }
   // 18Birdies works out a differential for each round it scores. It's only
   // trusted for full 18-hole rounds; how it treats nine holes isn't known.
+  // A round kept in both apps counts once: the app's own copy.
+  const dayKey = (t: number) => new Date(t).toDateString()
+  const appDays = new Set(finished.map((r) => dayKey(r.startedAt)))
   for (const h of d.history) {
     if (h.handicap === undefined || h.holeStrokes.length !== 18 || h.holeStrokes.some((x) => !x)) continue
+    if (appDays.has(dayKey(h.at))) continue
     records.push({ id: h.id, at: h.at, source: '18birdies', label: h.courseName, differential: h.handicap })
   }
   const handicap = handicapIndex(records)
@@ -72,6 +77,15 @@ export function tracking(d: AppData): Tracking {
 
   // ---- Strokes gained and short game, from rounds played in the app
   const sgHoles: HoleSG[] = []
+  // Group the logged shots once, by round and hole.
+  const byHole = new Map<string, Shot[]>()
+  for (const x of d.shots) {
+    if (x.source !== 'app' || !x.roundId || x.hole === undefined) continue
+    const key = `${x.roundId}#${x.hole}`
+    const list = byHole.get(key)
+    if (list) list.push(x)
+    else byHole.set(key, [x])
+  }
   const short: ShortGame = { upDowns: 0, upDownChances: 0, scrambles: 0, scrambleChances: 0, threePutts: 0, puttHoles: 0 }
   for (const r of finished) {
     const course = courseOf(r.courseId)
@@ -87,17 +101,18 @@ export function tracking(d: AppData): Tracking {
           if (s.strokes <= hole.par) short.scrambles++
         }
       }
-      if (s.upDown !== undefined) {
+      const ud = upDownResult(hole, s)
+      if (ud !== undefined) {
         short.upDownChances++
-        if (s.upDown) short.upDowns++
+        if (ud) short.upDowns++
       }
-      const shots = d.shots.filter((x) => x.roundId === r.id && x.source === 'app' && x.hole === i + 1)
-      const cardYards = hole.yards?.[r.tee]
+      const shots = byHole.get(`${r.id}#${i + 1}`) ?? []
+      const cardYards = hole.yards && Object.hasOwn(hole.yards, r.tee) ? hole.yards[r.tee] : undefined
       const logged = shotsOnHole(hole, shots, greenMiddle(hole.green), yardsBetween, cardYards)
       const sg = holeStrokesGained(hole, s, { ...logged, teeYards: logged.teeYards ?? cardYards })
       if (sg) sgHoles.push(sg)
     })
   }
 
-  return { handicap, unrated, nextCourseHandicap, sg: summarizeSG(sgHoles), short }
+  return { handicap, unrated, nextCourseHandicap, sg: summarizeSG(sgHoles, handicap.index), short }
 }

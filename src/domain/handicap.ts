@@ -18,11 +18,14 @@ export const tenth = (n: number) => Math.sign(n) * Math.round(Math.abs(n) * 10) 
 export function roundRating(course: Course | undefined, round: Pick<Round, 'nineOrder' | 'tee'>): (TeeRating & { par: number }) | undefined {
   if (!course) return undefined
   const nines = round.nineOrder.map((n) => course.nines[n])
-  const ok = (r: TeeRating | undefined) => Boolean(r && r.rating >= 25 && r.rating <= 45 && r.slope >= 55 && r.slope <= 155)
-  if (!nines.length || nines.some((n) => !ok(n?.ratings?.[round.tee]))) return undefined
+  const ok = (r: TeeRating | undefined): r is TeeRating => Boolean(r && r.rating >= 25 && r.rating <= 45 && r.slope >= 55 && r.slope <= 155)
+  const own = (n: (typeof nines)[number]) => (n?.ratings && Object.hasOwn(n.ratings, round.tee) ? n.ratings[round.tee] : undefined)
+  if (!nines.length || nines.some((n) => !ok(own(n)))) return undefined
   const rs = nines.map((n) => n.ratings![round.tee])
   return {
-    rating: tenth(rs.reduce((a, r) => a + r.rating, 0)),
+    // Two nines add to the 18-hole rating, to one decimal. A nine alone keeps its
+    // solved value (Star Hill's can end in .05) so it pairs back up exactly.
+    rating: rs.length > 1 ? tenth(rs.reduce((a, r) => a + r.rating, 0)) : rs[0].rating,
     // An 18 made of two nines takes the average of their slopes.
     slope: Math.round(rs.reduce((a, r) => a + r.slope, 0) / rs.length),
     par: nines.reduce((a, n) => a + n.holes.reduce((b, h) => b + h.par, 0), 0),
@@ -121,6 +124,7 @@ export interface ScoreLine {
   at: number
   label: string
   source: 'app' | '18birdies'
+  /** 9 for a nine with the expected other nine added; 18 for 18 holes or two nines paired. */
   holes: 9 | 18
   /** Adjusted gross score (app rounds). */
   ags?: number
@@ -137,7 +141,7 @@ export interface HandicapResult {
   scores: number
   /** Index after each score, oldest first, for a trend. */
   history: { at: number; index: number }[]
-  /** 9-hole app rounds left out because there was no index yet to pair them with. */
+  /** A nine played before there was an index, waiting for another nine to pair with. */
   ninesWaiting: number
 }
 
@@ -149,68 +153,80 @@ export function handicapIndex(records: ScoreRecord[]): HandicapResult {
   const lines: (ScoreLine & { esr: number })[] = []
   const history: { at: number; index: number; established: boolean }[] = []
   let index: number | undefined
-  let ninesWaiting = 0
+  // A nine played before there's an index waits for another nine to make an 18.
+  let pending: { id: string; at: number; label: string; source: ScoreRecord['source']; ags: number; rating: TeeRating & { par: number } } | undefined
 
-  for (const rec of sorted) {
-    let diff: number | undefined
-    let ags: number | undefined
-    let holes: 9 | 18 = 18
-    if (rec.differential !== undefined) {
-      diff = rec.differential
-    } else if (rec.round) {
-      const { rating } = rec.round
-      const nine = rec.round.holes.length <= 9
-      holes = nine ? 9 : 18
-      const ch = index === undefined ? undefined : courseHandicap(index, rating, holes)
-      const adj = adjustedGross(rec.round.holes, rec.round.scores, ch)
-      // 14 holes make an 18-hole score, 7 a 9-hole score; fewer don't count.
-      if (adj.played < (nine ? 7 : 14)) continue
-      ags = adj.ags
-      const d = differential(adj.ags, rating)
-      if (nine) {
-        if (index === undefined) {
-          ninesWaiting++
-          continue
-        }
-        diff = tenth(d + expectedNineDifferential(index))
-      } else {
-        diff = d
-      }
-    }
-    if (diff === undefined) continue
-
+  const post = (line: Omit<ScoreLine, 'counts'>, at: number) => {
     // An exceptional score (7 or more below your index) lowers the last 20 by 1 or 2.
     const before = index
-    const line = { id: rec.id, at: rec.at, label: rec.label, source: rec.source, holes, ags, differential: diff, counts: false, esr: 0 }
-    lines.push(line)
+    lines.push({ ...line, counts: false, esr: 0 })
     if (before !== undefined) {
-      const below = before - diff
+      const below = before - line.differential
       const cut = below >= 10 ? 2 : below >= 7 ? 1 : 0
       if (cut) lines.slice(-20).forEach((l) => (l.esr += cut))
     }
 
     const last20 = lines.slice(-20)
     const rule = countingRule(last20.length)
-    if (!rule) continue
+    if (!rule) return
     const best = last20
       .map((l) => l.differential - l.esr)
-      .sort((a, b) => a - b)
+      .sort((x, y) => x - y)
       .slice(0, rule.use)
-    let raw = best.reduce((a, b) => a + b, 0) / best.length + rule.adjust
+    let raw = best.reduce((x, y) => x + y, 0) / best.length + rule.adjust
 
     // Caps: once 20 scores are in, the index can't climb more than 3.0 over
     // its low point of the last year without slowing, or 5.0 at all.
     const established = lines.length >= 20
     if (established) {
-      const lows = history.filter((h) => h.established && h.at >= rec.at - 365 * DAY && h.at <= rec.at)
-      if (lows.length) {
-        const low = Math.min(...lows.map((h) => h.index))
+      let low = Infinity
+      for (const h of history) if (h.established && h.at >= at - 365 * DAY && h.at <= at && h.index < low) low = h.index
+      if (low !== Infinity) {
         if (raw - low > 3) raw = low + 3 + (raw - low - 3) / 2
         raw = Math.min(raw, low + 5)
       }
     }
     index = Math.min(MAX_INDEX, tenth(raw))
-    history.push({ at: rec.at, index, established })
+    history.push({ at, index, established })
+  }
+
+  for (const rec of sorted) {
+    // A nine that was waiting, now that there's an index: add the expected other nine.
+    if (pending && index !== undefined) {
+      const p = pending
+      pending = undefined
+      post({ id: p.id, at: p.at, label: p.label, source: p.source, holes: 9, ags: p.ags, differential: tenth(differential(p.ags, p.rating) + expectedNineDifferential(index)) }, p.at)
+    }
+    if (rec.differential !== undefined) {
+      post({ id: rec.id, at: rec.at, label: rec.label, source: rec.source, holes: 18, differential: rec.differential }, rec.at)
+      continue
+    }
+    if (!rec.round) continue
+    const { rating } = rec.round
+    const nine = rec.round.holes.length <= 9
+    const holes = nine ? 9 : 18
+    const ch = index === undefined ? undefined : courseHandicap(index, rating, holes)
+    const adj = adjustedGross(rec.round.holes, rec.round.scores, ch)
+    // 14 holes make an 18-hole score, 7 a 9-hole score; fewer don't count.
+    if (adj.played < (nine ? 7 : 14)) continue
+    if (!nine) {
+      post({ id: rec.id, at: rec.at, label: rec.label, source: rec.source, holes: 18, ags: adj.ags, differential: differential(adj.ags, rating) }, rec.at)
+    } else if (index !== undefined) {
+      post({ id: rec.id, at: rec.at, label: rec.label, source: rec.source, holes: 9, ags: adj.ags, differential: tenth(differential(adj.ags, rating) + expectedNineDifferential(index)) }, rec.at)
+    } else if (!pending) {
+      pending = { id: rec.id, at: rec.at, label: rec.label, source: rec.source, ags: adj.ags, rating }
+    } else {
+      // Two nines make one 18: scores and ratings add, slopes average.
+      const p = pending
+      pending = undefined
+      const both = { rating: tenth(p.rating.rating + rating.rating), slope: Math.round((p.rating.slope + rating.slope) / 2) }
+      post({ id: rec.id, at: rec.at, label: `${p.label} + ${rec.label}`, source: rec.source, holes: 18, ags: p.ags + adj.ags, differential: differential(p.ags + adj.ags, both) }, rec.at)
+    }
+  }
+  if (pending && index !== undefined) {
+    const p = pending
+    pending = undefined
+    post({ id: p.id, at: p.at, label: p.label, source: p.source, holes: 9, ags: p.ags, differential: tenth(differential(p.ags, p.rating) + expectedNineDifferential(index)) }, p.at)
   }
 
   const last20 = lines.slice(-20)
@@ -226,6 +242,6 @@ export function handicapIndex(records: ScoreRecord[]): HandicapResult {
       .reverse(),
     scores: lines.length,
     history: history.map(({ at, index }) => ({ at, index })),
-    ninesWaiting,
+    ninesWaiting: pending ? 1 : 0,
   }
 }

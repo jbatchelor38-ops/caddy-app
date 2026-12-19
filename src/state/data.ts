@@ -1,6 +1,6 @@
 import { addMissingStarHillNines, addMissingStarHillRatings, starHillCourse } from '../data/starHill'
 import { defaultBag } from '../domain/bag'
-import type { Club, Course, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
+import type { Club, Course, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
 
 export interface AppData {
   courses: Course[]
@@ -46,6 +46,9 @@ const isLngLat = (v: unknown) =>
 /** Bigger than any real golfer's history: a file with more is damaged. */
 const MAX_SHOTS = 50000
 const MAX_HISTORY = 5000
+const MAX_ROUNDS = 5000
+/** Names that would clash with built-in object keys. */
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const inRange = (v: unknown, lo: number, hi: number): v is number => finite(v) && v >= lo && v <= hi
 
 function validCourse(c: unknown): c is Course {
@@ -76,8 +79,29 @@ export function validTeeRating(v: unknown): v is TeeRating {
 function cleanNine(n: Nine): Nine {
   const { ratings, ...rest } = n
   if (!isObj(ratings)) return rest
+  // An empty record is kept: it means the golfer cleared them on purpose.
   const ok = Object.entries(ratings).filter(([tee, r]) => tee.length <= 40 && validTeeRating(r))
-  return ok.length ? { ...rest, ratings: Object.fromEntries(ok.map(([t, r]) => [t, { rating: r.rating, slope: r.slope }])) } : rest
+  return { ...rest, ratings: Object.fromEntries(ok.map(([t, r]) => [t, { rating: r.rating, slope: r.slope }])) }
+}
+
+const FAIRWAYS = ['hit', 'left', 'right', 'short', 'long'] as const
+
+/**
+ * One hole of a saved round: the values the stats use are checked and any
+ * that don't make sense are dropped. Anything else saved on the hole is kept.
+ */
+function cleanScore(v: unknown): HoleScore {
+  if (!isObj(v)) return {}
+  const { strokes, putts, fairway, penalties, firstPutt, upDown, ...rest } = v
+  const s: HoleScore = { ...rest }
+  if (inRange(strokes, 1, 30) && Number.isInteger(strokes)) s.strokes = strokes
+  if (inRange(putts, 0, 30) && Number.isInteger(putts) && (s.strokes === undefined || putts <= s.strokes)) s.putts = putts
+  const fw = FAIRWAYS.find((f) => f === fairway)
+  if (fw) s.fairway = fw
+  if (inRange(penalties, 0, 20) && Number.isInteger(penalties)) s.penalties = penalties
+  if (inRange(firstPutt, 0, 200)) s.firstPutt = firstPutt
+  if (typeof upDown === 'boolean') s.upDown = upDown
+  return s
 }
 
 function validRound(r: unknown): r is Round {
@@ -135,8 +159,8 @@ function cleanPastRound(r: unknown): PastRound | undefined {
   if (greens) p.greens = greens
   const putts = optNum(r.putts)
   if (putts !== undefined) p.putts = putts
-  const handicap = optNum(r.handicap)
-  if (handicap !== undefined) p.handicap = handicap
+  // Same limits as the importer: it's used as a score differential.
+  if (inRange(r.handicap, -10, 60)) p.handicap = r.handicap
   return p
 }
 
@@ -160,7 +184,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     if (ok.length)
       d.courses = ok.map((c) =>
         addMissingStarHillRatings(
-          addMissingStarHillNines({ ...c, nines: c.nines.map((n) => cleanNine({ ...n, holes: n.holes.map((h) => ({ ...h, green: h.green ?? {} })) })) }),
+          addMissingStarHillNines({ ...c, tees: c.tees.filter((t): t is string => typeof t === 'string' && t.length <= 40 && !BAD_KEYS.has(t)), nines: c.nines.map((n) => cleanNine({ ...n, holes: n.holes.map((h) => ({ ...h, green: h.green ?? {} })) })) }),
         ),
       )
   }
@@ -169,7 +193,15 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     if (ok.length < src.rounds.length) dropped.push(`${src.rounds.length - ok.length} round(s)`)
     d.rounds = ok
       .filter((r) => d.courses.some((c) => c.id === r.courseId) || r.finishedAt)
-      .map((r) => ({ ...r, current: typeof r.current === 'number' ? r.current : 0, courseName: r.courseName ?? '' }))
+      .slice(0, MAX_ROUNDS)
+      .map((r) => ({
+        ...r,
+        current: typeof r.current === 'number' ? r.current : 0,
+        courseName: r.courseName ?? '',
+        tee: typeof r.tee === 'string' ? r.tee.slice(0, 40) : '',
+        nineOrder: r.nineOrder.filter((n) => Number.isInteger(n) && n >= 0 && n < 27),
+        scores: Array.from(r.scores, cleanScore),
+      }))
   }
   if (Array.isArray(src.bag)) {
     const ok = src.bag.filter(validClub).map((c) => ({ ...c, enabled: c.enabled !== false }))

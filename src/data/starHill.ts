@@ -135,7 +135,7 @@ export function addMissingStarHillRatings(course: Course): Course {
   if (course.id !== STAR_HILL_ID) return course
   let changed = false
   const nines = course.nines.map((n) => {
-    if (n.ratings && Object.keys(n.ratings).length) return n
+    if (n.ratings) return n
     const card = [LAKES, PINES, SANDS].find((c) => c.name.toLowerCase() === n.name.trim().toLowerCase())
     if (!card) return n
     changed = true

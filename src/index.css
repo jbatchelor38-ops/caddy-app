@@ -417,6 +417,9 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
 .tile b.range { font-size: 18px; white-space: nowrap; }
 .tile.mine b { color: var(--blue-text); }
 button.tile { font: inherit; color: inherit; border: 0; cursor: pointer; }
+button.tile:active { opacity: 0.6; }
+.sc.edit.ratings input { min-height: 44px; }
+.footnote.warn { color: var(--red-text); }
 .tile.weakest { box-shadow: inset 0 0 0 2px var(--red); }
 .tile.weakest b { color: var(--red-text); }
 .tiles.insights { grid-template-columns: 1fr; }

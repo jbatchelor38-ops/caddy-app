@@ -54,11 +54,11 @@ export function expectedPutts(feet: number): number {
 
 /** Buttons for the first putt, in feet, and the length each one counts as. */
 export const FIRST_PUTT_BUCKETS: { label: string; feet: number }[] = [
-  { label: '0–3', feet: 2 },
+  { label: '<3', feet: 2 },
   { label: '3–6', feet: 5 },
-  { label: '6–10', feet: 8 },
-  { label: '10–20', feet: 15 },
-  { label: '20–40', feet: 30 },
+  { label: '7–10', feet: 8 },
+  { label: '11–20', feet: 15 },
+  { label: '21–40', feet: 30 },
   { label: '40+', feet: 50 },
 ]
 
@@ -67,10 +67,11 @@ export const SHORT_GAME_YARDS = 30
 /** A typical chip or pitch: 20 yards, in the rough. */
 const AROUND_GREEN = expectedStrokes('rough', 20)
 
-const lieAfterTee = (f: FairwayResult | undefined): Lie | undefined =>
-  f === 'hit' || f === 'short' || f === 'long' ? 'fairway' : f === 'left' || f === 'right' ? 'rough' : undefined
+const lieAfterTee = (f: FairwayResult | undefined): Lie | undefined => (f === 'hit' ? 'fairway' : f ? 'rough' : undefined)
 
 export interface HoleSG {
+  /** A par 4 or 5. */
+  long: boolean
   /** Par 4s and 5s with a logged tee shot only. */
   offTee?: number
   /** Needs to know where the approach started. */
@@ -79,7 +80,7 @@ export interface HoleSG {
   putting: number
 }
 
-export type SGCategory = keyof HoleSG
+export type SGCategory = 'offTee' | 'approach' | 'shortGame' | 'putting'
 
 /**
  * Splits one hole into the four categories. Needs strokes, putts and the
@@ -87,8 +88,8 @@ export type SGCategory = keyof HoleSG
  * (a logged shot) and whether it found the fairway. Returns nothing when
  * any of that is missing, so a category is never guessed from nothing.
  *
- * - Penalties count against the tee shot on par 4s and 5s (where most
- *   come from) and against the approach on par 3s.
+ * - Penalties count against the tee shot on par 4s and 5s when it missed
+ *   the fairway (where most come from), otherwise against the approach.
  * - Shots logged from within 30 yards of the green are the short game.
  *   Without logged shots, a missed green means the last shot before the
  *   putts was a chip from about 20 yards.
@@ -116,8 +117,10 @@ export function holeStrokesGained(
     const lie = lieAfterTee(score.fairway)
     const d1 = opts.afterTeeYards
     startApproach = lie && d1 !== undefined && d1 >= 1 ? expectedStrokes(lie, d1) : undefined
-    if (L && startApproach !== undefined) offTee = expectedStrokes('tee', L) - startApproach - 1 - pen
-    approachShots -= 1 + pen
+    // A drive in the fairway didn't cause the penalty: it goes on the approach.
+    const teePen = score.fairway === 'hit' ? 0 : pen
+    if (L && startApproach !== undefined) offTee = expectedStrokes('tee', L) - startApproach - 1 - teePen
+    approachShots -= 1 + teePen
   }
 
   // Short game: shots from close to the green before the putts.
@@ -135,7 +138,7 @@ export function holeStrokesGained(
   const shortGame = shortShots ? shortStart - onGreen - shortShots : 0
   const approachEnd = shortShots ? shortStart : onGreen
   const approach = startApproach !== undefined ? startApproach - approachEnd - (approachShots - shortShots) : undefined
-  return { offTee, approach, shortGame, putting }
+  return { long: hole.par >= 4, offTee, approach, shortGame, putting }
 }
 
 export interface SGSummary {
@@ -143,28 +146,73 @@ export interface SGSummary {
   perRound: Partial<Record<SGCategory, number>>
   /** Holes behind each category. */
   holes: Record<SGCategory, number>
-  /** The category that costs the most, once there's enough. */
+  /** The handicap compared against, when there is one. */
+  level?: number
+  /** Better (+) or worse (-) than a typical golfer at that handicap, a round. */
+  vsLevel: Partial<Record<SGCategory, number>>
+  /** The category that costs the most compared with golfers at your level. */
   weakest?: SGCategory
 }
 
-/** Holes needed before a category shows: a round's worth (par 4s and 5s for the tee). */
-export const MIN_SG_HOLES: Record<SGCategory, number> = { offTee: 14, approach: 18, shortGame: 18, putting: 18 }
-/** How many holes in a round each category is played on: a par 72 has 14 par 4s and 5s. */
-const PER_ROUND: Record<SGCategory, number> = { offTee: 14, approach: 18, shortGame: 18, putting: 18 }
+/** Holes needed before a category shows: a round's worth (par 4s and 5s for the tee and approach). */
+export const MIN_SG_HOLES: Record<SGCategory, number> = { offTee: 14, approach: 14, shortGame: 18, putting: 18 }
 export const SG_CATEGORIES: SGCategory[] = ['offTee', 'approach', 'shortGame', 'putting']
 
-export function summarizeSG(holes: HoleSG[]): SGSummary {
+/**
+ * What a typical golfer at each handicap loses to a tour pro in a round,
+ * by part of the game (golfity.com benchmarks based on Mark Broadie's
+ * research, checked Dec 2026). In between, it's read off a straight line.
+ */
+const LEVELS: [number, Record<SGCategory, number>][] = [
+  [0, { offTee: -0.8, approach: -1.5, shortGame: -0.5, putting: -0.4 }],
+  [5, { offTee: -1.4, approach: -3.0, shortGame: -1.0, putting: -0.8 }],
+  [10, { offTee: -2.0, approach: -4.5, shortGame: -1.5, putting: -1.2 }],
+  [15, { offTee: -2.7, approach: -6.0, shortGame: -2.0, putting: -1.5 }],
+  [20, { offTee: -3.4, approach: -7.5, shortGame: -2.5, putting: -1.8 }],
+  [25, { offTee: -4.2, approach: -9.0, shortGame: -3.0, putting: -2.2 }],
+  [30, { offTee: -5.0, approach: -10.5, shortGame: -3.5, putting: -2.5 }],
+]
+
+export function typicalAtLevel(index: number): Record<SGCategory, number> {
+  const xs = LEVELS.map(([h]) => h)
+  return Object.fromEntries(
+    SG_CATEGORIES.map((k) => [k, Math.round(interp(xs, LEVELS.map(([, v]) => v[k]), index) * 10) / 10]),
+  ) as Record<SGCategory, number>
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+export function summarizeSG(holes: HoleSG[], index?: number): SGSummary {
   const perRound: SGSummary['perRound'] = {}
   const counts = { offTee: 0, approach: 0, shortGame: 0, putting: 0 }
+  const mean = (vals: number[]) => vals.reduce((a, v) => a + v, 0) / vals.length
   for (const k of SG_CATEGORIES) {
     const vals = holes.map((h) => h[k]).filter((v): v is number => v !== undefined)
-    counts[k] = vals.length
-    if (vals.length >= MIN_SG_HOLES[k]) perRound[k] = Math.round((vals.reduce((a, v) => a + v, 0) / vals.length) * PER_ROUND[k] * 10) / 10
+    counts[k] = k === 'approach' ? holes.filter((h) => h.long && h.approach !== undefined).length : vals.length
+    if (counts[k] < MIN_SG_HOLES[k]) continue
+    if (k === 'offTee') {
+      // A par 72 has 14 par 4s and 5s.
+      perRound[k] = round1(mean(vals) * 14)
+    } else if (k === 'approach') {
+      // Par-3 tee shots and approaches into 4s and 5s are different shots:
+      // average each, then count 4 and 14 of them as in a round.
+      const p3 = holes.filter((h) => !h.long && h.approach !== undefined).map((h) => h.approach!)
+      const p45 = holes.filter((h) => h.long && h.approach !== undefined).map((h) => h.approach!)
+      if (p3.length >= 4) perRound[k] = round1(mean(p3) * 4 + mean(p45) * 14)
+    } else {
+      perRound[k] = round1(mean(vals) * 18)
+    }
   }
-  const shown = SG_CATEGORIES.filter((k) => perRound[k] !== undefined)
-  // Only name a weakest part once at least two can be compared.
-  const weakest = shown.length >= 2 ? shown.reduce((a, b) => (perRound[b]! < perRound[a]! ? b : a)) : undefined
-  return { perRound, holes: counts, weakest }
+  const vsLevel: SGSummary['vsLevel'] = {}
+  let weakest: SGCategory | undefined
+  if (index !== undefined) {
+    const typical = typicalAtLevel(index)
+    for (const k of SG_CATEGORIES) if (perRound[k] !== undefined) vsLevel[k] = round1(perRound[k]! - typical[k])
+    const shown = SG_CATEGORIES.filter((k) => vsLevel[k] !== undefined)
+    // Only name a weakest part once at least two can be compared.
+    if (shown.length >= 2) weakest = shown.reduce((a, b) => (vsLevel[b]! < vsLevel[a]! ? b : a))
+  }
+  return { perRound, holes: counts, level: index, vsLevel, weakest }
 }
 
 /**

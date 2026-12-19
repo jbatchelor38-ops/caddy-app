@@ -86,12 +86,14 @@ export function GameTiles({ game }: { game: ReturnType<typeof gameSummary> }) {
 }
 
 const SG_NAMES = { offTee: 'Off the tee', approach: 'Approach', shortGame: 'Short game', putting: 'Putting' } as const
-const signed = (n: number) => (n > 0 ? `+${n.toFixed(1)}` : n.toFixed(1))
+// A true minus sign: a hyphen sits too short and far from the number.
+const signed = (n: number) => (n > 0 ? `+${n.toFixed(1)}` : n < 0 ? `\u2212${Math.abs(n).toFixed(1)}` : '0.0')
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–')
 
 /** Handicap, strokes gained and short game, under My Game. */
 function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] }) {
   const [showScores, setShowScores] = useState(false)
+  const [showAll, setShowAll] = useState(false)
   const { handicap: h, sg, short } = t
   const imported = h.recent.filter((l) => l.source === '18birdies').length
   const waiting = SG_CATEGORIES.filter((k) => sg.perRound[k] === undefined)
@@ -99,8 +101,8 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
     <>
       <span className="group-label">Handicap &amp; Short Game</span>
       <div className="tiles">
-        <button className="tile mine" onClick={() => setShowScores(!showScores)} aria-expanded={showScores} aria-label={h.index !== undefined ? `Handicap index ${h.index}. Show the scores behind it.` : 'Handicap: not enough scores yet'}>
-          <span>Handicap</span><b>{h.index !== undefined ? h.index.toFixed(1) : '–'}</b>
+        <button className="tile mine" onClick={() => setShowScores(!showScores)} aria-expanded={showScores} aria-label={h.index !== undefined ? `Handicap estimate ${h.index}. ${showScores ? 'Hide' : 'Show'} the scores behind it.` : 'Handicap: not enough scores yet'}>
+          <span>Handicap ›</span><b>{h.index !== undefined ? h.index.toFixed(1) : '–'}</b>
         </button>
         <div className="tile"><span>Up &amp; down</span><b>{pct(short.upDowns, short.upDownChances)}</b></div>
         <div className="tile"><span>Scrambling</span><b>{pct(short.scrambles, short.scrambleChances)}</b></div>
@@ -112,12 +114,13 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
           : 'Three scores are needed for a handicap. Finish rounds on rated tees, or import your 18Birdies rounds.'}
         {t.nextCourseHandicap ? ` On ${t.nextCourseHandicap.where} you get ${t.nextCourseHandicap.strokes} strokes.` : ''}
         {t.unrated ? ` ${t.unrated} round${t.unrated === 1 ? ' is' : 's are'} left out because those tees have no rating; add it on the course page.` : ''}
-        {h.ninesWaiting ? ` ${h.ninesWaiting} nine-hole round${h.ninesWaiting === 1 ? '' : 's'} will count once you have an index.` : ''}
-        {' '}Up and down and scrambling (par or better after a missed green) come from your scorecards.
+        {h.ninesWaiting ? ' One nine-hole round is waiting for another nine to make an 18.' : ''}
+        {' '}Tap Handicap for the scores behind it. Up and down: on in one from off the green, then one putt (or holed it).
+        Scrambling: par or better after missing the green.
       </p>
       {showScores && h.recent.length > 0 && (
         <div className="group">
-          {h.recent.map((l) => (
+          {(showAll ? h.recent : h.recent.filter((l) => l.counts)).map((l) => (
             <div key={l.id} className={l.counts ? 'row-item' : 'row-item off'}>
               <span className="stack">
                 <span>{l.label}</span>
@@ -131,13 +134,18 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
               <b>{l.differential.toFixed(1)}</b>
             </div>
           ))}
+          {!showAll && h.recent.length > h.recent.filter((l) => l.counts).length && (
+            <button className="row-item link" onClick={() => setShowAll(true)}>
+              <span>Show all {h.recent.length} recent scores</span>
+            </button>
+          )}
         </div>
       )}
 
       <span className="group-label">Strokes Gained</span>
       <div className="tiles">
         {SG_CATEGORIES.map((k) => {
-          const v = sg.perRound[k]
+          const v = sg.level !== undefined ? sg.vsLevel[k] : sg.perRound[k]
           return (
             <div key={k} className={k === sg.weakest ? 'tile weakest' : 'tile'}>
               <span>{SG_NAMES[k]}</span>
@@ -147,12 +155,12 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
         })}
       </div>
       <p className="footnote">
-        Strokes a round against a tour pro.{' '}
-        {sg.weakest
-          ? `Everyone loses strokes to a pro; the lowest number is where you lose the most, so ${SG_NAMES[sg.weakest].toLowerCase()} is the part to practice. `
-          : ''}
+        {sg.level !== undefined
+          ? `Strokes a round better (+) or worse (\u2212) than a typical ${Math.round(sg.level)} handicap. `
+          : 'Strokes a round gained or lost against a tour pro, until you have a handicap to compare with. '}
+        {sg.weakest ? `${SG_NAMES[sg.weakest]} is where you lose the most for your level: the part to practice. ` : ''}
         {waiting.length > 0 &&
-          `Still to come: ${waiting.map((k) => `${SG_NAMES[k].toLowerCase()} (${sg.holes[k]} of ${MIN_SG_HOLES[k]} holes)`).join(', ')}. Enter putts and the first putt on each hole; for the tee and approach on par 4s and 5s, also log your tee shot on the Caddy tab and mark the fairway. 18Birdies rounds have no per-hole putts, so they can't be used.`}
+          `Still to come: ${waiting.map((k) => `${SG_NAMES[k].toLowerCase()} (${sg.holes[k]} of ${MIN_SG_HOLES[k]} ${k === 'offTee' || k === 'approach' ? 'par 4s and 5s' : 'holes'})`).join(', ')}. It needs putts and the first putt on each hole. For the tee and approach on par 4s and 5s, also log your drive with the Caddy tab's shot logging and mark Tee shot on the card.`}
       </p>
     </>
   )
