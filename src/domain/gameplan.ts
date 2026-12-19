@@ -105,7 +105,9 @@ export function planRound(p: PlanRoundInput): GamePlan {
         plan.club = pick?.club
         if (pick?.club) shot = planShot({ from: hole.tee, green: middle, club: pick.club, approach: true, hazards, bag: p.bag, fmt })
       } else {
-        shot = planShot({ from: hole.tee, green: middle, club: driver, approach: false, hazards, bag: p.bag, fmt })
+        const fw = hole.fairway
+        const fairway = fw ? { at: fw, hazards: hazardsInPlay(hole.hazards, hole.tee, fw, yardsBetween(hole.tee, fw) + 60) } : undefined
+        shot = planShot({ from: hole.tee, green: middle, club: driver, approach: false, hazards, fairway, bag: p.bag, fmt })
         plan.club = shot.warning && shot.safer ? shot.safer : driver
       }
       if (shot?.warning) plan.notes.push(shot.warning)

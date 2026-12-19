@@ -42,7 +42,7 @@ describe('game plan', () => {
     })
     const h = p.holes[0]
     expect(h.mode).toBe('safe')
-    expect(h.club?.name).toBe('3 Wood')
+    expect(h.club?.name).toBe('Hybrid')
     expect(h.notes[0]).toMatch(/^Play safe: water to carry/)
   })
   it('attacks a hole with no trouble, and picks the club for a par 3', () => {
