@@ -280,7 +280,6 @@ function Import18() {
       <input
         ref={input}
         type="file"
-        accept="application/json,.json"
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0]
