@@ -622,3 +622,10 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 .btn-tinted.busy:disabled { opacity: 1; }
 .chip svg { width: 15px; height: 15px; flex: none; }
 .page-head .head-row .btn-pill { white-space: nowrap; }
+
+/* Score on the Play map: score and putts, the rest one tap away */
+.sheet-score { border-top: 0.5px solid var(--separator); padding-top: 10px; }
+.score.compact { gap: 6px; }
+.score.compact .score-row { gap: 14px; }
+.score.compact .stepper .val { font-size: 32px; }
+.score.compact .more-score { align-self: center; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--green-text); }
