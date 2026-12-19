@@ -192,7 +192,8 @@ input, select { font-size: 17px; }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; border-radius: 12px; background: var(--fill); }
 .segmented button { min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--label); }
 .segmented.compact { flex: none; width: 204px; }
-.segmented.head-seg { width: 230px; }
+.segmented.head-seg { width: 100%; max-width: 360px; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: var(--secondary); margin-bottom: -6px; }
 .segmented.compact button { min-height: 32px; font-size: 14px; border-radius: 9px; }
 .segmented button[aria-pressed='true'] { background: var(--seg-on); font-weight: 600; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); }
 
@@ -390,7 +391,10 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
  */
 @media (orientation: portrait) and (max-width: 700px) {
   /* The title sits at the top; the header block reaches past the pill so content starts below it. */
-  .page-head { min-height: calc(var(--corner-clear-h) - 50px); padding-right: var(--corner-clear); }
+  /* Content starts 10 pt below the pill (about 166 pt down); the header fills the band beside it. */
+  .page-head { min-height: calc(var(--corner-clear-h) - 24px); padding-right: var(--corner-clear); }
+  /* New Round's 18/9 switch sits low in that band, level with the pill's lower half, with even gaps around it. */
+  .page-head .head-seg { margin-top: auto; margin-bottom: 20px; }
 }
 
 /* Wide windows (a computer, a tablet sideways): keep pages centred in the window. */

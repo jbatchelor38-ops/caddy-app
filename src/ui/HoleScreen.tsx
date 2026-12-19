@@ -67,6 +67,7 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   return (
     <div className="page">
       <header className="page-head">
+        <span className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
         <h1 className="large-title">New Round</h1>
         {has18 && (
           <div className="segmented compact head-seg" role="group" aria-label="Number of holes">
