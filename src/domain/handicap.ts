@@ -245,3 +245,27 @@ export function handicapIndex(records: ScoreRecord[]): HandicapResult {
     ninesWaiting: pending ? 1 : 0,
   }
 }
+
+/**
+ * The highest 18-hole score on these tees that would lower the index, or
+ * nothing if no sensible score would. Treats the gross score as the adjusted
+ * score: net double bogey only trims scores well above this target.
+ */
+export function scoreToLower(records: ScoreRecord[], rating: TeeRating & { par: number }, at: number): number | undefined {
+  const now = handicapIndex(records).index
+  if (now === undefined) return undefined
+  const lowers = (gross: number) => {
+    const next = handicapIndex([...records, { id: 'next', at, source: 'app', label: '', differential: differential(gross, rating) }]).index
+    return next !== undefined && next < now
+  }
+  // A higher score never helps more, so search for the edge.
+  let lo = rating.par - 15
+  let hi = rating.par + 50
+  if (!lowers(lo) || lowers(hi)) return undefined
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (lowers(mid)) lo = mid
+    else hi = mid
+  }
+  return lo
+}

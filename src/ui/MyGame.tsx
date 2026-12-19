@@ -143,6 +143,7 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
           ? `Worked out the World Handicap System way from your last ${h.recent.length} score${h.recent.length === 1 ? '' : 's'}${imported ? ` (${imported} from 18Birdies)` : ''}: the best ${h.recent.filter((l) => l.counts).length} count. An estimate, not an official index.`
           : 'Three scores are needed for a handicap. Finish rounds on rated tees, or import your 18Birdies rounds.'}
         {t.nextCourseHandicap ? ` On ${t.nextCourseHandicap.where} you get ${t.nextCourseHandicap.strokes} strokes.` : ''}
+        {t.nextCourseHandicap?.lowerWith ? ` A ${t.nextCourseHandicap.lowerWith} or better there would lower your index.` : ''}
         {t.unrated ? ` ${t.unrated} round${t.unrated === 1 ? ' is' : 's are'} left out because those tees have no rating; add it on the course page.` : ''}
         {h.ninesWaiting ? ' One nine-hole round is waiting for another nine to make an 18.' : ''}
         {' '}Tap Handicap for the scores behind it. Up and down: on in one from off the green, then one putt (or holed it).

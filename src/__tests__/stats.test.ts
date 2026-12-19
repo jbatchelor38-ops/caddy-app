@@ -3,7 +3,7 @@ import { starHillCourse } from '../data/starHill'
 import { byYear, niceTicks, recentChange, rollingAverage } from '../domain/trends'
 import type { PastRound } from '../domain/types'
 import { defaults } from '../state/data'
-import { allRounds, courseAverages, full18, ninePoints, puttPoints, scorePoints, strokesTable } from '../state/stats'
+import { allRounds, courseAverages, rollingRate, full18, ninePoints, puttPoints, scorePoints, strokesTable } from '../state/stats'
 
 const day = 86_400_000
 const pts = (vals: number[]) => vals.map((value, i) => ({ at: i * day, value }))
@@ -124,5 +124,14 @@ describe('course averages', () => {
     expect(pines.holes[0]).toMatchObject({ played: 2, toPar: 0.5, parOrBetter: 50, doubles: 0 })
     expect(sands.holes[0].toPar).toBe(0)
     expect(courseAverages(d, 'nope')).toEqual([])
+  })
+})
+
+describe('rolling fairway and green rates', () => {
+  it('weight each round by its chances', () => {
+    const r = (at: number, hit: number, of: number) => ({ id: `${at}`, at, source: 'app' as const, courseName: '', holes: 18, complete: true, strokes: 90, fairwaysHit: hit, fairwayChances: of })
+    // 7 of 14 then 1 of 5: 8 of 19 = 42%, not the 45% an average of 50% and 20% gives.
+    expect(rollingRate([r(1, 7, 14), r(2, 1, 5)], 'fairways', 2)).toEqual([{ at: 2, value: 42 }])
+    expect(rollingRate([r(1, 7, 14)], 'fairways', 2)).toEqual([])
   })
 })

@@ -277,3 +277,17 @@ describe('strokes gained', () => {
     expect(putts.holes.offTee).toBe(0)
   })
 })
+
+describe('score that lowers the index', () => {
+  it('is the highest score whose differential beats the one it pushes into the best 8', async () => {
+    const { scoreToLower: lower, handicapIndex: hi } = await import('../domain/handicap')
+    const recs = Array.from({ length: 20 }, (_, i) => ({ id: `r${i}`, at: i * 86_400_000, source: '18birdies' as const, label: '', differential: 15 + (i % 10) }))
+    const r = { rating: 70, slope: 113, par: 72 }
+    const g = lower(recs, r, 21 * 86_400_000)!
+    const now = hi(recs).index!
+    const after = (gross: number) => hi([...recs, { id: 'n', at: 21 * 86_400_000, source: 'app', label: '', differential: gross - 70 }]).index!
+    expect(after(g)).toBeLessThan(now)
+    expect(after(g + 1)).toBeGreaterThanOrEqual(now)
+    expect(lower([], r, 0)).toBeUndefined()
+  })
+})

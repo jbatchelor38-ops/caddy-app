@@ -1,5 +1,5 @@
 import { dayKey } from './stats'
-import { courseHandicap, handicapIndex, roundRating } from '../domain/handicap'
+import { courseHandicap, handicapIndex, roundRating, scoreToLower } from '../domain/handicap'
 import type { HandicapResult, ScoreRecord } from '../domain/handicap'
 import { isGreenInRegulation, roundHoles, upDownResult } from '../domain/scoring'
 import { holeStrokesGained, shotsOnHole, summarizeSG } from '../domain/strokesGained'
@@ -24,7 +24,7 @@ export interface Tracking {
   /** Finished app rounds left out because their tees have no rating. */
   unrated: number
   /** Strokes you'd get next time on the tees and nines you played last. */
-  nextCourseHandicap?: { strokes: number; where: string }
+  nextCourseHandicap?: { strokes: number; where: string; lowerWith?: number }
   sg: SGSummary
   short: ShortGame
 }
@@ -72,6 +72,7 @@ export function tracking(d: AppData): Tracking {
     nextCourseHandicap = {
       strokes: courseHandicap(handicap.index, rating, holes),
       where: `${last.nineOrder.map((n) => course?.nines[n]?.name).join(' / ')} from the ${last.tee} tees`,
+      lowerWith: holes === 18 ? scoreToLower(records, rating, Date.now()) : undefined,
     }
   }
 

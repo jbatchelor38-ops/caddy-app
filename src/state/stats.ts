@@ -200,3 +200,19 @@ export function courseAverages(d: AppData, courseId: string): NineAverage[] {
     }),
   }))
 }
+
+/**
+ * Fairways or greens over the last n rounds as total hits over total
+ * chances, so a nine or a half-tracked round doesn't count as much as a full 18.
+ */
+export function rollingRate(rs: RoundStat[], kind: 'fairways' | 'greens', n: number): Point[] {
+  const min = kind === 'fairways' ? 5 : 9
+  const rows = rs
+    .map((r) => (kind === 'fairways' ? { at: r.at, hit: r.fairwaysHit, of: r.fairwayChances } : { at: r.at, hit: r.greensHit, of: r.greenChances }))
+    .filter((r): r is { at: number; hit: number; of: number } => r.hit !== undefined && r.of !== undefined && r.of >= min)
+    .sort((a, b) => a.at - b.at)
+  return rows.slice(n - 1).map((r, i) => {
+    const win = rows.slice(i, i + n)
+    return { at: r.at, value: pct(win.reduce((a, w) => a + w.hit, 0), win.reduce((a, w) => a + w.of, 0)) }
+  })
+}
