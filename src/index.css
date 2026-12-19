@@ -517,6 +517,9 @@ button.tile:active { opacity: 0.6; }
 .ask-box .btn-small:disabled { opacity: 0.4; }
 .ask-answer { gap: 8px; scroll-margin-top: calc(12px + env(safe-area-inset-top)); }
 h2.group-label { margin-top: 6px; margin-bottom: -4px; }
+/* An earlier answer folds to two lines; tap Show answer to open it. */
+.ask-answer.folded .ask-text { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ask-answer .more-btn { min-height: 44px; padding: 0; align-self: flex-start; }
 .ask-q { align-self: flex-end; background: var(--fill-light); border-radius: 14px; padding: 6px 12px; font-size: 15px; color: var(--secondary); max-width: 85%; }
 .ask-text { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
 .ask-lines, .drills { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.4; }

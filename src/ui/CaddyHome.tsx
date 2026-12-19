@@ -7,6 +7,8 @@ import { useStore } from '../state/store'
 import { SpeakButton } from './Speak'
 
 type Entry = CaddyAnswer & { id: number }
+/** A long answer shows this many lines until you ask for more. */
+const LINES_SHOWN = 4
 // Kept while the app is open, so a look at the Bag tab doesn't lose the answer.
 let kept: Entry[] = []
 let nextId = 1
@@ -26,6 +28,14 @@ export function CaddyHome() {
   const input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const last = useRef<HTMLDivElement>(null)
+  // Earlier answers fold to two lines, and a long list shows its first few, until tapped open.
+  const [open, setOpen] = useState<Set<number>>(() => new Set())
+  const toggle = (id: number) => setOpen((o) => {
+    const n = new Set(o)
+    if (n.has(id)) n.delete(id)
+    else n.add(id)
+    return n
+  })
 
   const ask = async (q: string) => {
     const question = q.trim()
@@ -61,23 +71,35 @@ export function CaddyHome() {
 
       <h2 className="group-label">Ask your caddy</h2>
       <div className="visually-hidden" role="status">{latest ? [latest.text, ...(latest.lines ?? [])].join(' ') : ''}</div>
-      {chat.map((a, i) => (
-        <div key={a.id} className="card ask-answer" ref={i === chat.length - 1 ? last : undefined}>
-          <span className="ask-q">{a.question}</span>
-          <p className="ask-text">{a.text}</p>
-          {a.lines && a.lines.length > 0 && (
-            <ul className="ask-lines">
-              {a.lines.map((l) => <li key={l}>{l}</li>)}
-            </ul>
-          )}
-          {i === chat.length - 1 && <SpeakButton text={[a.text, ...(a.lines ?? [])].join(' ')} label="Read it out" />}
-          {i === chat.length - 1 && a.follow && a.follow.length > 0 && (
-            <div className="chips">
-              {a.follow.map((f) => <button key={f} className="chip" onClick={() => ask(f)}>{f}</button>)}
-            </div>
-          )}
-        </div>
-      ))}
+      {chat.map((a, i) => {
+        const latestOne = i === chat.length - 1
+        const shown = open.has(a.id)
+        const folded = !latestOne && !shown
+        const lines = a.lines ?? []
+        const cut = latestOne && !shown && lines.length > LINES_SHOWN + 1 ? lines.slice(0, LINES_SHOWN) : lines
+        return (
+          <div key={a.id} className={folded ? 'card ask-answer folded' : 'card ask-answer'} ref={latestOne ? last : undefined}>
+            <span className="ask-q">{a.question}</span>
+            <p className="ask-text">{a.text}</p>
+            {!folded && cut.length > 0 && (
+              <ul className="ask-lines">
+                {cut.map((l) => <li key={l}>{l}</li>)}
+              </ul>
+            )}
+            {(folded || cut.length < lines.length || (shown && !latestOne)) && (
+              <button className="text-btn more-btn" aria-expanded={!folded && cut.length === lines.length} onClick={() => toggle(a.id)}>
+                {folded ? 'Show more' : cut.length < lines.length ? `Show ${lines.length - cut.length} more` : 'Show less'}
+              </button>
+            )}
+            {latestOne && <SpeakButton text={[a.text, ...lines].join(' ')} label="Read it out" />}
+            {latestOne && a.follow && a.follow.length > 0 && (
+              <div className="chips">
+                {a.follow.map((f) => <button key={f} className="chip" onClick={() => ask(f)}>{f}</button>)}
+              </div>
+            )}
+          </div>
+        )
+      })}
       <form
         className="ask-box"
         onSubmit={(e) => {
