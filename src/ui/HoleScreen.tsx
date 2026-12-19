@@ -82,8 +82,14 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   return (
     <div className="page">
       <header className="page-head">
-        <span className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
-        <h1 className="large-title">New Round</h1>
+        <div className="head-art-row">
+          <div className="head-art-text">
+            <span className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
+            <h1 className="large-title">New Round</h1>
+          </div>
+          {/* Golden-hour painting of a tee box: decoration only. */}
+          <img className="head-art" src={`${import.meta.env.BASE_URL}tee-box-golden.webp`} alt="" width={150} height={78} />
+        </div>
         {has18 && (
           <div className="segmented compact head-seg" role="group" aria-label="Number of holes">
             {([18, 9] as const).map((n) => (

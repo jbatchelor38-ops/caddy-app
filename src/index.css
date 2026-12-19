@@ -141,6 +141,12 @@ input, select { font-size: 17px; }
   display: flex; flex-direction: column; gap: 10px;
 }
 .large-title { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: 0.3px; line-height: 1.1; }
+/* New Round: the date and title on the left, the tee box painting beside them. */
+.head-art-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.head-art-text { display: flex; flex-direction: column; gap: 10px; flex: none; }
+.head-art { flex: 0 1 150px; min-width: 0; max-width: 150px; height: auto; aspect-ratio: 150 / 78; object-fit: cover; border-radius: 12px; margin-top: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+/* Too narrow to show it well beside the title: leave it out. */
+@media (max-width: 380px) { .head-art { display: none; } }
 .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .nav-row { height: 44px; display: flex; align-items: center; justify-content: space-between; margin-bottom: -6px; }
 .stack { display: flex; flex-direction: column; min-width: 0; }
