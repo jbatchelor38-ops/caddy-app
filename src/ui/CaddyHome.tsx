@@ -4,6 +4,7 @@ import { localBrain, suggestedQuestions } from '../state/ask'
 import type { CaddyAnswer } from '../state/ask'
 import { caddyContext, practiceInput } from '../state/caddyContext'
 import { useStore } from '../state/store'
+import { SpeakButton } from './Speak'
 
 /** The Caddy tab when you're not in a round: ask about your game, and what to practice. */
 export function CaddyHome() {
@@ -46,6 +47,7 @@ export function CaddyHome() {
               {a.lines.map((l) => <li key={l}>{l}</li>)}
             </ul>
           )}
+          {i === chat.length - 1 && <SpeakButton text={[a.text, ...(a.lines ?? [])].join(' ')} label="Read it out" />}
           {i === chat.length - 1 && a.follow && a.follow.length > 0 && (
             <div className="chips">
               {a.follow.map((f) => <button key={f} className="chip" onClick={() => ask(f)}>{f}</button>)}

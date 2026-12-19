@@ -16,6 +16,7 @@ import { ChevronLeft, ChevronRight } from './icons'
 import { CaddyHome } from './CaddyHome'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
+import { SpeakButton } from './Speak'
 
 export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCourses: () => void }) {
   const { data } = useStore()
@@ -188,6 +189,12 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
           </div>
         </div>
         {why && <p className="body">{why}</p>}
+        {advice && good && !farAway && pickYards !== undefined && (
+          <SpeakButton
+            text={`${chosen?.name ?? advice.label}. ${showPl ? `Plays like ${d(pickYards)}` : `${d(yardsRounded ?? pickYards)} ${target ? 'to your target' : 'to the middle'}`}. ${why}`}
+            label="Read the call"
+          />
+        )}
         {good && missingParts.length > 0 && (
           <div className="hero-warn">
             <span>No {missingParts.join(' or ')} data, so it isn't counted.</span>
