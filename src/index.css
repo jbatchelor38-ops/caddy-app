@@ -622,3 +622,20 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 .btn-tinted.busy:disabled { opacity: 1; }
 .chip svg { width: 15px; height: 15px; flex: none; }
 .page-head .head-row .btn-pill { white-space: nowrap; }
+
+/*
+ * iPhone Duo outer screen: iOS floats the status pill (location, time, Wi-Fi)
+ * over the top-right corner with no safe area, so content scrolling up runs
+ * under it. A backing in the page colour sits behind the pill: invisible at
+ * rest, it hides cards and text as they scroll beneath. The map keeps its
+ * full-bleed photo, so it's left off there.
+ */
+@media (orientation: portrait) and (max-width: 700px) {
+  .app:not(.on-map)::after {
+    content: ''; position: fixed; z-index: 20; pointer-events: none;
+    top: calc(62px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right));
+    width: 72px; height: 116px; border-radius: 36px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  }
+}
