@@ -510,7 +510,7 @@ button.tile:active { opacity: 0.6; }
 
 /* Caddy tab off the course */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; background: var(--card); color: var(--attack-text, var(--green-text)); font-size: 15px; font-weight: 600; text-align: left; }
+button.chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; background: var(--card); color: var(--attack-text, var(--green-text)); font-size: 15px; font-weight: 600; text-align: left; }
 .chips.scroller { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
 .chips.scroller .chip { white-space: nowrap; flex: none; }
 .ask-answer .chip { background: var(--green-tint); }
@@ -620,3 +620,5 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 
 /* A button that shows its own progress stays at full strength while busy */
 .btn-tinted.busy:disabled { opacity: 1; }
+.chip svg { width: 15px; height: 15px; flex: none; }
+.page-head .head-row .btn-pill { white-space: nowrap; }
