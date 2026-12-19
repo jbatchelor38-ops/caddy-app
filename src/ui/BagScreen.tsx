@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import type { Club } from '../domain/types'
-import { newId, useStore } from '../state/store'
+import { useStore } from '../state/store'
+import { newId } from '../state/helpers'
 
 export function BagScreen() {
   const { data, update } = useStore()
@@ -7,7 +9,14 @@ export function BagScreen() {
   const setClubs = (bag: Club[]) => update((d) => ({ ...d, bag }))
   const change = (id: string, patch: Partial<Club>) =>
     setClubs(clubs.map((c) => (c.id === id ? { ...c, ...patch } : c)))
-  const sorted = clubs.slice().sort((a, b) => b.carry - a.carry)
+  // Sort once when the screen opens and when a field loses focus, not on
+  // every keystroke, so a row doesn't jump while you type.
+  const [order, setOrder] = useState(() => sortIds(clubs))
+  const resort = () => setOrder(sortIds(clubs))
+  const sorted = [
+    ...order.map((id) => clubs.find((c) => c.id === id)).filter((c): c is Club => Boolean(c)),
+    ...clubs.filter((c) => !order.includes(c.id)),
+  ]
 
   return (
     <div className="page">
@@ -30,6 +39,7 @@ export function BagScreen() {
               inputMode="numeric"
               value={c.carry || ''}
               onChange={(e) => change(c.id, { carry: Number(e.target.value) || 0 })}
+              onBlur={resort}
             />
             <span className="unit">yd</span>
             <label className="toggle">
@@ -49,4 +59,11 @@ export function BagScreen() {
       </button>
     </div>
   )
+}
+
+function sortIds(clubs: Club[]): string[] {
+  return clubs
+    .slice()
+    .sort((a, b) => b.carry - a.carry)
+    .map((c) => c.id)
 }

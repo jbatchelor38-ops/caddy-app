@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { roundHoles, scoreName, toParLabel, totals } from '../domain/scoring'
 import type { Course, Hole, Round } from '../domain/types'
-import { useStore, withRound } from '../state/store'
+import { useStore } from '../state/store'
+import { withRound } from '../state/helpers'
 
 export function ScorecardScreen({ onOpenHole }: { onOpenHole: (i: number) => void }) {
   const { data, update } = useStore()
   const [viewId, setViewId] = useState<string | undefined>()
   const [confirmDelete, setConfirmDelete] = useState<string | undefined>()
+  const [confirmFinish, setConfirmFinish] = useState(false)
   const active = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const shown = data.rounds.find((r) => r.id === viewId) ?? active
   const courseOf = (r: Round) => data.courses.find((c) => c.id === r.courseId)
@@ -26,35 +28,49 @@ export function ScorecardScreen({ onOpenHole }: { onOpenHole: (i: number) => voi
             course={courseOf(shown)}
             onHole={shown === active ? onOpenHole : undefined}
           />
-          <div className="row">
-            {shown === active ? (
-              <button
-                className="primary"
-                onClick={() =>
-                  update((d) => ({
-                    ...withRound(d, { ...shown, finishedAt: Date.now() }),
-                    activeRoundId: undefined,
-                  }))
-                }
-              >Finish round</button>
+          {shown === active ? (
+            confirmFinish ? (
+              <div className="confirm">
+                <p>Finish this round? You won't be able to change its scores after.</p>
+                <div className="row">
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setConfirmFinish(false)
+                      update((d) => ({
+                        ...withRound(d, { ...shown, finishedAt: Date.now() }),
+                        activeRoundId: undefined,
+                      }))
+                    }}
+                  >Yes, finish</button>
+                  <button onClick={() => setConfirmFinish(false)}>Keep playing</button>
+                </div>
+              </div>
             ) : (
-              <button onClick={() => setViewId(undefined)}>Close</button>
-            )}
+              <button className="primary big" onClick={() => setConfirmFinish(true)}>Finish round…</button>
+            )
+          ) : (
+            <button onClick={() => setViewId(undefined)}>Close</button>
+          )}
+          <div className="row spaced">
             {confirmDelete === shown.id ? (
-              <button
-                className="danger"
-                onClick={() => {
-                  update((d) => ({
-                    ...d,
-                    rounds: d.rounds.filter((r) => r.id !== shown.id),
-                    activeRoundId: d.activeRoundId === shown.id ? undefined : d.activeRoundId,
-                  }))
-                  setViewId(undefined)
-                  setConfirmDelete(undefined)
-                }}
-              >Really delete?</button>
+              <>
+                <button
+                  className="danger"
+                  onClick={() => {
+                    update((d) => ({
+                      ...d,
+                      rounds: d.rounds.filter((r) => r.id !== shown.id),
+                      activeRoundId: d.activeRoundId === shown.id ? undefined : d.activeRoundId,
+                    }))
+                    setViewId(undefined)
+                    setConfirmDelete(undefined)
+                  }}
+                >Delete this round for good</button>
+                <button onClick={() => setConfirmDelete(undefined)}>Cancel</button>
+              </>
             ) : (
-              <button onClick={() => setConfirmDelete(shown.id)}>Delete</button>
+              <button className="quiet" onClick={() => setConfirmDelete(shown.id)}>Delete round</button>
             )}
           </div>
         </>
@@ -133,16 +149,24 @@ function Card({ round, course, onHole }: { round: Round; course?: Course; onHole
                 ))}
                 <td>{t.putts || ''}</td>
               </tr>
+              <tr>
+                <th>Pen.</th>
+                {holes.slice(a, b).map((_, i) => (
+                  <td key={i}>{round.scores[a + i]?.penalties ?? ''}</td>
+                ))}
+                <td>{t.penalties || ''}</td>
+              </tr>
             </tbody>
           </table>
         )
       })}
       <div className="stats">
-        <div><span>Total</span><b>{all.strokes || '–'}</b></div>
+        <div><span>{holes.length > 9 ? '18-hole total' : 'Total'}</span><b>{all.strokes || '–'}</b></div>
         <div><span>To par</span><b>{all.holesPlayed ? toParLabel(all.strokes, all.parPlayed) : '–'}</b></div>
         <div><span>Putts</span><b>{all.putts || '–'}</b></div>
         <div><span>Fairways</span><b>{all.fairwayChances ? `${all.fairwaysHit}/${all.fairwayChances}` : '–'}</b></div>
-        <div><span>Greens</span><b>{all.holesPlayed ? `${all.greensInReg}/${all.holesPlayed}` : '–'}</b></div>
+        <div><span>Greens</span><b>{all.girChances ? `${all.greensInReg}/${all.girChances}` : '–'}</b></div>
+        <div><span>Penalties</span><b>{all.penalties || '–'}</b></div>
       </div>
     </div>
   )

@@ -21,7 +21,10 @@ a scorecard, and your club distances.
   hole data (fills only holes you haven't mapped), units, imagery, and
   backup/restore to a file.
 
-Everything is stored on the phone (IndexedDB). Nothing is sent to a server.
+Your rounds, maps and bag are stored only on the phone (IndexedDB), and your
+position is never saved or sent anywhere. The app does fetch satellite photos
+from Esri or USGS (which see the map area you're viewing, not your GPS fix), and
+contacts OpenStreetMap's Overpass servers only when you press the OSM button.
 
 ## Develop
 

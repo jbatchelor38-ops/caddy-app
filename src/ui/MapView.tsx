@@ -29,6 +29,8 @@ export interface MapViewProps {
   tee?: LngLat
   green: GreenPoints
   player?: LngLat
+  /** Greys the player dot when the GPS fix is weak or old. */
+  playerStale?: boolean
   target?: LngLat
   imagery: Settings['imagery']
   /** Labels drawn at the middle of each line segment. */
@@ -43,7 +45,11 @@ export function MapView(props: MapViewProps) {
   const map = useRef<maplibregl.Map | null>(null)
   const markers = useRef(new Map<string, maplibregl.Marker>())
   const onTap = useRef(props.onTap)
-  onTap.current = props.onTap
+  const loaded = useRef(false)
+  const pendingLines = useRef<GeoJSON.FeatureCollection>(emptyLines())
+  useEffect(() => {
+    onTap.current = props.onTap
+  })
 
   useEffect(() => {
     if (!el.current) return
@@ -74,11 +80,18 @@ export function MapView(props: MapViewProps) {
     })
     m.touchZoomRotate.disableRotation()
     m.on('click', (e) => onTap.current([e.lngLat.lng, e.lngLat.lat]))
+    // 'load' fires once. After it, sources can be updated at any time.
+    m.on('load', () => {
+      loaded.current = true
+      ;(m.getSource('lines') as maplibregl.GeoJSONSource | undefined)?.setData(pendingLines.current)
+    })
     map.current = m
+    const placed = markers.current
     return () => {
+      loaded.current = false
       m.remove()
       map.current = null
-      markers.current.clear()
+      placed.clear()
     }
     // Recreate only when the imagery source changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -107,8 +120,8 @@ export function MapView(props: MapViewProps) {
         m.easeTo({ center: props.courseCenter, zoom: 15.5, bearing: 0, duration: 600 })
       }
     }
-    if (m.loaded()) frame()
-    else m.once('load', frame)
+    // Camera moves work before tiles finish loading, so frame right away.
+    frame()
     // Only reframe when the hole changes or gets its first positions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.holeKey, props.imagery, Boolean(props.tee && middle)])
@@ -139,6 +152,7 @@ export function MapView(props: MapViewProps) {
         markers.current.set(kind, new maplibregl.Marker({ element: div }).setLngLat(pos).addTo(m))
       }
     }
+    markers.current.get('player')?.getElement().classList.toggle('stale', Boolean(props.playerStale))
   })
 
   // Lines and labels: player -> target -> green, or player -> green.
@@ -153,19 +167,17 @@ export function MapView(props: MapViewProps) {
     } else if (from && middle) {
       segs.push({ a: from, b: middle, label: props.playerToGreenLabel })
     }
-    const apply = () => {
-      const source = m.getSource('lines') as maplibregl.GeoJSONSource | undefined
-      source?.setData({
-        type: 'FeatureCollection',
-        features: segs.map((s) => ({
-          type: 'Feature',
-          properties: {},
-          geometry: { type: 'LineString', coordinates: [s.a, s.b] },
-        })),
-      })
+    pendingLines.current = {
+      type: 'FeatureCollection',
+      features: segs.map((s) => ({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: [s.a, s.b] },
+      })),
     }
-    if (m.isStyleLoaded()) apply()
-    else m.once('load', apply)
+    if (loaded.current) {
+      ;(m.getSource('lines') as maplibregl.GeoJSONSource | undefined)?.setData(pendingLines.current)
+    }
 
     for (let i = 0; i < 2; i++) {
       const key = `label-${i}`

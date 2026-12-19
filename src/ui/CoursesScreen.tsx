@@ -2,8 +2,10 @@ import { useRef, useState } from 'react'
 import { applyOsmHoles, fetchOsmHoles } from '../data/osm'
 import type { Course, Settings } from '../domain/types'
 import { greenMiddle } from '../geo/geo'
-import type { AppData } from '../state/store'
-import { useStore, withCourse } from '../state/store'
+import type { AppData } from '../state/data'
+import { sanitize } from '../state/data'
+import { useStore } from '../state/store'
+import { withCourse } from '../state/helpers'
 
 export function CoursesScreen() {
   const { data, update } = useStore()
@@ -73,6 +75,7 @@ function Backup() {
   const { data, update } = useStore()
   const file = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
+  const [pending, setPending] = useState<{ data: AppData; summary: string } | undefined>()
   const save = () => {
     const blob = new Blob([JSON.stringify({ app: 'caddy', version: 1, data }, null, 1)], { type: 'application/json' })
     const a = document.createElement('a')
@@ -82,11 +85,18 @@ function Backup() {
     URL.revokeObjectURL(a.href)
   }
   const load = async (f: File) => {
+    setMsg('')
     try {
-      const parsed = JSON.parse(await f.text()) as { app?: string; data?: AppData }
-      if (parsed.app !== 'caddy' || !parsed.data?.courses) throw new Error('not a caddy backup')
-      update(() => parsed.data as AppData)
-      setMsg('Backup restored.')
+      const parsed = JSON.parse(await f.text()) as { app?: string; data?: unknown }
+      if (parsed.app !== 'caddy' || typeof parsed.data !== 'object') throw new Error('not a caddy backup')
+      const { data: clean, dropped } = sanitize(parsed.data)
+      const finished = clean.rounds.filter((r) => r.finishedAt).length
+      setPending({
+        data: clean,
+        summary:
+          `This backup has ${clean.courses.length} course(s), ${finished} finished round(s) and ${clean.bag.length} clubs.` +
+          (dropped.length ? ` Skipping damaged parts: ${dropped.join(', ')}.` : ''),
+      })
     } catch (e) {
       setMsg(`Couldn't read that file: ${(e as Error).message}`)
     }
@@ -102,8 +112,29 @@ function Backup() {
         type="file"
         accept="application/json,.json"
         hidden
-        onChange={(e) => e.target.files?.[0] && void load(e.target.files[0])}
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          // Reset so picking the same file again still fires a change.
+          e.target.value = ''
+          if (f) void load(f)
+        }}
       />
+      {pending && (
+        <div className="confirm">
+          <p>{pending.summary} Restoring replaces everything on this phone now.</p>
+          <div className="row">
+            <button
+              className="danger"
+              onClick={() => {
+                update(() => pending.data)
+                setPending(undefined)
+                setMsg('Backup restored.')
+              }}
+            >Replace my data</button>
+            <button onClick={() => setPending(undefined)}>Cancel</button>
+          </div>
+        </div>
+      )}
       {msg && <p className="hint">{msg}</p>}
     </>
   )
@@ -122,9 +153,15 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
         setStatus('OpenStreetMap has no holes or greens for this course yet. Map them on the Play tab.')
         return
       }
-      const { course: next, filled } = applyOsmHoles(course, holes)
-      save(next)
-      setStatus(`Found ${holes.length} holes. Filled in ${filled} that weren't mapped yet.`)
+      // Apply to the latest copy, so edits made while this ran are kept.
+      let filled = 0
+      update((d) => {
+        const latest = d.courses.find((c) => c.id === course.id) ?? course
+        const result = applyOsmHoles(latest, holes)
+        filled = result.filled
+        return withCourse(d, result.course)
+      })
+      setStatus(`Found ${holes.length} holes. Filled in ${filled} that weren't mapped yet. Map data © OpenStreetMap contributors.`)
     } catch (e) {
       setStatus((e as Error).message)
     }
@@ -144,6 +181,7 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
       <h1>{course.name}</h1>
       {course.note && <p className="hint">{course.note}</p>}
       <button onClick={() => void checkOsm()}>Check OpenStreetMap for hole maps</button>
+      <p className="hint">Only fills holes you haven't mapped. Map data © OpenStreetMap contributors (ODbL).</p>
       {status && <p className="hint">{status}</p>}
 
       {course.nines.map((nine, n) => (

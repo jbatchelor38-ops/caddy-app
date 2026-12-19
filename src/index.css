@@ -23,7 +23,7 @@ button:disabled { opacity: 0.4; }
 button.primary { background: var(--accent); color: #062; border-color: transparent; font-weight: 600; }
 button.danger { background: #a22; }
 button.big { width: 100%; font-size: 1.1rem; margin-top: 12px; }
-input, select { background: #1c1c1c; border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-height: 44px; }
+input, select { font-size: 16px; background: #1c1c1c; border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-height: 44px; }
 
 .app { height: 100%; display: flex; flex-direction: column; }
 .app main { flex: 1; min-height: 0; position: relative; overflow: auto; }
@@ -76,14 +76,9 @@ input, select { background: #1c1c1c; border: 1px solid var(--line); border-radiu
 .seg { display: flex; gap: 4px; }
 .seg button { flex: 1; padding: 8px 4px; }
 .seg button.on { border-color: var(--accent); color: var(--accent); }
-.seg.small button { min-width: 40px; min-height: 40px; }
-.score { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
 .stepper, .fw { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .stepper span, .fw span { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; }
 .stepper div { display: flex; align-items: center; gap: 4px; }
-.stepper button { width: 40px; min-height: 40px; padding: 0; font-size: 1.3rem; }
-.stepper b { min-width: 28px; text-align: center; font-size: 1.5rem; }
-.stepper b.empty { color: #555; }
 
 .marker { border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 4px #000; }
 .marker-tee { width: 14px; height: 14px; background: #3b82f6; }
@@ -106,6 +101,7 @@ input, select { background: #1c1c1c; border: 1px solid var(--line); border-radiu
 .sn.eagle { border: 3px double var(--fg); border-radius: 50%; }
 .sn.bogey { border: 1px solid var(--fg); }
 .sn.double { border: 3px double var(--fg); }
+.sn.triple { background: var(--fg); color: var(--bg); }
 .stats { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0; }
 .stats div { display: flex; flex-direction: column; }
 .stats span { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; }
@@ -118,29 +114,43 @@ input, select { background: #1c1c1c; border: 1px solid var(--line); border-radiu
 .bag .unit { color: var(--muted); }
 .toggle { display: flex; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--muted); }
 
+
+/* Score entry: two rows, thumb-sized targets (48 px, 8 px apart). */
+.score { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.stepper div, .seg.small { display: flex; gap: 8px; align-items: center; }
+.stepper button, .seg.small button { width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0; font-size: 1.4rem; }
+.stepper .val { width: 52px; font-size: 1.7rem; font-weight: 700; background: none; border: 0; }
+.stepper .val.empty { color: var(--muted); font-weight: 400; }
+.next { width: 100%; margin-top: 10px; min-height: 52px; font-size: 1.05rem; font-weight: 600; }
+.unmapped { align-items: center; justify-content: space-between; margin-top: 0; }
+
+/* Weak or old GPS: grey out the numbers. */
+.yardages.stale b { color: #666; text-decoration: line-through; text-decoration-thickness: 2px; }
+.marker-player.stale { background: #777; }
+
+.banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top)); background: #1d3a2a; }
+.banner.warn { background: #4a3300; }
+.confirm { border: 1px solid var(--warn); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
+.row.spaced { margin-top: 28px; }
+button.quiet { background: none; color: var(--muted); }
+
 /* Short screens (iPhone Duo folded is about 466 x 678 points). */
 @media (max-height: 720px) {
   .hole-bar { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 4px; }
-  .hole-bar .nav { min-height: 40px; }
+  .hole-bar .nav { min-height: 44px; }
   .yardages, .status { top: calc(64px + env(safe-area-inset-top)); }
   .yd.main b { font-size: 2.2rem; }
-  .stepper button { width: 36px; min-height: 36px; }
-  .tabs button { min-height: 40px; padding: 6px; }
-}
-.score { flex-wrap: nowrap; gap: 6px; }
-@media (max-width: 500px) {
-  .panel { padding: 8px 6px; }
-  .score { gap: 2px; }
-  .stepper div { gap: 1px; }
-  .stepper button { width: 30px; min-height: 36px; font-size: 1.1rem; }
-  .stepper b { min-width: 20px; font-size: 1.25rem; }
-  .seg.small { gap: 2px; }
-  .seg.small button { min-width: 30px; min-height: 36px; padding: 2px; }
+  .panel { padding: 6px 10px; }
+  .stepper span, .fw span { font-size: 0.65rem; }
+  .next { margin-top: 6px; min-height: 48px; }
+  .tabs button { min-height: 44px; padding: 6px; }
 }
 
 /* Wide or landscape screens (iPhone Duo unfolded, tablets): controls beside the map. */
 @media (orientation: landscape) and (min-width: 600px) {
   .hole { flex-direction: row; }
-  .hole > .panel { width: 340px; border-top: 0; border-left: 1px solid var(--line); overflow-y: auto; }
-  .hole > .panel .score { flex-wrap: wrap; }
+  .hole > .panel { width: 340px; border-top: 0; border-left: 1px solid var(--line); overflow-y: auto; padding-right: max(12px, env(safe-area-inset-right)); }
+  .map-wrap { margin-left: env(safe-area-inset-left); }
+  .hole > .panel .score { grid-template-columns: 1fr; }
+  .tabs { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 }

@@ -5,23 +5,30 @@ import { starHillCourse } from '../data/starHill'
 import { defaultBag, suggestClub } from '../domain/bag'
 import { isGreenInRegulation, roundHoles, scoreName, toParLabel, totals } from '../domain/scoring'
 import type { Round } from '../domain/types'
+import { sanitize } from '../state/data'
 
 describe('club suggestion', () => {
   const bag = defaultBag()
-  it('picks the shortest club that carries the distance', () => {
-    expect(suggestClub(bag, 150)?.club.name).toBe('7 Iron')
+  it('picks the club whose carry is closest', () => {
+    expect(suggestClub(bag, 155)?.label).toBe('7 Iron')
   })
-  it('offers the next club down when the shot is in between', () => {
-    const a = suggestClub(bag, 149)!
-    expect(a.club.name).toBe('7 Iron')
-    expect(a.alternative?.name).toBe('8 Iron')
+  it('leads with the nearly exact club when between two', () => {
+    // 8 Iron carries 145, 7 Iron 155.
+    expect(suggestClub(bag, 146)?.label).toBe('8 Iron')
+    expect(suggestClub(bag, 149)?.label).toBe('8 Iron or 7 Iron')
+    expect(suggestClub(bag, 151)?.label).toBe('7 Iron or 8 Iron')
   })
-  it('falls back to the longest club for long shots', () => {
-    expect(suggestClub(bag, 400)?.club.name).toBe('Driver')
+  it('hits Driver off the tee but lays up from the fairway', () => {
+    expect(suggestClub(bag, 300, { onTee: true })?.label).toBe('Driver')
+    expect(suggestClub(bag, 300)?.label).toBe('Lay up: 3 Wood')
+  })
+  it('suggests a pitch or putt close in', () => {
+    expect(suggestClub(bag, 10)?.kind).toBe('putt')
+    expect(suggestClub(bag, 35)?.label).toBe('Pitch: LW')
   })
   it('skips clubs left out of the bag', () => {
     const b = bag.map((c) => (c.name === '7 Iron' ? { ...c, enabled: false } : c))
-    expect(suggestClub(b, 150)?.club.name).toBe('6 Iron')
+    expect(suggestClub(b, 158)?.club?.name).toBe('6 Iron')
   })
 })
 
@@ -57,11 +64,20 @@ describe('scoring', () => {
     expect(t.fairwaysHit).toBe(1)
     expect(t.fairwayChances).toBe(2)
     expect(t.greensInReg).toBe(1)
+    expect(t.girChances).toBe(2)
     expect(isGreenInRegulation(holes[1], round.scores[1])).toBe(false)
+  })
+  it('only judges greens in regulation when putts are entered and make sense', () => {
+    const holes = roundHoles(round, course)
+    const scores = [{ strokes: 3 }, { strokes: 4, putts: 6 }]
+    const t = totals(holes, scores)
+    expect(t.girChances).toBe(0)
+    expect(t.greensInReg).toBe(0)
   })
   it('names scores', () => {
     expect(scoreName(3, 4)).toBe('birdie')
     expect(scoreName(6, 4)).toBe('double')
+    expect(scoreName(7, 4)).toBe('triple')
   })
 })
 
@@ -86,5 +102,24 @@ describe('OpenStreetMap import', () => {
     const { filled, course: next } = applyOsmHoles(course, parseOsm(elements))
     expect(filled).toBe(1)
     expect(next.nines[0].holes[0].tee).toEqual([-77.06, 34.70])
+  })
+})
+
+describe('restoring data', () => {
+  it('fills missing or damaged parts with defaults instead of crashing', () => {
+    const { data, dropped } = sanitize({
+      courses: [{ id: 'bad' }],
+      rounds: [{ id: 'r1', courseId: 'star-hill-cape-carteret', nineOrder: [0], scores: [], startedAt: 1 }, 'junk'],
+      settings: { units: 'meters' },
+    })
+    expect(data.courses[0].name).toBe('Star Hill Golf Club')
+    expect(data.bag.length).toBeGreaterThan(5)
+    expect(data.settings).toEqual({ units: 'meters', keepScreenOn: true, imagery: 'esri' })
+    expect(data.rounds).toHaveLength(1)
+    expect(data.rounds[0].current).toBe(0)
+    expect(dropped).toEqual(['1 course(s)', '1 round(s)'])
+  })
+  it('accepts nothing at all', () => {
+    expect(sanitize(undefined).data.courses).toHaveLength(1)
   })
 })

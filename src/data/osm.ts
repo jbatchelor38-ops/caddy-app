@@ -5,7 +5,6 @@ import type { Course, GreenPoints, LngLat } from '../domain/types'
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ]
 
 export interface OsmElement {
@@ -22,10 +21,11 @@ export interface OsmHole {
   green: GreenPoints
 }
 
-/** Fetches golf holes and greens within ~1.5 km of the course centre. */
+/** Fetches golf holes and greens within ~1 km of the course centre. */
 export async function fetchOsmHoles(course: Course, signal?: AbortSignal): Promise<OsmHole[]> {
   const [lon, lat] = course.center
-  const d = 0.015
+  // ~1 km around the centre, to avoid picking up a neighbouring course.
+  const d = 0.009
   const bbox = `${lat - d},${lon - d},${lat + d},${lon + d}`
   const query = `[out:json][timeout:25];(way["golf"="hole"](${bbox});way["golf"="green"](${bbox}););out geom;`
   let lastError: unknown

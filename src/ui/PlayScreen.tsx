@@ -4,7 +4,8 @@ import { roundHoles } from '../domain/scoring'
 import type { Course, FairwayResult, GreenPoints, Hole, HoleScore, LngLat, Round } from '../domain/types'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { createScreenAwake } from '../platform/wakeLock'
-import { newId, useStore, withCourse, withRound } from '../state/store'
+import { useStore } from '../state/store'
+import { newId, withCourse, withRound } from '../state/helpers'
 import { useLocation } from '../state/useLocation'
 import { unitShort } from './format'
 import { MapView } from './MapView'
@@ -104,34 +105,54 @@ function HoleView({ round, course }: { round: Round; course: Course }) {
   const nine = course.nines[nineIdx]
   const score = round.scores[idx] ?? {}
 
-  const { fix, error, practice, setPractice } = useLocation(true)
+  const { fix, quality, error, denied, retry, practice, setPractice } = useLocation(true)
   const [mode, setMode] = useState<TapMode>('target')
   const [editing, setEditing] = useState(false)
   const [target, setTarget] = useState<LngLat | undefined>()
+  const [targetHole, setTargetHole] = useState(idx)
+  const [undo, setUndo] = useState<Hole | undefined>()
+  const [screenOn, setScreenOn] = useState(true)
 
-  useEffect(() => setTarget(undefined), [idx])
+  // A target belongs to one hole: drop it when the hole changes.
+  if (targetHole !== idx) {
+    setTargetHole(idx)
+    setTarget(undefined)
+    setUndo(undefined)
+  }
+
   useEffect(() => {
     if (!data.settings.keepScreenOn) return
-    void screenAwake.enable()
-    return () => void screenAwake.disable()
+    screenAwake.enable(setScreenOn)
+    return () => screenAwake.disable()
   }, [data.settings.keepScreenOn])
 
+  const trusted = quality === 'good'
   const player = fix?.position
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
   const toMiddleYards = player && middle ? yardsBetween(player, middle) : undefined
+  const farAway = toMiddleYards !== undefined && toMiddleYards > 700
+  const onTee = Boolean(player && hole.tee && yardsBetween(player, hole.tee) < 30)
   // Club for the tapped target if there is one, else for the middle of the green.
   const adviceYards = player && target ? yardsBetween(player, target) : toMiddleYards
-  const advice = adviceYards !== undefined ? suggestClub(data.bag, adviceYards) : undefined
-  const farAway = toMiddleYards !== undefined && toMiddleYards > 700
+  const advice =
+    trusted && !farAway && adviceYards !== undefined
+      ? suggestClub(data.bag, adviceYards, { onTee: onTee && !target })
+      : undefined
   const mapped = Boolean(middle)
   const u = unitShort(units)
+  const cardYards = hole.yards?.[round.tee]
 
   const setHole = (h: Hole) => {
-    const nines = course.nines.map((n, i) =>
-      i !== nineIdx ? n : { ...n, holes: n.holes.map((x) => (x.number === h.number ? h : x)) },
-    )
-    update((d) => withCourse(d, { ...course, nines, updatedAt: Date.now() }))
+    setUndo(hole)
+    update((d) => {
+      // Apply to the latest copy of the course, not the one this render saw.
+      const latest = d.courses.find((c) => c.id === course.id) ?? course
+      const nines = latest.nines.map((n, i) =>
+        i !== nineIdx ? n : { ...n, holes: n.holes.map((x) => (x.number === h.number ? h : x)) },
+      )
+      return withCourse(d, { ...latest, nines, updatedAt: Date.now() })
+    })
   }
   const setPoint = (kind: EditPoint, p: LngLat | undefined) => {
     if (kind === 'tee') setHole({ ...hole, tee: p })
@@ -149,7 +170,7 @@ function HoleView({ round, course }: { round: Round; course: Course }) {
       setPractice(p)
       setMode('target')
     } else if (mode === 'target') {
-      setTarget(target ? undefined : p)
+      setTarget(p)
     } else {
       setPoint(mode, p)
     }
@@ -157,106 +178,136 @@ function HoleView({ round, course }: { round: Round; course: Course }) {
 
   const label = (a?: LngLat, b?: LngLat) => (a && b ? `${displayDistance(a, b, units)}` : undefined)
   const from = player ?? hole.tee
+  const gpsChip =
+    practice ? null
+    : denied ? null
+    : quality === 'lost' ? <span className="chip warn">GPS lost · yardages paused</span>
+    : quality === 'weak' && fix ? (
+      <span className="chip warn">
+        Weak GPS ±{Math.round(units === 'yards' ? fix.accuracy / 0.9144 : fix.accuracy)} {u}
+      </span>
+    )
+    : quality === 'none' ? <span className="chip">{error ?? 'Finding GPS…'}</span>
+    : null
 
   return (
     <div className="hole">
       <div className="map-wrap">
-      <MapView
-        holeKey={`${course.id}-${nineIdx}-${hole.number}`}
-        courseCenter={course.center}
-        tee={hole.tee}
-        green={hole.green}
-        player={player}
-        target={target}
-        imagery={data.settings.imagery}
-        playerToTargetLabel={label(from, target)}
-        targetToGreenLabel={label(target, middle)}
-        playerToGreenLabel={player ? undefined : label(hole.tee, middle)}
-        onTap={onTap}
-      />
+        <MapView
+          holeKey={`${course.id}-${nineIdx}-${hole.number}`}
+          courseCenter={course.center}
+          tee={hole.tee}
+          green={hole.green}
+          player={player}
+          playerStale={!trusted}
+          target={target}
+          imagery={data.settings.imagery}
+          playerToTargetLabel={label(from, target)}
+          targetToGreenLabel={label(target, middle)}
+          playerToGreenLabel={player ? undefined : label(hole.tee, middle)}
+          onTap={onTap}
+        />
 
-      <header className="hole-bar">
-        <button className="nav" disabled={idx === 0} onClick={() => go(idx - 1)} aria-label="Previous hole">‹</button>
-        <div className="hole-title">
-          <div className="hole-num">Hole {idx + 1}</div>
-          <div className="hole-meta">
-            {nine.name} {hole.number} · Par {hole.par}
-            {hole.handicap ? ` · Hcp ${hole.handicap}` : ''}
-            {hole.yards?.[round.tee] ? ` · ${hole.yards[round.tee]} yd` : ''}
+        <header className="hole-bar">
+          <button className="nav" disabled={idx === 0} onClick={() => go(idx - 1)} aria-label="Previous hole">‹</button>
+          <div className="hole-title">
+            <div className="hole-num">Hole {idx + 1}</div>
+            <div className="hole-meta">
+              {nine.name} {hole.number} · Par {hole.par}
+              {hole.handicap ? ` · Hcp ${hole.handicap}` : ''}
+              {cardYards ? ` · ${units === 'yards' ? cardYards : Math.round(cardYards * 0.9144)} ${u}` : ''}
+            </div>
+          </div>
+          <button className="nav" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole">›</button>
+        </header>
+
+        {mapped && !editing && (
+          <aside className={trusted ? 'yardages' : 'yardages stale'} aria-label="Distances to the green">
+            <div className="yd small"><span>Back</span><b>{dist(hole.green.back) ?? '–'}</b></div>
+            <div className="yd main"><span>Middle</span><b>{dist(middle) ?? '–'}</b></div>
+            <div className="yd small"><span>Front</span><b>{dist(hole.green.front) ?? '–'}</b></div>
+            <div className="units">{u}</div>
+          </aside>
+        )}
+
+        <div className="status">
+          {practice && (
+            <button className="chip warn" onClick={() => setPractice(null)}>Practice spot · tap to use GPS</button>
+          )}
+          {gpsChip}
+          {farAway && !editing && <span className="chip">You're away from this hole</span>}
+          {mode === 'practice' && <span className="chip accent">Tap the map where you're standing</span>}
+          {data.settings.keepScreenOn && !screenOn && <span className="chip">Screen may sleep</span>}
+          {advice && !editing && <span className="chip club">{advice.label}</span>}
+          {target && !editing && (
+            <button className="chip" onClick={() => setTarget(undefined)}>Clear target ✕</button>
+          )}
+        </div>
+
+        <div className="tools">
+          <button
+            className={mode === 'practice' ? 'tool on' : 'tool'}
+            onClick={() => setMode(mode === 'practice' ? 'target' : 'practice')}
+            aria-label="Practice spot: pretend you're standing somewhere"
+          >📍</button>
+          <button
+            className={editing ? 'tool on' : 'tool'}
+            onClick={() => {
+              setEditing(!editing)
+              setMode(editing ? 'target' : mapped ? 'target' : hole.tee ? 'front' : 'tee')
+            }}
+            aria-label="Map this hole"
+          >✎</button>
+        </div>
+      </div>
+
+      {denied && !practice ? (
+        <div className="panel">
+          <p><b>Location is off for this app.</b> Yardages need it.</p>
+          <p className="hint">
+            On iPhone: Settings › Privacy &amp; Security › Location Services. Turn it on, then
+            set <b>Safari Websites</b> (or this app, if you added it to your Home Screen) to
+            <b> While Using</b> with Precise Location on. Then come back and tap Try again.
+          </p>
+          <div className="row">
+            <button className="primary" onClick={retry}>Try again</button>
+            <button onClick={() => setMode('practice')}>Use a practice spot</button>
           </div>
         </div>
-        <button className="nav" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole">›</button>
-      </header>
-
-      {mapped && !editing && (
-        <aside className="yardages" aria-label="Distances to the green">
-          <div className="yd small"><span>Back</span><b>{dist(hole.green.back) ?? '–'}</b></div>
-          <div className="yd main"><span>Middle</span><b>{dist(middle) ?? '–'}</b></div>
-          <div className="yd small"><span>Front</span><b>{dist(hole.green.front) ?? '–'}</b></div>
-          <div className="units">{u}</div>
-        </aside>
-      )}
-
-      <div className="status">
-        {practice && (
-          <button className="chip warn" onClick={() => setPractice(null)}>Practice spot · tap to use GPS</button>
-        )}
-        {!practice && error && <span className="chip warn">{error}</span>}
-        {!practice && fix && fix.accuracy > 15 && (
-          <span className="chip">GPS ±{Math.round(units === 'yards' ? fix.accuracy / 0.9144 : fix.accuracy)} {u}</span>
-        )}
-        {!practice && !fix && !error && <span className="chip">Finding GPS…</span>}
-        {farAway && !editing && <span className="chip">You're away from this hole</span>}
-        {mode === 'practice' && <span className="chip accent">Tap the map where you're standing</span>}
-        {advice && !farAway && !editing && (
-          <span className="chip club">
-            {advice.club.name}
-            {advice.alternative ? ` or ${advice.alternative.name}` : ''}
-          </span>
-        )}
-      </div>
-
-      <div className="tools">
-        <button
-          className={mode === 'practice' ? 'tool on' : 'tool'}
-          onClick={() => setMode(mode === 'practice' ? 'target' : 'practice')}
-          title="Pretend you're standing somewhere"
-        >📍</button>
-        <button
-          className={editing ? 'tool on' : 'tool'}
-          onClick={() => {
-            setEditing(!editing)
-            setMode(editing ? 'target' : mapped ? 'target' : hole.tee ? 'front' : 'tee')
-          }}
-          title="Map this hole"
-        >✎</button>
-      </div>
-      </div>
-
-      {editing ? (
+      ) : editing ? (
         <EditPanel
           hole={hole}
           mode={mode}
           setMode={setMode}
-          canUseGps={Boolean(fix && !fix.simulated)}
+          canUseGps={Boolean(fix && !fix.simulated && trusted)}
           useGps={(k) => fix && setPoint(k, fix.position)}
           clear={(k) => setPoint(k, undefined)}
+          canUndo={Boolean(undo)}
+          undo={() => {
+            if (!undo) return
+            const prev = undo
+            setHole(prev)
+            setUndo(undefined)
+          }}
           done={() => {
             setEditing(false)
             setMode('target')
           }}
         />
-      ) : !mapped ? (
-        <div className="panel">
-          <p>This hole isn't mapped yet.</p>
-          <button className="primary" onClick={() => { setEditing(true); setMode(hole.tee ? 'front' : 'tee') }}>
-            Map this hole
-          </button>
-          <ScoreEntry hole={hole} score={score} onChange={setScore} />
-        </div>
       ) : (
         <div className="panel">
+          {!mapped && (
+            <div className="row unmapped">
+              <span>This hole isn't mapped yet.</span>
+              <button className="primary" onClick={() => { setEditing(true); setMode(hole.tee ? 'front' : 'tee') }}>
+                Map this hole
+              </button>
+            </div>
+          )}
           <ScoreEntry hole={hole} score={score} onChange={setScore} />
+          <button className="next" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)}>
+            {idx === holes.length - 1 ? 'Last hole · finish on the Scorecard tab' : `Next hole › ${idx + 2}`}
+          </button>
         </div>
       )}
     </div>
@@ -270,6 +321,8 @@ function EditPanel(props: {
   canUseGps: boolean
   useGps: (k: EditPoint) => void
   clear: (k: EditPoint) => void
+  canUndo: boolean
+  undo: () => void
   done: () => void
 }) {
   const { hole, mode } = props
@@ -292,6 +345,7 @@ function EditPanel(props: {
       <div className="row">
         <button disabled={!editing || !props.canUseGps} onClick={() => editing && props.useGps(editing)}>Use GPS</button>
         <button disabled={!editing || !isSet(editing)} onClick={() => editing && props.clear(editing)}>Clear</button>
+        <button disabled={!props.canUndo} onClick={props.undo}>Undo</button>
         <button className="primary" onClick={props.done}>Done</button>
       </div>
     </div>
@@ -299,26 +353,27 @@ function EditPanel(props: {
 }
 
 function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleScore; onChange: (s: HoleScore) => void }) {
-  const strokes = score.strokes
-  const putts = score.putts
   const fw: FairwayResult[] = ['left', 'hit', 'right']
   return (
     <div className="score">
       <Stepper
         label="Score"
-        value={strokes}
-        placeholder={hole.par}
+        value={score.strokes}
+        start={hole.par}
         min={1}
-        onChange={(v) => onChange({ ...score, strokes: v })}
+        onChange={(v) =>
+          onChange({ ...score, strokes: v, putts: v !== undefined && score.putts !== undefined ? Math.min(score.putts, v) : score.putts })
+        }
       />
       <Stepper
         label="Putts"
-        value={putts}
-        placeholder={2}
+        value={score.putts}
+        start={2}
         min={0}
+        max={score.strokes}
         onChange={(v) => onChange({ ...score, putts: v })}
       />
-      {hole.par > 3 && (
+      {hole.par > 3 ? (
         <div className="fw">
           <span>Fairway</span>
           <div className="seg small">
@@ -334,11 +389,13 @@ function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleScore; o
             ))}
           </div>
         </div>
+      ) : (
+        <div className="fw"><span>Fairway</span><small className="hint">Par 3</small></div>
       )}
       <Stepper
-        label="Pen."
+        label="Penalties"
         value={score.penalties}
-        placeholder={0}
+        start={0}
         min={0}
         onChange={(v) => onChange({ ...score, penalties: v || undefined })}
       />
@@ -346,29 +403,40 @@ function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleScore; o
   )
 }
 
+/**
+ * Number entry that shows "–" until something is entered. The first tap on
+ * + or − steps from `start` (par for the score), so a bogey is one tap.
+ * Tapping the number itself enters `start`.
+ */
 function Stepper(props: {
   label: string
   value?: number
-  placeholder: number
+  start: number
   min: number
+  max?: number
   onChange: (v: number | undefined) => void
 }) {
   const v = props.value
+  const clamp = (n: number) => Math.max(props.min, props.max !== undefined ? Math.min(props.max, n) : n)
+  const down = () => {
+    if (v === undefined) props.onChange(clamp(props.start - 1))
+    else if (v <= props.min) props.onChange(undefined)
+    else props.onChange(v - 1)
+  }
+  const up = () => props.onChange(clamp(v === undefined ? props.start + 1 : v + 1))
   return (
     <div className="stepper">
       <span>{props.label}</span>
       <div>
+        <button aria-label={`Less ${props.label}`} onClick={down}>−</button>
         <button
-          aria-label={`Less ${props.label}`}
-          onClick={() => props.onChange(v === undefined ? props.placeholder : v <= props.min ? undefined : v - 1)}
-        >−</button>
-        <b className={v === undefined ? 'empty' : ''} onClick={() => v === undefined && props.onChange(props.placeholder)}>
-          {v ?? props.placeholder}
-        </b>
-        <button
-          aria-label={`More ${props.label}`}
-          onClick={() => props.onChange(v === undefined ? props.placeholder : v + 1)}
-        >+</button>
+          className={v === undefined ? 'val empty' : 'val'}
+          aria-label={v === undefined ? `${props.label} not entered, tap for ${props.start}` : `${props.label} ${v}`}
+          onClick={() => v === undefined && props.onChange(clamp(props.start))}
+        >
+          {v ?? '–'}
+        </button>
+        <button aria-label={`More ${props.label}`} onClick={up}>+</button>
       </div>
     </div>
   )

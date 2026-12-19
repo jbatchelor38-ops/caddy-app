@@ -15,6 +15,8 @@ export interface Totals {
   fairwaysHit: number
   fairwayChances: number
   greensInReg: number
+  /** Holes with both strokes and putts entered, so GIR can be judged. */
+  girChances: number
   penalties: number
 }
 
@@ -28,6 +30,7 @@ export function totals(holes: Hole[], scores: HoleScore[], from = 0, to = holes.
     fairwaysHit: 0,
     fairwayChances: 0,
     greensInReg: 0,
+    girChances: 0,
     penalties: 0,
   }
   for (let i = from; i < to && i < holes.length; i++) {
@@ -38,7 +41,10 @@ export function totals(holes: Hole[], scores: HoleScore[], from = 0, to = holes.
       t.strokes += s.strokes
       t.holesPlayed++
       t.parPlayed += hole.par
-      if (isGreenInRegulation(hole, s)) t.greensInReg++
+      if (s.putts !== undefined && s.putts <= s.strokes) {
+        t.girChances++
+        if (isGreenInRegulation(hole, s)) t.greensInReg++
+      }
     }
     t.putts += s.putts ?? 0
     t.penalties += s.penalties ?? 0
@@ -52,7 +58,7 @@ export function totals(holes: Hole[], scores: HoleScore[], from = 0, to = holes.
 
 /** On the green in (par - 2) strokes or fewer. Needs strokes and putts. */
 export function isGreenInRegulation(hole: Hole, s: HoleScore): boolean {
-  if (!s.strokes || s.putts === undefined) return false
+  if (!s.strokes || s.putts === undefined || s.putts > s.strokes) return false
   return s.strokes - s.putts <= hole.par - 2
 }
 
@@ -62,7 +68,7 @@ export function toParLabel(strokes: number, par: number): string {
   return d > 0 ? `+${d}` : `${d}`
 }
 
-export type ScoreName = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double'
+export type ScoreName = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double' | 'triple'
 
 export function scoreName(strokes: number, par: number): ScoreName {
   const d = strokes - par
@@ -70,5 +76,6 @@ export function scoreName(strokes: number, par: number): ScoreName {
   if (d === -1) return 'birdie'
   if (d === 0) return 'par'
   if (d === 1) return 'bogey'
-  return 'double'
+  if (d === 2) return 'double'
+  return 'triple'
 }

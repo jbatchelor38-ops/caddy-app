@@ -1,17 +1,42 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import type { Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // GitHub Pages serves the app from /caddy-app/. Override with BASE=/ for
 // other hosts or a Capacitor build.
 const base = process.env.BASE ?? '/caddy-app/'
 
+const IMAGERY_HOSTS = 'https://server.arcgisonline.com https://basemap.nationalmap.gov'
+const OSM_HOSTS = 'https://overpass-api.de https://overpass.private.coffee'
+
+/** Adds a content security policy to the built page (not in dev, where Vite injects inline scripts). */
+function contentSecurityPolicy(): Plugin {
+  const policy = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data: blob: ${IMAGERY_HOSTS}`,
+    `connect-src 'self' ${IMAGERY_HOSTS} ${OSM_HOSTS}`,
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join('; ')
+  return {
+    name: 'csp',
+    apply: 'build',
+    transformIndexHtml: (html) =>
+      html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`),
+  }
+}
+
 export default defineConfig({
   base,
   plugins: [
     react(),
+    contentSecurityPolicy(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Caddy',
@@ -36,12 +61,16 @@ export default defineConfig({
           {
             // Keep satellite tiles you've seen, so a course you've looked at
             // still shows with a weak signal on the course.
-            urlPattern: /\/(World_Imagery|USGSImageryOnly)\/MapServer\/tile\//,
+            // A function matcher: Workbox only applies a RegExp to another
+            // site's URL when it matches from the very start.
+            urlPattern: ({ url }) =>
+              (url.hostname === 'server.arcgisonline.com' || url.hostname === 'basemap.nationalmap.gov') &&
+              /\/(World_Imagery|USGSImageryOnly)\/MapServer\/tile\//.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'imagery',
               expiration: { maxEntries: 4000, maxAgeSeconds: 60 * 60 * 24 * 60 },
-              cacheableResponse: { statuses: [0, 200] },
+              cacheableResponse: { statuses: [200] },
             },
           },
         ],

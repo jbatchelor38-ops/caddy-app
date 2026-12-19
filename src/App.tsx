@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { useStore, withRound } from './state/store'
+import { useEffect, useState } from 'react'
+import { applyUpdate, onUpdateReady } from './platform/updates'
+import { useStore } from './state/store'
+import { withRound } from './state/helpers'
 import { BagScreen } from './ui/BagScreen'
 import { CoursesScreen } from './ui/CoursesScreen'
 import { PlayScreen } from './ui/PlayScreen'
@@ -14,8 +16,10 @@ const TABS: [Tab, string][] = [
 ]
 
 export default function App() {
-  const { data, ready, update } = useStore()
+  const { data, ready, update, storageError } = useStore()
   const [tab, setTab] = useState<Tab>('play')
+  const [updateReady, setUpdateReady] = useState(false)
+  useEffect(() => onUpdateReady(setUpdateReady), [])
   if (!ready) return <div className="page">Loading…</div>
 
   const openHole = (i: number) => {
@@ -26,6 +30,13 @@ export default function App() {
 
   return (
     <div className="app">
+      {storageError && <div className="banner warn">{storageError}</div>}
+      {updateReady && (
+        <div className="banner">
+          A new version is ready.
+          <button onClick={applyUpdate}>Update{data.activeRoundId ? ' (scores are kept)' : ''}</button>
+        </div>
+      )}
       <main>
         {tab === 'play' && <PlayScreen />}
         {tab === 'card' && <ScorecardScreen onOpenHole={openHole} />}
