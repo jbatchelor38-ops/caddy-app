@@ -1,53 +1,70 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { applyUpdate, onUpdateReady } from './platform/updates'
+import { LiveProvider } from './state/live'
+import { activeRound } from './state/round'
 import { useStore } from './state/store'
-import { withRound } from './state/helpers'
 import { BagScreen } from './ui/BagScreen'
+import { CaddyScreen } from './ui/CaddyScreen'
 import { CoursesScreen } from './ui/CoursesScreen'
-import { PlayScreen } from './ui/PlayScreen'
+import { HoleScreen } from './ui/HoleScreen'
+import { BagIcon, CardIcon, FlagIcon, SparkleIcon } from './ui/icons'
 import { ScorecardScreen } from './ui/ScorecardScreen'
 
-type Tab = 'play' | 'card' | 'bag' | 'courses'
-const TABS: [Tab, string][] = [
-  ['play', 'Play'],
-  ['card', 'Scorecard'],
-  ['bag', 'Bag'],
-  ['courses', 'Courses'],
+type Tab = 'hole' | 'caddy' | 'card' | 'bag'
+const TABS: [Tab, string, ReactNode][] = [
+  ['hole', 'Hole', <FlagIcon key="h" />],
+  ['caddy', 'Caddy', <SparkleIcon key="c" />],
+  ['card', 'Card', <CardIcon key="s" />],
+  ['bag', 'Bag', <BagIcon key="b" />],
 ]
 
 export default function App() {
-  const { data, ready, update, storageError } = useStore()
-  const [tab, setTab] = useState<Tab>('play')
+  const { data, ready, storageError } = useStore()
+  const [tab, setTab] = useState<Tab>('hole')
+  const [courses, setCourses] = useState(false)
   const [updateReady, setUpdateReady] = useState(false)
   useEffect(() => onUpdateReady(setUpdateReady), [])
   if (!ready) return <div className="page">Loading…</div>
 
-  const openHole = (i: number) => {
-    const r = data.rounds.find((x) => x.id === data.activeRoundId)
-    if (r) update((d) => withRound(d, { ...r, current: i }))
-    setTab('play')
+  const inRound = Boolean(activeRound(data))
+  const go = (t: Tab) => {
+    setCourses(false)
+    setTab(t)
   }
+  const onMap = tab === 'hole' && inRound && !courses
 
   return (
-    <div className="app">
-      {storageError && <div className="banner warn">{storageError}</div>}
-      {updateReady && (
-        <div className="banner">
-          A new version is ready.
-          <button onClick={applyUpdate}>Update{data.activeRoundId ? ' (scores are kept)' : ''}</button>
-        </div>
-      )}
-      <main>
-        {tab === 'play' && <PlayScreen />}
-        {tab === 'card' && <ScorecardScreen onOpenHole={openHole} />}
-        {tab === 'bag' && <BagScreen />}
-        {tab === 'courses' && <CoursesScreen />}
-      </main>
-      <nav className="tabs">
-        {TABS.map(([id, label]) => (
-          <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
-        ))}
-      </nav>
-    </div>
+    <LiveProvider active={inRound}>
+      <div className={onMap ? 'app on-map' : 'app'}>
+        {storageError && <div className="banner warn" role="alert">{storageError}</div>}
+        {updateReady && (
+          <div className="banner">
+            <span>A new version is ready.</span>
+            <button className="btn-small" onClick={applyUpdate}>Update{data.activeRoundId ? ' (scores are kept)' : ''}</button>
+          </div>
+        )}
+        <main>
+          {courses ? (
+            <CoursesScreen onBack={() => setCourses(false)} />
+          ) : (
+            <>
+              {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={() => setCourses(true)} />}
+              {tab === 'caddy' && <CaddyScreen onHole={() => go('hole')} />}
+              {tab === 'card' && <ScorecardScreen />}
+              {tab === 'bag' && <BagScreen onCourses={() => setCourses(true)} />}
+            </>
+          )}
+        </main>
+        <nav className="tabbar glass" aria-label="Main">
+          {TABS.map(([id, label, icon]) => (
+            <button key={id} aria-current={tab === id && !courses ? 'page' : undefined} onClick={() => go(id)}>
+              {icon}
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
+    </LiveProvider>
   )
 }
