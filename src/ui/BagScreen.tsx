@@ -42,19 +42,21 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
 
   return (
     <div className="page">
-      <div className="title-row">
-        <div className="stack">
-          <h1 className="large-title">My Bag</h1>
-          <span className="secondary">Carry in the air, on a normal swing</span>
+      <header className="page-head">
+        <div className="title-row">
+          <div className="stack">
+            <h1 className="large-title">My Bag</h1>
+            <span className="secondary">Carry in the air, on a normal swing</span>
+          </div>
+          <button
+            className="text-btn strong"
+            onClick={() => {
+              setOrder(sortIds(clubs))
+              setEditing(!editing)
+            }}
+          >{editing ? 'Done' : 'Edit'}</button>
         </div>
-        <button
-          className="text-btn strong"
-          onClick={() => {
-            setOrder(sortIds(clubs))
-            setEditing(!editing)
-          }}
-        >{editing ? 'Done' : 'Edit'}</button>
-      </div>
+      </header>
       {!editing && <BackupNudge />}
 
       {editing ? (

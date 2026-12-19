@@ -20,8 +20,10 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
   if (!active) {
     return (
       <div className="page">
-        <h1 className="large-title">Caddy</h1>
-        <p className="secondary">Start a round on the Hole tab and your caddy will pick clubs for every shot.</p>
+        <header className="page-head">
+          <h1 className="large-title">Caddy</h1>
+          <p className="secondary">Start a round on the Play tab and your caddy will pick clubs for every shot.</p>
+        </header>
       </div>
     )
   }
@@ -129,10 +131,12 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
 
   return (
     <div className="page">
-      <div className="nav-row">
-        <button className="text-btn" onClick={onHole}><ChevronLeft size={22} /> Hole {idx + 1}</button>
-      </div>
-      <h1 className="large-title">Caddy</h1>
+      <header className="page-head">
+        <div className="nav-row">
+          <button className="text-btn" onClick={onHole}><ChevronLeft size={22} /> Hole {idx + 1}</button>
+        </div>
+        <h1 className="large-title">Caddy</h1>
+      </header>
 
       <div className="card hero-card">
         <div className="hero-top">
