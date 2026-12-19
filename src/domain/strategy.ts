@@ -165,6 +165,8 @@ export interface ShotPlan {
   warning?: string
   /** A club that stays short of trouble the planned club would find. */
   safer?: Club
+  /** An approach: a longer club that carries the trouble in front. */
+  more?: Club
 }
 
 export interface PlanInput {
@@ -282,6 +284,7 @@ export function planShot(p: PlanInput): ShotPlan {
   const wind = p.windAim ?? 0
   let warning: string | undefined
   let safer: Club | undefined
+  let more: Club | undefined
 
   if (p.approach) {
     const line = bearingBetween(p.from, p.green)
@@ -322,7 +325,8 @@ export function planShot(p: PlanInput): ShotPlan {
       const k = front.hazard.kind
       const need = Math.round(front.clearPlays ?? front.clear)
       const reach = (front.reachPlays ?? front.reach) - margin(k)
-      const more = longerClub(p.bag, p.club, need + margin(k), toGreen + 15)
+      // The club that carries it with a little room, without flying the green.
+      more = longerClub(p.bag, p.club, need + 5, Math.round(toGreen) + 15)
       const intro = `${HAZARD_NAMES[k]} in front takes ${fmt(need)} to clear and your ${p.club.name} carries about ${fmt(carry)}.`
       if (isPenalty(k)) {
         // Lay up to a full wedge, not just short of it: then the next shot is a full swing.
@@ -333,7 +337,7 @@ export function planShot(p: PlanInput): ShotPlan {
     }
     const danger = side.danger
     const shift = withWind(push, wind, danger, GREEN_TOTAL_CAP, reasons, heaviest(greenside.filter((r) => (danger < 0 ? r.side === 'left' : r.side === 'right')))?.hazard.kind)
-    return { kind: 'approach', club: p.club.name, at: shiftSpot(p.green, shift, line), shift, yards: Math.round(toGreen), exact: true, reasons, warning, safer }
+    return { kind: 'approach', club: p.club.name, at: shiftSpot(p.green, shift, line), shift, yards: Math.round(toGreen), exact: true, reasons, warning, safer, more }
   }
 
   // A tee shot or lay-up: plan where it lands.

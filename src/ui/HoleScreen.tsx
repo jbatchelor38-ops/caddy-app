@@ -14,7 +14,7 @@ import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
-import { GamePlan } from './GamePlan'
+import { GamePlan, PlanBoundary } from './GamePlan'
 import { MapView } from './MapView'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
@@ -54,7 +54,11 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   const orderValue = shown.some((o) => o.v === order) ? order : (shown[0]?.v ?? '0')
 
   if (showPlan) {
-    return <GamePlan course={course} nineOrder={orderValue.split(',').map(Number)} tee={tee} onBack={() => setShowPlan(false)} backLabel="New Round" />
+    return (
+      <PlanBoundary onBack={() => setShowPlan(false)}>
+        <GamePlan course={course} nineOrder={orderValue.split(',').map(Number)} tee={tee} onBack={() => setShowPlan(false)} backLabel="New Round" />
+      </PlanBoundary>
+    )
   }
 
   const start = () => {
@@ -107,9 +111,12 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
             {course.tees.map((t) => <option key={t}>{t}</option>)}
           </select>
         </label>
+        <button className="row-item link" onClick={() => setShowPlan(true)}>
+          <span>Preview Game Plan</span>
+          <ChevronRight size={16} />
+        </button>
       </div>
       <button className="btn-filled" onClick={start}>Start Round</button>
-      <button className="btn-tinted" onClick={() => setShowPlan(true)}>Preview Game Plan</button>
       <p className="footnote">
         A hole that isn't mapped yet shows a button to map it. Map it from home by tapping the
         satellite photo, or on the course by standing on the spot.

@@ -13,7 +13,7 @@ import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
 import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight } from './icons'
-import { GamePlan } from './GamePlan'
+import { GamePlan, PlanBoundary } from './GamePlan'
 
 export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCourses: () => void }) {
   const { data } = useStore()
@@ -33,7 +33,11 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
   }
 
   if (showPlan) {
-    return <GamePlan course={active.course} nineOrder={active.round.nineOrder} tee={active.round.tee} onBack={() => setShowPlan(false)} backLabel="Caddy" />
+    return (
+      <PlanBoundary onBack={() => setShowPlan(false)}>
+        <GamePlan course={active.course} nineOrder={active.round.nineOrder} tee={active.round.tee} current={active.round.current} onBack={() => setShowPlan(false)} backLabel="Caddy" />
+      </PlanBoundary>
+    )
   }
   return <CaddyView view={holeView(active.round, active.course)} onHole={onHole} onCourses={onCourses} onPlan={() => setShowPlan(true)} picked={picked} setPicked={setPicked} />
 }
@@ -196,6 +200,7 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
           </div>
         )}
       </div>
+      <button className="text-btn plan-link" onClick={onPlan}>Game Plan for every hole <ChevronRight size={14} /></button>
 
       {choices.length > 1 && (
         <>
@@ -335,15 +340,6 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
           wind can differ under the trees, so check the treetops and the flag too.
         </p>
       )}
-      <div className="group spaced">
-        <button className="row-item link" onClick={onPlan}>
-          <span className="stack">
-            <span>Game Plan</span>
-            <span className="secondary small">Every hole: club off the tee, trouble, when to attack</span>
-          </span>
-          <ChevronRight size={16} />
-        </button>
-      </div>
     </div>
   )
 }

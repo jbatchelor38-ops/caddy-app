@@ -28,27 +28,54 @@ describe('handicap strokes', () => {
   })
   it('uses the newest handicap it knows', () => {
     expect(knownHandicap([{ at: 1, handicap: 20 }, { at: 3, handicap: 24.1 }, { at: 5 }])).toBe(24.1)
+    // A nine-hole round's figure isn't an index.
+    expect(knownHandicap([{ at: 1, handicap: 20, holeStrokes: Array(18).fill(5) }, { at: 3, handicap: 30, holeStrokes: Array(9).fill(5) }])).toBe(20)
   })
 })
 
 describe('game plan', () => {
   const bag = defaultBag()
 
-  it('plays safe where water is in play, and takes a club that stays short of it', () => {
+  it('plays safe where water crosses where the drive lands, and takes a club that stays short of it', () => {
     const p = planRound({
       tee: 'White',
       bag,
-      holes: [{ nineName: 'Front', hole: hole(1, 4, 390, 3, (t) => [{ id: 'w', kind: 'water', a: at(t, 222, -30), b: at(t, 232, 30) }]) }],
+      holes: [{ nineName: 'Front', hole: hole(1, 4, 390, 3, (t) => [{ id: 'w', kind: 'water', a: at(t, 222, -30), b: at(t, 222, 30) }]) }],
     })
     const h = p.holes[0]
     expect(h.mode).toBe('safe')
     expect(h.club?.name).toBe('Hybrid')
-    expect(h.notes[0]).toMatch(/^Play safe: water to carry/)
+    expect(h.notes[0]).toBe('Play safe: water crosses at about 216 yd. Take the trouble out of play.')
   })
-  it('attacks a hole with no trouble, and picks the club for a par 3', () => {
-    const p = planRound({ tee: 'White', bag, holes: [{ nineName: 'Front', hole: hole(2, 3, 155, 17) }] })
+  it('doesn\u2019t play safe for a pond everyone carries', () => {
+    const p = planRound({ tee: 'White', bag, holes: [{ nineName: 'F', hole: hole(1, 4, 390, 9, (t) => [{ id: 'w', kind: 'water', a: at(t, 50, -20), b: at(t, 50, 20) }]) }] })
     expect(p.holes[0].mode).toBe('attack')
+    expect(p.holes[0].club?.name).toBe('Driver')
+  })
+  it('stays steady until the hazards are mapped', () => {
+    const p = planRound({ tee: 'White', bag, holes: [{ nineName: 'Front', hole: hole(2, 3, 155, 17) }] })
+    expect(p.holes[0].mode).toBe('steady')
+    expect(p.holes[0].notes[0]).toMatch(/^No hazards mapped yet/)
     expect(p.holes[0].club?.name).toBe('7 Iron')
+  })
+  it('on a par 3 with water in front, the club line is the club that carries it', () => {
+    const p = planRound({ tee: 'White', bag, holes: [{ nineName: 'F', hole: hole(3, 3, 160, 11, (t) => [{ id: 'w', kind: 'water', a: at(t, 150, -20), b: at(t, 150, 20) }]) }] })
+    const h = p.holes[0]
+    expect(h.mode).toBe('safe')
+    expect(h.club?.name).toBe('6 Iron')
+    expect(h.notes.some((n) => n.startsWith('Water in front takes 156 yd to clear'))).toBe(true)
+  })
+  it('lays up on a short par 4 to leave a full swing', () => {
+    const p = planRound({ tee: 'White', bag, holes: [{ nineName: 'F', hole: hole(4, 4, 285, 15, (t) => [{ id: 'b', kind: 'bunker', a: at(t, 270, 20) }]) }] })
+    const h = p.holes[0]
+    expect(h.club?.name).not.toBe('Driver')
+    expect(h.notes.some((n) => n.startsWith('Driver leaves an awkward half shot.'))).toBe(true)
+  })
+  it('plays a long par 5 in three, and doesn\u2019t play safe for water by the green', () => {
+    const p = planRound({ tee: 'White', bag, holes: [{ nineName: 'F', hole: hole(5, 5, 520, 13, (t) => [{ id: 'w', kind: 'water', a: at(t, 500, -25), b: at(t, 530, -25) }]) }] })
+    const h = p.holes[0]
+    expect(h.mode).toBe('attack')
+    expect(h.notes.some((n) => /^Three easy shots: then your .+, leaving about \d+ yd for your wedge\.$/.test(n))).toBe(true)
   })
   it('sets your par and target from the handicap, and says how you usually score', () => {
     const holes = [hole(1, 4, 400, 1, (t) => [{ id: 'b', kind: 'bunker', a: at(t, 230, 20) }]), hole(2, 5, 500, 2), hole(3, 3, 150, 3)]
@@ -57,8 +84,17 @@ describe('game plan', () => {
     expect(p.holes[0].yourPar).toBe(5)
     expect(p.holes[0].mode).toBe('steady')
     expect(p.holes[0].average).toBe(5.7)
-    expect(p.holes[0].notes.at(-1)).toBe('You average 5.7 here (+1.7).')
+    expect(p.holes[0].notes.at(-1)).toBe('You average 5.7 here (3 rounds), 0.7 over your par of 5.')
     expect(p.holes[2].average).toBeUndefined()
+  })
+  it('only calls a hole hard when the card has stroke indexes', () => {
+    const plain = (n: number): Hole => ({ ...hole(n, 4, 380, 1), handicap: undefined })
+    const p = planRound({ tee: 'White', bag, handicap: 18, holes: [plain(1), plain(2), plain(3)].map((h) => ({ hole: h, nineName: 'F' })) })
+    expect(p.holes.some((h) => h.notes.some((x) => x.startsWith('One of the hardest')))).toBe(false)
+  })
+  it('points you to the bag when no clubs are on', () => {
+    const p = planRound({ tee: 'White', bag: [], holes: [{ nineName: 'F', hole: hole(1, 4, 380, 1) }] })
+    expect(p.holes[0].notes.some((n) => n.startsWith('Add your clubs'))).toBe(true)
   })
   it('asks you to map a hole it knows nothing about', () => {
     const p = planRound({ tee: 'White', bag, holes: [{ nineName: 'F', hole: { number: 9, par: 4, green: {} } }] })
