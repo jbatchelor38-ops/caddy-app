@@ -395,7 +395,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                 // Miles from the green isn't a yardage: say how far, without the big numbers.
                 <div className="away" role="status">
                   <b>{awayText(player, middle, units)}</b>
-                  <span>You're away from this hole. Yardages show when you're within {units === 'yards' ? `${FAR_AWAY_YARDS} yd` : `${Math.round(FAR_AWAY_YARDS * 0.9144)} m`}.</span>
+                  <span>Yardages show within {units === 'yards' ? `${FAR_AWAY_YARDS} yd` : `${Math.round(FAR_AWAY_YARDS * 0.9144)} m`} of the green.</span>
                 </div>
               ) : (
                 <div className={trusted ? 'yardages' : 'yardages stale'} aria-label={`Distances to the green, in ${units}`}>
@@ -470,12 +470,18 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                 )
               })()}
               {finished && <LastShot shot={finished} units={units} />}
-              <button className="btn-filled" onClick={onAskCaddy}><SparkleIcon size={20} /> Ask Caddy</button>
             </>
           )}
           {!editing && !(denied && !practice) && (
             <div className="sheet-score">
-              <ScoreEntry key={idx} hole={hole} score={round.scores[idx] ?? {}} onChange={setScore} compact />
+              <ScoreEntry
+                key={idx}
+                hole={hole}
+                score={round.scores[idx] ?? {}}
+                onChange={setScore}
+                compact
+                extra={<button className="btn-pill ask-pill" onClick={onAskCaddy}><SparkleIcon size={18} /> Ask Caddy</button>}
+              />
             </div>
           )}
         </div>
