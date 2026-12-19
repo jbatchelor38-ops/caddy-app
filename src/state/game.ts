@@ -3,6 +3,7 @@ import type { ClubStats } from '../domain/learning'
 import type { Club, LngLat, Round, Shot } from '../domain/types'
 import type { AppData } from './data'
 import { newId } from './helpers'
+import { tracking } from './tracking'
 
 /** Everything the caddy has learned from your shots and rounds. */
 export function gameSummary(d: AppData) {
@@ -31,6 +32,7 @@ export function gameSummary(d: AppData) {
     insights: insights(fairways, greens, stats),
     suggestions: distanceSuggestions(d.bag, stats),
     scoring: scoring([...appRounds, ...pastRounds]),
+    tracking: tracking(d),
   }
 }
 

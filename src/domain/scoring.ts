@@ -62,6 +62,24 @@ export function isGreenInRegulation(hole: Hole, s: HoleScore): boolean {
   return s.strokes - s.putts <= hole.par - 2
 }
 
+/** Strokes and putts say the green was missed, so up and down applies. */
+export function missedGreen(hole: Hole, s: HoleScore): boolean {
+  return Boolean(s.strokes && s.putts !== undefined && s.putts <= s.strokes && !isGreenInRegulation(hole, s))
+}
+
+/**
+ * Up and down after a missed green: holed from off the green, or on and one
+ * putt. A chip-in is yes and two or more putts no, whatever was saved; only a
+ * one-putt needs the golfer's answer. Undefined when it doesn't apply or
+ * wasn't answered.
+ */
+export function upDownResult(hole: Hole, s: HoleScore): boolean | undefined {
+  if (!missedGreen(hole, s)) return undefined
+  if (s.putts === 0) return true
+  if ((s.putts ?? 0) >= 2) return false
+  return s.upDown
+}
+
 export function toParLabel(strokes: number, par: number): string {
   const d = strokes - par
   if (d === 0) return 'E'

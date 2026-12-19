@@ -1,3 +1,5 @@
+import { missedGreen } from '../domain/scoring'
+import { FIRST_PUTT_BUCKETS } from '../domain/strokesGained'
 import type { FairwayResult, Hole, HoleScore } from '../domain/types'
 
 export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleScore; onChange: (s: HoleScore) => void }) {
@@ -10,11 +12,9 @@ export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleS
           value={score.strokes}
           start={hole.par}
           min={1}
-          onChange={(v) =>
-            onChange({ ...score, strokes: v, putts: v !== undefined && score.putts !== undefined ? Math.min(score.putts, v) : score.putts })
-          }
+          onChange={(v) => onChange(tidy({ ...score, strokes: v, putts: v !== undefined && score.putts !== undefined ? Math.min(score.putts, v) : score.putts }, hole, score))}
         />
-        <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} onChange={(v) => onChange({ ...score, putts: v })} />
+        <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} onChange={(v) => onChange(tidy({ ...score, putts: v }, hole, score))} />
       </div>
       {hole.par > 3 && (
         <div className="field-block">
@@ -34,8 +34,54 @@ export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleS
       <div className="score-row single">
         <Stepper label="Penalties" value={score.penalties} start={0} min={0} onChange={(v) => onChange({ ...score, penalties: v || undefined })} />
       </div>
+      {score.putts !== undefined && score.putts > 0 && (
+        <div className="field-block">
+          <span className="label">First putt (feet)</span>
+          <div className="segmented" role="group" aria-label="First putt in feet">
+            {FIRST_PUTT_BUCKETS.map((b) => (
+              <button
+                key={b.feet}
+                type="button"
+                aria-pressed={score.firstPutt === b.feet}
+                aria-label={`${b.label.replace('<', 'under ')} feet`}
+                onClick={() => onChange({ ...score, firstPutt: score.firstPutt === b.feet ? undefined : b.feet })}
+              >{b.label}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      {missedGreen(hole, score) && score.putts === 1 && (
+        <div className="field-block">
+          <span className="label">Up and down (chip or pitch on, then one putt)?</span>
+          <div className="segmented" role="group" aria-label="Up and down">
+            {([[true, 'Yes'], [false, 'No']] as const).map(([v, name]) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={score.upDown === v}
+                onClick={() => onChange({ ...score, upDown: score.upDown === v ? undefined : v })}
+              >{name}</button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
+}
+
+/**
+ * Keeps the extra answers in step with the score and putts. After a missed
+ * green, a chip-in (no putts) is an up and down and two or more putts isn't,
+ * so only a one-putt needs asking.
+ */
+function tidy(s: HoleScore, hole: Hole, prev: HoleScore): HoleScore {
+  const out = { ...s }
+  if (!out.putts) delete out.firstPutt
+  if (!missedGreen(hole, out)) delete out.upDown
+  else if (out.putts === 0) out.upDown = true
+  else if ((out.putts ?? 0) >= 2) out.upDown = false
+  else if (prev.putts !== 1 || !missedGreen(hole, prev)) delete out.upDown
+  return out
 }
 
 /**
