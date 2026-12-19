@@ -7,6 +7,9 @@ import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import type { AppData } from './data'
 import type { GpsQuality } from './useLocation'
 
+/** Past this from the green you're not playing the hole, so no yardages or club. */
+export const FAR_AWAY_YARDS = 700
+
 export function activeRound(d: AppData): { round: Round; course: Course } | undefined {
   const round = d.rounds.find((r) => r.id === d.activeRoundId && !r.finishedAt)
   const course = round && d.courses.find((c) => c.id === round.courseId)
@@ -66,7 +69,7 @@ export function caddyAdvice(
 ) {
   const middle = greenMiddle(view.hole.green)
   const toMiddle = player && middle ? yardsBetween(player, middle) : undefined
-  const farAway = toMiddle !== undefined && toMiddle > 700
+  const farAway = toMiddle !== undefined && toMiddle > FAR_AWAY_YARDS
   const onTee = Boolean(player && view.hole.tee && yardsBetween(player, view.hole.tee) < 30)
   const aim = target ?? middle
   const yards = player && target ? yardsBetween(player, target) : toMiddle

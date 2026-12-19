@@ -5,11 +5,11 @@ import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { useLive } from '../state/live'
 import { BackupNudge } from './Backup'
-import { holeView, nineChoices } from '../state/round'
+import { FAR_AWAY_YARDS, holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
-import { unitShort } from './format'
+import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { MapView } from './MapView'
 
@@ -216,16 +216,16 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
           onTap={onTap}
         />
 
-        <header className="hole-bar">
-          <button className="glass circle" disabled={idx === 0} onClick={() => go(idx - 1)} aria-label="Previous hole"><ChevronLeft /></button>
-          <div className="glass hole-title">
+        <header className="hole-bar glass">
+          <button className="nav" disabled={idx === 0} onClick={() => go(idx - 1)} aria-label="Previous hole"><ChevronLeft /></button>
+          <div className="hole-title">
             <span className="hole-num">Hole {idx + 1}</span>
             <span className="hole-meta">
               {nine.name} {hole.number} · Par {hole.par}
               {cardYards ? `, ${units === 'yards' ? cardYards : Math.round(cardYards * 0.9144)} ${u}` : ''}
             </span>
           </div>
-          <button className="glass circle" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
+          <button className="nav" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
         </header>
 
         <div className="status">
@@ -233,7 +233,6 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
             <button className="pill warn" onClick={() => setPractice(null)}>Practice spot · tap for GPS</button>
           )}
           {gpsChip}
-          {farAway && !editing && <span className="pill">You're away from this hole</span>}
           {mode === 'practice' && <span className="pill accent">Tap where you're standing</span>}
           {data.settings.keepScreenOn && !screenOn && <span className="pill">Screen may sleep</span>}
           {target && !editing && (
@@ -303,11 +302,19 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
             </>
           ) : (
             <>
-              <div className={trusted ? 'yardages' : 'yardages stale'} aria-label={`Distances to the green, in ${units}`}>
-                <div className="yd side"><b>{dist(hole.green.front) ?? '–'}</b><span>Front</span></div>
-                <div className="yd main"><b>{dist(middle) ?? '–'}</b><span>Middle</span></div>
-                <div className="yd side"><b>{dist(hole.green.back) ?? '–'}</b><span>Back</span></div>
-              </div>
+              {farAway && player && middle ? (
+                // Miles from the green isn't a yardage: say how far, without the big numbers.
+                <div className="away" role="status">
+                  <b>{awayText(player, middle, units)}</b>
+                  <span>You're away from this hole. Yardages show when you're within {units === 'yards' ? `${FAR_AWAY_YARDS} yd` : `${Math.round(FAR_AWAY_YARDS * 0.9144)} m`}.</span>
+                </div>
+              ) : (
+                <div className={trusted ? 'yardages' : 'yardages stale'} aria-label={`Distances to the green, in ${units}`}>
+                  <div className="yd side"><b>{dist(hole.green.front) ?? '–'}</b><span>Front</span></div>
+                  <div className="yd main"><b>{dist(middle) ?? '–'}</b><span>Middle</span></div>
+                  <div className="yd side"><b>{dist(hole.green.back) ?? '–'}</b><span>Back</span></div>
+                </div>
+              )}
               {advice && (
                 <p className="advice-line">
                   <SparkleIcon size={18} /> <b>{advice.label}</b>

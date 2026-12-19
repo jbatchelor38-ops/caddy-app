@@ -34,6 +34,13 @@
   --rounded: ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif;
   --tabbar-h: 62px;
   --tabbar-gap: 12px;
+  /*
+   * Keep the top-right corner clear on the Hole map: on the iPhone Duo's
+   * outer screen, iOS draws its status (time, location, Wi-Fi) as a pill
+   * there, over the page. About 82 x 165 points.
+   */
+  --corner-clear: 92px;
+  --corner-clear-h: 176px;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   font-size: 17px;
   color: var(--label);
@@ -210,16 +217,23 @@ input, select { font-size: 17px; }
 .map-wrap { position: absolute; inset: 0; background: #3b6b3f; }
 .map { position: absolute; inset: 0; }
 .hole-bar {
-  position: absolute; z-index: 7; top: calc(14px + env(safe-area-inset-top)); left: 14px; right: 14px;
-  display: flex; align-items: center; gap: 10px;
+  position: absolute; z-index: 7; top: calc(14px + env(safe-area-inset-top)); left: 14px;
+  right: calc(var(--corner-clear) + env(safe-area-inset-right));
+  height: 56px; border-radius: 28px; padding: 0 6px;
+  display: flex; align-items: center; gap: 2px;
 }
+.hole-bar .nav {
+  width: 44px; height: 44px; flex: none; border-radius: 22px; color: var(--label);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.hole-bar .nav:active:not(:disabled) { background: var(--fill); }
 .circle { width: 44px; height: 44px; flex: none; border-radius: 22px; display: inline-flex; align-items: center; justify-content: center; color: var(--label); }
 .circle.on { background: var(--green); color: #fff; }
-.hole-title { flex: 1; min-width: 0; height: 52px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.hole-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .hole-num { font-size: 19px; font-weight: 700; line-height: 1.1; }
 .hole-meta { font-size: 13px; font-weight: 500; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 8px; }
 .status {
-  position: absolute; z-index: 4; top: calc(78px + env(safe-area-inset-top)); left: 14px; right: 70px;
+  position: absolute; z-index: 4; top: calc(78px + env(safe-area-inset-top)); left: 14px; right: calc(var(--corner-clear) + env(safe-area-inset-right));
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
 }
 .pill {
@@ -229,7 +243,7 @@ input, select { font-size: 17px; }
 }
 .pill.warn { background: rgba(201, 52, 0, 0.88); }
 .pill.accent { background: var(--green); }
-.tools { position: absolute; z-index: 4; right: 14px; top: calc(78px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 10px; }
+.tools { position: absolute; z-index: 4; right: calc(14px + env(safe-area-inset-right)); top: calc(var(--corner-clear-h) + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 10px; }
 .sheet {
   position: absolute; z-index: 6; left: 10px; right: 10px;
   bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 10px + env(safe-area-inset-bottom));
@@ -246,6 +260,9 @@ input, select { font-size: 17px; }
 .yd.side b { font-weight: 600; font-size: 30px; line-height: 1; color: var(--tertiary); }
 .yd.main b { font-weight: 700; font-size: 64px; line-height: 0.95; letter-spacing: -1px; }
 .yd.main span { color: var(--label); font-weight: 700; margin-top: 2px; }
+.away { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 2px; text-align: center; }
+.away b { font-family: var(--rounded); font-size: 34px; font-weight: 700; line-height: 1; color: var(--tertiary); }
+.away span { font-size: 15px; color: var(--secondary); }
 .yardages.stale b { color: var(--placeholder); text-decoration: line-through; text-decoration-thickness: 2px; }
 .advice-line { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; }
 .advice-line svg { color: var(--green-text); }
@@ -266,7 +283,7 @@ input, select { font-size: 17px; }
 /* The credit stays folded into its (i) button until tapped, so it never covers the hole. */
 .maplibregl-compact-show:not(:focus-within) .maplibregl-ctrl-attrib-inner { display: none; }
 .maplibregl-compact-show:not(:focus-within) { padding: 0 !important; background: none !important; }
-.app.on-map .maplibregl-ctrl-bottom-right { bottom: auto; top: calc(190px + env(safe-area-inset-top)); right: 4px; }
+.app.on-map .maplibregl-ctrl-bottom-right { bottom: auto; top: calc(var(--corner-clear-h) + 108px + env(safe-area-inset-top)); right: 4px; }
 
 /* Caddy */
 .hero-card { gap: 8px; }
@@ -337,7 +354,7 @@ input, select { font-size: 17px; }
   }
   .tabbar button { width: 56px; height: 56px; margin: 0 5px; border-radius: 28px; }
   .page { padding-left: calc(100px + env(safe-area-inset-left)); max-width: 760px; }
-  .hole-bar { left: auto; right: calc(24px + env(safe-area-inset-right)); width: 356px; top: calc(24px + env(safe-area-inset-top)); }
+  .hole-bar { left: auto; right: calc(24px + env(safe-area-inset-right)); width: 356px; top: calc(20px + env(safe-area-inset-top)); }
   .sheet {
     left: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); bottom: calc(12px + env(safe-area-inset-bottom));
     width: 380px; max-height: none; padding-top: 88px; justify-content: flex-start;
