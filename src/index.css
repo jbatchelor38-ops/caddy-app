@@ -296,6 +296,9 @@ input, select { font-size: 17px; }
 .hz-ob { background: #fff; border-color: #8e8e93; }
 .hazard-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 15px; }
 .hazard-line b { font-variant-numeric: tabular-nums; }
+/* Each one flashes its hazard on the map. Tall enough to tap, but looks like text. */
+.hazard-tap { font: inherit; color: inherit; background: none; padding: 0; min-height: 44px; margin: -10px 0; text-align: left; }
+.hazard-tap:active { opacity: 0.6; }
 .hazard-row b { font-family: var(--rounded); font-size: 20px; }
 .hazard-list { display: flex; gap: 8px; overflow-x: auto; flex: none; scrollbar-width: none; margin: 0 -18px; padding: 0 18px; }
 .hazard-list::-webkit-scrollbar { display: none; }

@@ -144,6 +144,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const [editing, setEditing] = useState(false)
   const [shownHole, setShownHole] = useState(idx)
   const [undo, setUndo] = useState<Hole | undefined>()
+  const [flash, setFlash] = useState<{ id: string; n: number }>()
   // Mapping trouble: which kind, and the first end while waiting for the second.
   const [hazardKind, setHazardKind] = useState<HazardKind>('water')
   const [draft, setDraft] = useState<LngLat | undefined>()
@@ -152,6 +153,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   // A target belongs to one hole: drop it when the hole changes.
   if (shownHole !== idx) {
     setShownHole(idx)
+    setFlash(undefined)
     setTarget(undefined)
     setUndo(undefined)
     setDraft(undefined)
@@ -251,6 +253,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
           target={target}
           aim={!editing && plan && !farAway && plan.exact && (plan.kind === 'tee' || Math.abs(plan.shift) >= 3) ? plan.at : undefined}
           hazards={hole.hazards}
+          flash={flash}
           draftHazard={draft && editing && mode === 'hazard' ? { id: 'draft', kind: hazardKind, a: draft } : undefined}
           imagery={data.settings.imagery}
           playerToTargetLabel={label(from, target)}
@@ -407,7 +410,12 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                     const reach = n(r.reachPlays ?? r.reach)
                     const clear = n(r.clearPlays ?? r.clear)
                     return (
-                      <span key={r.hazard.id}>
+                      <button
+                        key={r.hazard.id}
+                        type="button"
+                        className="hazard-tap"
+                        onClick={() => setFlash((f) => ({ id: r.hazard.id, n: (f?.n ?? 0) + 1 }))}
+                      >
                         <i className={`hz hz-${r.hazard.kind}`} aria-hidden="true" /> {hazardLabel(r)}{' '}
                         {r.side === 'across' ? (
                           <><b>{reach}–{clear}</b> {u}<span className="visually-hidden"> to reach, then to clear</span></>
@@ -418,7 +426,8 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                         ) : (
                           <><b>{reach}–{n(r.clear)}</b> {u}<span className="visually-hidden"> where it starts and ends</span></>
                         )}
-                      </span>
+                        <span className="visually-hidden">. Tap to show it on the map.</span>
+                      </button>
                     )
                   })}
                   {hazards.length > 2 && (

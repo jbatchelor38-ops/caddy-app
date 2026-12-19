@@ -39,6 +39,8 @@ export interface MapViewProps {
   /** Mapped trouble, and a half-placed one while mapping. */
   hazards?: Hazard[]
   draftHazard?: Hazard
+  /** Flashes one hazard so you can see which it is. A new `n` flashes it again. */
+  flash?: { id: string; n: number }
   imagery: Settings['imagery']
   /** Labels drawn at the middle of each line segment. */
   playerToTargetLabel?: string
@@ -73,6 +75,22 @@ export function MapView(props: MapViewProps) {
         },
         layers: [
           { id: 'imagery', type: 'raster', source: 'imagery' },
+          // A white glow under one hazard, shown only while it flashes.
+          {
+            id: 'flash-line',
+            type: 'line',
+            source: 'hazards',
+            filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'id'], '']],
+            layout: { 'line-cap': 'round' },
+            paint: { 'line-color': '#ffffff', 'line-width': 22, 'line-blur': 3, 'line-opacity': 0, 'line-opacity-transition': { duration: 200 } },
+          },
+          {
+            id: 'flash-point',
+            type: 'circle',
+            source: 'hazards',
+            filter: ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'id'], '']],
+            paint: { 'circle-color': '#ffffff', 'circle-radius': 18, 'circle-blur': 0.4, 'circle-opacity': 0, 'circle-opacity-transition': { duration: 200 } },
+          },
           // Trouble: a thick coloured band from one end to the other, a dot for a single spot.
           {
             id: 'hazard-casing',
@@ -205,7 +223,7 @@ export function MapView(props: MapViewProps) {
       type: 'FeatureCollection',
       // A band for a hazard with two ends (round caps, no end dots), a dot for one spot.
       features: all.map((h): GeoJSON.Feature => {
-        const props = { kind: h.kind, draft: 'draft' in h }
+        const props = { id: h.id, kind: h.kind, draft: 'draft' in h }
         return h.b
           ? { type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: [h.a, h.b] } }
           : { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: h.a } }
@@ -213,6 +231,34 @@ export function MapView(props: MapViewProps) {
     }
     if (loaded.current) (map.current?.getSource('hazards') as maplibregl.GeoJSONSource | undefined)?.setData(pendingHazards.current)
   }, [props.hazards, props.draftHazard])
+
+  // Flash one hazard: on and off three times, or held still when motion is reduced.
+  const flashId = props.flash?.id
+  const flashN = props.flash?.n
+  useEffect(() => {
+    const m = map.current
+    if (!m || !flashId) return
+    const timers: ReturnType<typeof setTimeout>[] = []
+    const opacity = (o: number) => {
+      if (!loaded.current) return
+      m.setPaintProperty('flash-line', 'line-opacity', o)
+      m.setPaintProperty('flash-point', 'circle-opacity', o)
+    }
+    const start = () => {
+      m.setFilter('flash-line', ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'id'], flashId]])
+      m.setFilter('flash-point', ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'id'], flashId]])
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      const steps = still ? [0.9, 0.9, 0.9, 0.9, 0.9, 0] : [0.95, 0.1, 0.95, 0.1, 0.95, 0]
+      steps.forEach((o, i) => timers.push(setTimeout(() => opacity(o), i * 300)))
+    }
+    if (loaded.current) start()
+    else m.once('load', start)
+    return () => {
+      timers.forEach(clearTimeout)
+      m.off('load', start)
+      opacity(0)
+    }
+  }, [flashId, flashN])
 
   // Lines and labels: player -> target -> green, or player -> green.
   useEffect(() => {
