@@ -1,9 +1,11 @@
 import { suggestClub } from '../domain/bag'
 import type { HoleMode } from '../domain/gameplan'
-import { insights, statsForClub } from '../domain/learning'
+import { distanceSuggestions, insights, matchClub, realLateral, statsForClub } from '../domain/learning'
+import { courseHandicap, roundRating } from '../domain/handicap'
+import { HEAD_PCT_PER_MPH, STRONG_WIND_MPH, TAIL_PCT_PER_MPH } from '../domain/playsLike'
 import { practicePlan } from '../domain/practice'
 import { toParLabel } from '../domain/scoring'
-import type { Course } from '../domain/types'
+import type { Club, Course } from '../domain/types'
 import { caddyContext, practiceInput } from './caddyContext'
 import type { CaddyContext } from './caddyContext'
 import type { AppData } from './data'
@@ -27,6 +29,10 @@ export type Intent =
   | { kind: 'handicap' }
   | { kind: 'lastRound' }
   | { kind: 'scoring' }
+  | { kind: 'clubDistance'; clubId: string }
+  | { kind: 'wind' }
+  | { kind: 'slope' }
+  | { kind: 'target' }
   | { kind: 'help' }
 
 export interface CaddyAnswer {
@@ -37,7 +43,13 @@ export interface CaddyAnswer {
   follow?: string[]
 }
 
-/** Anything that can answer a question about your game. */
+/**
+ * Anything that can answer a question about your game. The built-in one
+ * reads the phone's data directly. A chat model added later must be given
+ * only caddyContext(d): numbers about your game, with no locations, names
+ * or dates. It should be off until you turn it on, say what it sends, and
+ * never carry an API key in the app itself.
+ */
 export type CaddyBrain = (question: string, d: AppData) => Promise<CaddyAnswer>
 
 /** The built-in caddy: keyword matching over your own data. */
@@ -52,10 +64,12 @@ export function parseQuestion(text: string, d: AppData): Intent {
   const nums = [...q.matchAll(/\b(\d{1,3})\b/g)].map((m) => Number(m[1]))
 
   // A nine named in the question: "How do I play Lakes 5?"
+  const plain = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const words = ` ${plain(q).replace(/[^a-z0-9]+/g, ' ')} `
   for (const c of d.courses) {
     for (let n = 0; n < c.nines.length; n++) {
-      const name = c.nines[n].name.toLowerCase()
-      if (!name || !new RegExp(`\\b${name.replace(/[^a-z0-9 ]/g, '')}\\b`).test(q)) continue
+      const name = plain(c.nines[n].name).replace(/[^a-z0-9]+/g, ' ').trim()
+      if (!name || !words.includes(` ${name} `)) continue
       const num = nums.find((x) => c.nines[n].holes.some((h) => h.number === x))
       if (num !== undefined) return { kind: 'hole', courseId: c.id, nine: n, hole: num }
       return { kind: 'whichHole' }
@@ -66,13 +80,34 @@ export function parseQuestion(text: string, d: AppData): Intent {
   if (has(q, ['last round', 'debrief', 'how did i', 'my round', 'today', 'yesterday'])) return { kind: 'lastRound' }
   if (has(q, ['weak', 'worst', 'losing', 'lose', 'cost me', 'costing'])) return { kind: 'weakest' }
   if (has(q, ['practi', 'drill', 'work on', 'improve', 'range', 'get better', 'lower'])) return { kind: 'practice' }
+  if (has(q, ['good score', 'target', 'should i shoot', 'net par', 'good round'])) return { kind: 'target' }
   if (has(q, ['handicap', 'index', 'strokes do i get'])) return { kind: 'handicap' }
+  const yards = nums.find((x) => x >= 10 && x <= 350)
+  if (yards === undefined && has(q, ['wind', 'breeze', 'gust'])) return { kind: 'wind' }
+  if (yards === undefined && has(q, ['uphill', 'downhill', 'elevation', 'slope'])) return { kind: 'slope' }
+  const club = clubInQuestion(q, d)
+  if (club) return { kind: 'clubDistance', clubId: club.id }
   if (has(q, ['miss', 'slice', 'hook', 'fade', 'draw', 'left', 'right'])) return { kind: 'misses' }
   if (has(q, ['average', 'score', 'break', 'best round', 'shoot'])) return { kind: 'scoring' }
-  const yards = nums.find((x) => x >= 10 && x <= 350)
   if (yards !== undefined) return { kind: 'club', yards }
   if (has(q, ['distance', 'how far', 'carry', 'carries', 'yardage', 'bag', 'clubs'])) return { kind: 'distances' }
   return { kind: 'help' }
+}
+
+/** A club from your bag named in the question: "7 iron", "my driver", "sand wedge", "PW". */
+function clubInQuestion(q: string, d: AppData): Club | undefined {
+  const bag = d.bag.filter((c) => c.enabled)
+  const phrases = [
+    ...[...q.matchAll(/\b(\d{1,2})\s*-?\s*(iron|i|wood|w|hybrid|h)\b/g)].map((m) => `${m[1]} ${m[2]}`),
+    ...[...q.matchAll(/\b(\d{2})\s*(?:°|deg|degree)?\s*wedge\b/g)].map((m) => `${m[1]}° wedge`),
+    ...['driver', 'hybrid', 'pitching wedge', 'gap wedge', 'sand wedge', 'lob wedge', 'pw', 'gw', 'sw', 'lw', 'aw'].filter((w) => new RegExp(`\\b${w}\\b`).test(q)),
+  ]
+  for (const p of phrases) {
+    const c = matchClub(p, bag)
+    if (c) return c
+  }
+  // A club with a name of your own, like "Hybrid 22".
+  return bag.find((c) => c.name.length > 2 && q.includes(c.name.toLowerCase()))
 }
 
 /** Questions to offer as taps, using a hole from the course you play most. */
@@ -230,6 +265,54 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
         s.puttsPerRound ? [`${s.puttsPerRound} putts a round.`] : undefined,
         ['What\u2019s my weakest area?'],
       )
+    }
+    case 'clubDistance': {
+      const c = ctx.bag.find((x) => x.id === intent.clubId) ?? d.bag.find((x) => x.id === intent.clubId)
+      if (!c) return reply(noBag)
+      const s = statsForClub(ctx.clubs, c)
+      const lines: string[] = []
+      if (s && s.count >= 3) {
+        lines.push(`From ${s.count} logged shots it goes about ${fmt(s.middle)} with roll, usually ${fmt(s.low)} to ${fmt(s.high)}.`)
+        const lat = realLateral(s)
+        if (lat !== undefined && Math.abs(lat) >= 3) lines.push(`It finishes about ${fmt(Math.abs(lat))} ${lat > 0 ? 'right' : 'left'} of where you aim, so the caddy aims a little ${lat > 0 ? 'left' : 'right'}.`)
+        const sugg = distanceSuggestions([c], ctx.clubs)[0]
+        if (sugg) lines.push(`Your shots say it carries nearer ${fmt(sugg.yards)}. Check them on the Bag tab before you change it.`)
+      } else {
+        lines.push('Log a few shots with it from the Caddy tab during a round and I\u2019ll check that number against where they really go.')
+      }
+      return reply(`Your ${c.name} carries ${fmt(c.carry)} in your bag.`, lines, ['My distances'])
+    }
+    case 'wind': {
+      const seven = ctx.bag.find((c) => /^7\s*i/i.test(c.name)) ?? ctx.bag[Math.floor(ctx.bag.length / 2)]
+      const base = seven?.carry ?? 150
+      const into = base * (1 + 10 * HEAD_PCT_PER_MPH)
+      const down = base * (1 - 10 * TAIL_PCT_PER_MPH)
+      return reply('Into the wind it plays longer; downwind, only a little shorter.', [
+        `Into a 10 mph wind a ${fmt(base)} shot plays like ${fmt(into)}: about one more club.`,
+        `Downwind at 10 mph it plays like ${fmt(down)}. The ball loses spin downwind, so it doesn\u2019t gain as much as it loses into the wind.`,
+        `Past ${STRONG_WIND_MPH} mph the numbers get rough: take at least one more club and swing easy to keep it low.`,
+        'On the course, the Caddy tab works this out from the live wind for every shot.',
+      ], ['What club for 150?'])
+    }
+    case 'slope':
+      return reply('About a yard for every 3 feet up or down.', [
+        'Uphill plays longer, downhill plays shorter. Under 6 feet I treat it as flat, since GPS heights aren\u2019t that exact.',
+        'On the course, the Caddy tab adds the slope from the map\u2019s height data when it can get it.',
+      ])
+    case 'target': {
+      const course = homeCourse(d)
+      if (!course || ctx.index === undefined) return reply('I need a handicap and a course for that. Import your 18Birdies rounds or finish three rounds here.')
+      const order = course.nines.length >= 2 ? [0, 1] : [0]
+      const tee = usualTee(d, course)
+      const rating = roundRating(course, { nineOrder: order, tee })
+      const par = order.reduce((a, n) => a + course.nines[n].holes.reduce((b, h) => b + h.par, 0), 0)
+      const strokes = rating ? courseHandicap(ctx.index, rating, order.length === 1 ? 9 : 18) : Math.round(ctx.index)
+      const where = `${course.name}${order.length > 1 ? ` (${order.map((n) => course.nines[n].name).join(' / ')})` : ''} from the ${tee} tees`
+      return reply(`A good day at ${where} is about ${par + strokes}.`, [
+        `That\u2019s par ${par} plus the ${strokes} strokes your ${ctx.index.toFixed(1)} index gets there${rating ? '' : ' (no rating for those tees, so it\u2019s rough)'}.`,
+        'Most rounds land a few over it. Beat it and your handicap comes down.',
+        ...(ctx.scoring.average ? [`Your recent average is ${ctx.scoring.average}.`] : []),
+      ], ['What\u2019s my weakest area?'])
     }
     case 'help':
       return reply('I answer from your own rounds, shots and bag. Try one of these:', undefined, suggestedQuestions(d).slice(0, 5))

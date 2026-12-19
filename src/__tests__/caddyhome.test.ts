@@ -123,6 +123,28 @@ describe('ask your caddy', () => {
     expect(ctx.fairways.tracked).toBe(20 * 14)
     expect(askCaddy('where do I miss', data()).lines?.[0]).toContain('Off the tee you miss right')
   })
+  it('answers about one club, the wind, slopes and a good score', () => {
+    const d = data()
+    expect(parseQuestion('How far does my 7 iron go?', d).kind).toBe('clubDistance')
+    expect(parseQuestion('sand wedge distance', d).kind).toBe('clubDistance')
+    expect(parseQuestion('do I draw it?', d).kind).toBe('misses')
+    expect(askCaddy('how far is my driver', d).text).toBe('Your Driver carries 230 yd in your bag.')
+    expect(askCaddy('how much does the wind matter', d).lines?.[0]).toBe('Into a 10 mph wind a 155 yd shot plays like 171 yd: about one more club.')
+    expect(parseQuestion('what club for 150 into the wind', d)).toEqual({ kind: 'club', yards: 150 })
+    expect(askCaddy('uphill shots?', d).text).toContain('3 feet')
+    expect(askCaddy('what is a good score for me', d).text).toBe('A good day at Made-up Links (Oaks / Elms) from the White tees is about 96.')
+  })
+  it('ignores nines whose names are only symbols, and reads accents', () => {
+    const odd = { ...course, id: 'c2', nines: [{ ...course.nines[0], name: '★' }, { ...course.nines[1], name: 'Ríver' }] }
+    const d = data({ courses: [odd] })
+    expect(parseQuestion('What club for 150?', d)).toEqual({ kind: 'club', yards: 150 })
+    expect(parseQuestion('how do I play river 3', d)).toEqual({ kind: 'hole', courseId: 'c2', nine: 1, hole: 3 })
+  })
+  it('keeps what a chat model could be given free of places, names and dates', () => {
+    const d = data({ shots: [{ id: 's1', source: 'app', at: 5, clubName: '7 Iron', from: [-100, 40], to: [-100, 40.001] }] })
+    const text = JSON.stringify(caddyContext(d))
+    expect(text).not.toMatch(/-100|Made-up Links|fake:|1700000000000|"from"|"to"/)
+  })
   it('offers a hole from your course among the suggestions', () => {
     expect(suggestedQuestions(data())).toContain('How do I play Oaks 1?')
   })

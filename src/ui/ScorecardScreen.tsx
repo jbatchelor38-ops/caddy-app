@@ -6,6 +6,7 @@ import { holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { ChevronLeft, ChevronRight } from './icons'
 import { Debrief } from './Debrief'
+import { SafeBoundary } from './SafeBoundary'
 import { PastRoundCard, RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
 
@@ -64,7 +65,11 @@ export function ScorecardScreen() {
 
       {isActive && course && <CurrentHole round={shown} course={course} />}
 
-      {!isActive && shown.finishedAt && <Debrief round={shown} course={course} />}
+      {!isActive && shown.finishedAt && (
+        <SafeBoundary message="The debrief couldn\u2019t be worked out for this round. Your scores are fine.">
+          <Debrief round={shown} course={course} />
+        </SafeBoundary>
+      )}
 
       <Card round={shown} course={course} onHole={isActive ? (i) => update((d) => withRound(d, { ...shown, current: i })) : undefined} />
 

@@ -14,6 +14,7 @@ import { useCaddy } from '../state/useCaddy'
 import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight } from './icons'
 import { CaddyHome } from './CaddyHome'
+import { SafeBoundary } from './SafeBoundary'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
 import { SpeakButton } from './Speak'
@@ -24,7 +25,13 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
   const [showPlan, setShowPlan] = useState(false)
   const active = activeRound(data)
 
-  if (!active) return <CaddyHome />
+  if (!active) {
+    return (
+      <SafeBoundary message="The caddy couldn\u2019t read your saved stats. Your rounds and scores are fine.">
+        <CaddyHome />
+      </SafeBoundary>
+    )
+  }
 
   if (showPlan) {
     return (

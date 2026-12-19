@@ -19,7 +19,12 @@ export function CaddyHome() {
   const ask = async (q: string) => {
     const question = q.trim()
     if (!question) return
-    const a = await localBrain(question, data)
+    let a: CaddyAnswer
+    try {
+      a = await localBrain(question, data)
+    } catch {
+      a = { question, text: 'I couldn\u2019t answer that one. Try one of the suggestions.' }
+    }
     // Keep the last few: it's a quick look-up, not a saved conversation.
     setChat((c) => [...c, a].slice(-5))
     setText('')
@@ -67,6 +72,7 @@ export function CaddyHome() {
           placeholder="Ask about your game"
           value={text}
           enterKeyHint="send"
+          maxLength={200}
           onChange={(e) => setText(e.target.value)}
         />
         <button className="btn-small" type="submit" disabled={!text.trim()}>Ask</button>
