@@ -129,6 +129,7 @@ input, select { font-size: 17px; }
 .btn-small { background: var(--green); color: #fff; border-radius: 16px; padding: 6px 12px; font-size: 15px; font-weight: 600; min-height: 32px; }
 
 /* Pages: grouped lists on light grey */
+.page-head { display: flex; flex-direction: column; gap: 10px; }
 .page {
   max-width: 640px; margin: 0 auto;
   padding: calc(14px + env(safe-area-inset-top)) 16px calc(var(--tabbar-h) + var(--tabbar-gap) + 28px + env(safe-area-inset-bottom));
@@ -191,6 +192,7 @@ input, select { font-size: 17px; }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; border-radius: 12px; background: var(--fill); }
 .segmented button { min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--label); }
 .segmented.compact { flex: none; width: 204px; }
+.segmented.head-seg { width: 230px; }
 .segmented.compact button { min-height: 32px; font-size: 14px; border-radius: 9px; }
 .segmented button[aria-pressed='true'] { background: var(--seg-on); font-weight: 600; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); }
 
@@ -400,15 +402,14 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
 }
 
 /*
- * Phones upright: start pages below the status area. The iPhone Duo's
- * outer screen draws its status pill in the top-right corner without
- * reporting a safe area, so titles sit lower (as in iOS's own apps) and
+ * Phones upright: the iPhone Duo's outer screen draws its status pill in
+ * the top-right corner without reporting a safe area. Titles stay at the
+ * top, beside it; only the content below waits until the pill ends, and
  * buttons on the right of the title row stay out of that corner.
  */
 @media (orientation: portrait) and (max-width: 700px) {
-  .page { padding-top: max(calc(14px + env(safe-area-inset-top)), calc(var(--corner-clear-h) - 56px)); }
-  .title-row > :last-child:not(:first-child),
-  .nav-row > :last-child:not(:first-child) { margin-right: calc(var(--corner-clear) - 16px); }
+  /* The title sits at the top; the header block reaches past the pill so content starts below it. */
+  .page-head { min-height: calc(var(--corner-clear-h) - 50px); padding-right: var(--corner-clear); }
 }
 
 /* Wide windows (a computer, a tablet sideways): keep pages centred in the window. */
