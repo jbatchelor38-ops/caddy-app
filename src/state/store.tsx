@@ -5,7 +5,7 @@ import type { AppData } from './data'
 import { defaults, sanitize } from './data'
 
 const storage = createStorage()
-const KEYS = ['courses', 'rounds', 'bag', 'settings', 'activeRoundId'] as const
+const KEYS = ['courses', 'rounds', 'bag', 'shots', 'history', 'settings', 'activeRoundId'] as const
 
 export interface Store {
   data: AppData

@@ -311,3 +311,18 @@ input, select { font-size: 17px; }
 .detail { font-size: 15px; color: var(--label); }
 .inline-link { color: var(--green); font: inherit; text-decoration: underline; padding: 0; }
 .footnote a { color: var(--green); }
+
+/* My Game */
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.row-item.insight { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
+.row-item.insight .stack { gap: 2px; }
+.row-item.off { opacity: 0.5; }
+.row-item.club-dist { flex-direction: column; align-items: stretch; gap: 6px; padding-top: 4px; padding-bottom: 4px; }
+.club-dist-main { display: flex; align-items: center; gap: 10px; min-height: 52px; text-align: left; color: var(--label); width: 100%; }
+.club-dist-main > .stack:first-child { flex: 1; }
+.club-dist-main svg { color: #c4c4c7; flex: none; }
+.sugg { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 0 8px; color: var(--green); }
+.logged { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--green-tint); color: var(--label); border-radius: 14px; padding: 8px 8px 8px 14px; font-size: 15px; line-height: 1.3; }
+.pending-shot { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--green-tint); border-radius: 12px; padding: 6px 6px 6px 12px; }
+.pending-shot .btn-small { min-height: 44px; padding: 8px 14px; }
+.pending-shot .btn-small:disabled { opacity: 0.4; }

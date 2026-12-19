@@ -26,6 +26,8 @@ export interface Conditions {
   weather?: Weather
   fromFt?: number
   toFt?: number
+  /** You tend to come up short (from your shots and rounds): lean to the longer club. */
+  preferLonger?: boolean
 }
 
 /** Plays-like starts here: shorter shots are feel, and roll matters more than air. */
@@ -89,7 +91,9 @@ export function caddyAdvice(
       : undefined
 
   // Into the wind (or the gusts), between two clubs: take the longer one and swing easy.
-  const clubUp = Boolean(pl && ((pl.headMph ?? 0) >= CLUB_UP_HEAD_MPH || pl.gustPlaysLike))
+  const windUp = Boolean(pl && ((pl.headMph ?? 0) >= CLUB_UP_HEAD_MPH || pl.gustPlaysLike))
+  const clubUpReason: 'wind' | 'tendency' | undefined = windUp ? 'wind' : cond.preferLonger ? 'tendency' : undefined
+  const clubUp = Boolean(clubUpReason)
   if (advice?.kind === 'between' && advice.club && advice.alternative && clubUp && advice.alternative.carry > advice.club.carry) {
     advice = { ...advice, club: advice.alternative, alternative: advice.club, label: `${advice.alternative.name} or ${advice.club.name}` }
   }
@@ -109,7 +113,7 @@ export function caddyAdvice(
     temperature: Boolean(pl && s.useTemperature && pl.temperature === undefined),
     elevation: Boolean(pl && s.useElevation && pl.elevation === undefined),
   }
-  return { advice, yards, playsLike: pl, clubInWind, clubUp, missing, toTarget: Boolean(target), farAway, onTee, inReach }
+  return { advice, yards, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, toTarget: Boolean(target), farAway, onTee, inReach }
 }
 
 export interface NineChoice {

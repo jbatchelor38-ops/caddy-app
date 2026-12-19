@@ -1,11 +1,15 @@
 import { addMissingStarHillNines, starHillCourse } from '../data/starHill'
 import { defaultBag } from '../domain/bag'
-import type { Club, Course, Round, Settings } from '../domain/types'
+import type { Club, Course, LngLat, MissCounts, PastRound, Round, Settings, Shot } from '../domain/types'
 
 export interface AppData {
   courses: Course[]
   rounds: Round[]
   bag: Club[]
+  /** Shots logged on the course or imported (phase 3). */
+  shots: Shot[]
+  /** Past rounds imported from another app. */
+  history: PastRound[]
   settings: Settings
   activeRoundId?: string
 }
@@ -24,6 +28,8 @@ export function defaults(): AppData {
     courses: [starHillCourse()],
     rounds: [],
     bag: defaultBag(),
+    shots: [],
+    history: [],
     settings: DEFAULT_SETTINGS,
   }
 }
@@ -62,6 +68,55 @@ function validRound(r: unknown): r is Round {
   )
 }
 
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const optNum = (v: unknown) => (finite(v) ? v : undefined)
+
+function cleanShot(s: unknown): Shot | undefined {
+  if (!isObj(s) || typeof s.id !== 'string' || typeof s.clubName !== 'string' || !isLngLat(s.from) || !finite(s.at)) return undefined
+  if (s.source !== 'app' && s.source !== '18birdies') return undefined
+  const shot: Shot = { id: s.id, source: s.source, at: s.at, clubName: s.clubName.slice(0, 40), from: s.from as LngLat }
+  if (typeof s.roundId === 'string') shot.roundId = s.roundId
+  if (finite(s.hole)) shot.hole = s.hole
+  if (typeof s.clubId === 'string') shot.clubId = s.clubId
+  if (isLngLat(s.to)) shot.to = s.to as LngLat
+  if (isLngLat(s.aim)) shot.aim = s.aim as LngLat
+  if (finite(s.aimYards)) shot.aimYards = s.aimYards
+  if (finite(s.playsLike)) shot.playsLike = s.playsLike
+  if (s.excluded === true) shot.excluded = true
+  return shot
+}
+
+function cleanMiss(m: unknown): MissCounts | undefined {
+  if (!isObj(m)) return undefined
+  const keys = ['hit', 'left', 'right', 'short', 'long', 'tracked'] as const
+  if (!keys.every((k) => finite(m[k]) && (m[k] as number) >= 0)) return undefined
+  return Object.fromEntries(keys.map((k) => [k, m[k]])) as unknown as MissCounts
+}
+
+function cleanPastRound(r: unknown): PastRound | undefined {
+  if (!isObj(r) || typeof r.id !== 'string' || r.source !== '18birdies' || !finite(r.at) || !finite(r.strokes)) return undefined
+  if (!Array.isArray(r.holeStrokes) || !r.holeStrokes.every((h) => h === null || finite(h))) return undefined
+  const p: PastRound = {
+    id: r.id,
+    source: '18birdies',
+    at: r.at,
+    courseName: typeof r.courseName === 'string' ? r.courseName.slice(0, 80) : '',
+    holeStrokes: r.holeStrokes as (number | null)[],
+    strokes: r.strokes,
+  }
+  const toPar = optNum(r.toPar)
+  if (toPar !== undefined) p.toPar = toPar
+  const fairways = cleanMiss(r.fairways)
+  if (fairways) p.fairways = fairways
+  const greens = cleanMiss(r.greens)
+  if (greens) p.greens = greens
+  const putts = optNum(r.putts)
+  if (putts !== undefined) p.putts = putts
+  const handicap = optNum(r.handicap)
+  if (handicap !== undefined) p.handicap = handicap
+  return p
+}
+
 function validClub(c: unknown): c is Club {
   return isObj(c) && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.carry === 'number'
 }
@@ -95,6 +150,16 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     const ok = src.bag.filter(validClub).map((c) => ({ ...c, enabled: c.enabled !== false }))
     if (ok.length < src.bag.length) dropped.push(`${src.bag.length - ok.length} club(s)`)
     if (ok.length) d.bag = ok
+  }
+  if (Array.isArray(src.shots)) {
+    const ok = src.shots.map(cleanShot).filter((s): s is Shot => Boolean(s))
+    if (ok.length < src.shots.length) dropped.push(`${src.shots.length - ok.length} shot(s)`)
+    d.shots = ok
+  }
+  if (Array.isArray(src.history)) {
+    const ok = src.history.map(cleanPastRound).filter((r): r is PastRound => Boolean(r))
+    if (ok.length < src.history.length) dropped.push(`${src.history.length - ok.length} past round(s)`)
+    d.history = ok
   }
   if (isObj(src.settings)) {
     const s = src.settings

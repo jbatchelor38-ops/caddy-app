@@ -79,3 +79,58 @@ export interface Settings {
   /** Fingerprint of the user's own data at that backup. */
   lastBackupSig?: string
 }
+
+/**
+ * One full shot: where it started, what you aimed at, and where it
+ * finished. Logged in the app, or imported from another app.
+ */
+export interface Shot {
+  id: string
+  source: 'app' | '18birdies'
+  /** When it was hit (ms). */
+  at: number
+  roundId?: string
+  /** Hole number on its nine (imports) or index in the round (app). */
+  hole?: number
+  /** Name as logged, e.g. "7 Iron". Matched to the bag by name. */
+  clubName: string
+  clubId?: string
+  from: LngLat
+  /** Where the ball finished; missing until it's marked. */
+  to?: LngLat
+  /** What you aimed at (app shots only). */
+  aim?: LngLat
+  /** Straight-line yards to the aim point, and what it played like. */
+  aimYards?: number
+  playsLike?: number
+  /** Left out of the stats (a mishit, a punch out, a half swing). */
+  excluded?: boolean
+}
+
+export interface MissCounts {
+  hit: number
+  left: number
+  right: number
+  short: number
+  long: number
+  /** Holes it was tracked on. */
+  tracked: number
+}
+
+/** A past round brought in from another app: totals only, kept as history. */
+export interface PastRound {
+  /** e.g. "18birdies:<their id>", so importing the same file twice adds nothing. */
+  id: string
+  source: '18birdies'
+  at: number
+  courseName: string
+  /** Strokes per hole; null where none was entered. */
+  holeStrokes: (number | null)[]
+  strokes: number
+  /** Strokes over par, as the other app worked it out. */
+  toPar?: number
+  fairways?: MissCounts
+  greens?: MissCounts
+  putts?: number
+  handicap?: number
+}

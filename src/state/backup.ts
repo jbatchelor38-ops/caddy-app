@@ -26,7 +26,12 @@ export function userDataSignature(data: AppData): string {
   )
   const bag = data.bag.map((c) => [c.name, c.carry, c.enabled])
   const rounds = data.rounds.filter((r) => r.finishedAt).map((r) => [r.id, r.finishedAt])
-  return hash(JSON.stringify([maps, bag, rounds]))
+  const shots = data.shots.map((s) => [s.id, s.to, s.excluded])
+  const history = data.history.map((h) => h.id)
+  // Left out while empty, so a backup saved before shots existed still matches.
+  const parts: unknown[] = [maps, bag, rounds]
+  if (shots.length || history.length) parts.push(shots, history)
+  return hash(JSON.stringify(parts))
 }
 
 /** True when the user has made anything of their own worth backing up. */
@@ -35,7 +40,7 @@ export function hasUserData(data: AppData): boolean {
     c.nines.some((n) => n.holes.some((h) => h.tee || h.green.front || h.green.middle || h.green.back)),
   )
   const sameBag = JSON.stringify(data.bag.map((c) => [c.name, c.carry])) === JSON.stringify(defaultBag().map((c) => [c.name, c.carry]))
-  return mapped || !sameBag || data.rounds.some((r) => r.finishedAt)
+  return mapped || !sameBag || data.rounds.some((r) => r.finishedAt) || data.shots.length > 0 || data.history.length > 0
 }
 
 /** Whether to show the "save a backup" reminder. */

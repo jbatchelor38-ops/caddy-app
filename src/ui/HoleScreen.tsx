@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Course, GreenPoints, Hole, LngLat, Round } from '../domain/types'
-import { displayDistance, greenMiddle } from '../geo/geo'
+import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { useLive } from '../state/live'
 import { BackupNudge } from './Backup'
 import { holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
+import { markShot, pendingShot } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { unitShort } from './format'
@@ -135,6 +136,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
   const { advice, farAway, playsLike } = useCaddy(view)
+  const pending = pendingShot(data, round)
 
   // Look up the height of every tee and green in this round while there's
   // signal: once per round, and again when mapping moves a spot.
@@ -310,6 +312,19 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                     {target ? ' to your target' : ' to the middle'}
                   </span>
                 </p>
+              )}
+              {pending && (
+                <div className="pending-shot">
+                  <span className="small">
+                    Your {pending.clubName}
+                    {player && trusted ? `: ${dist(pending.from) ?? '–'} ${u} from where you hit` : ''}
+                  </span>
+                  <button
+                    className="btn-small"
+                    disabled={!player || !trusted || yardsBetween(pending.from, player) < 5}
+                    onClick={() => player && update((d) => markShot(d, pending.id, player))}
+                  >Ball's Here</button>
+                </div>
               )}
               <button className="btn-filled" onClick={onAskCaddy}><SparkleIcon size={20} /> Ask Caddy</button>
             </>

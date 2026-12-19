@@ -9,7 +9,7 @@ const AXIS_MIN = 30
 const AXIS_MAX = 280
 const pct = (y: number) => `${(Math.min(Math.max(y, AXIS_MIN), AXIS_MAX) - AXIS_MIN) / (AXIS_MAX - AXIS_MIN) * 100}%`
 
-export function BagScreen({ onCourses }: { onCourses: () => void }) {
+export function BagScreen({ onCourses, onGame }: { onCourses: () => void; onGame: () => void }) {
   const { data, update } = useStore()
   const [editing, setEditing] = useState(false)
   const clubs = data.bag
@@ -90,6 +90,13 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
       )}
 
       <div className="group spaced">
+        <button className="row-item link" onClick={onGame}>
+          <span className="stack">
+            <span>My Game</span>
+            <span className="secondary small">Your real distances, misses, and 18Birdies import</span>
+          </span>
+          <ChevronRight size={16} />
+        </button>
         <button className="row-item link" onClick={onCourses}>
           <span>Courses &amp; Settings</span>
           <ChevronRight size={16} />
