@@ -30,6 +30,8 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   const { data, update } = useStore()
   const [courseId, setCourseId] = useState(data.courses[0]?.id ?? '')
   const course = data.courses.find((c) => c.id === courseId)
+  // Start with the length of the last round played.
+  const [length, setLength] = useState<9 | 18>(data.rounds[0]?.nineOrder.length === 1 ? 9 : 18)
   const [order, setOrder] = useState('0,1')
   const [tee, setTee] = useState(course?.tees[1] ?? course?.tees[0] ?? '')
 
@@ -40,7 +42,11 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   }, [course])
 
   if (!course) return <div className="page"><p>Add a course first.</p></div>
-  const orderValue = orders.some((o) => o.v === order) ? order : (orders[0]?.v ?? '0')
+  // A one-nine course has no 18-hole choice.
+  const has18 = orders.some((o) => o.group === 18)
+  const holesCount = has18 ? length : 9
+  const shown = orders.filter((o) => o.group === holesCount)
+  const orderValue = shown.some((o) => o.v === order) ? order : (shown[0]?.v ?? '0')
 
   const start = () => {
     const nineOrder = orderValue.split(',').map(Number)
@@ -61,6 +67,15 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
     <div className="page">
       <h1 className="large-title">New Round</h1>
       <BackupNudge />
+      {has18 && (
+        <div className="segmented" role="group" aria-label="Number of holes">
+          {([18, 9] as const).map((n) => (
+            <button key={n} type="button" aria-pressed={holesCount === n} onClick={() => setLength(n)}>
+              {n} Holes
+            </button>
+          ))}
+        </div>
+      )}
       <div className="group">
         <label className="row-item">
           <span>Course</span>
@@ -69,16 +84,9 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
           </select>
         </label>
         <label className="row-item">
-          <span>Holes</span>
+          <span>{holesCount === 18 ? 'Nines' : 'Nine'}</span>
           <select value={orderValue} onChange={(e) => setOrder(e.target.value)}>
-            {orders.some((o) => o.group === 18) && (
-              <optgroup label="18 holes">
-                {orders.filter((o) => o.group === 18).map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
-              </optgroup>
-            )}
-            <optgroup label="9 holes">
-              {orders.filter((o) => o.group === 9).map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
-            </optgroup>
+            {shown.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
           </select>
         </label>
         <label className="row-item">

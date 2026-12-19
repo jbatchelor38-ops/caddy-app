@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   useWind: true,
   useElevation: true,
   useTemperature: true,
+  appearance: 'auto',
 }
 
 export function defaults(): AppData {
@@ -106,6 +107,8 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
       useWind: s.useWind !== false,
       useElevation: s.useElevation !== false,
       useTemperature: s.useTemperature !== false,
+      // Added with dark mode: older saves follow the phone.
+      appearance: s.appearance === 'light' || s.appearance === 'dark' ? s.appearance : 'auto',
     }
     if (typeof s.lastBackupAt === 'number' && Number.isFinite(s.lastBackupAt)) d.settings.lastBackupAt = s.lastBackupAt
     if (typeof s.lastBackupSig === 'string') d.settings.lastBackupSig = s.lastBackupSig

@@ -114,7 +114,7 @@ describe('restoring data', () => {
     })
     expect(data.courses[0].name).toBe('Star Hill Golf Club')
     expect(data.bag.length).toBeGreaterThan(5)
-    expect(data.settings).toEqual({ units: 'meters', keepScreenOn: true, imagery: 'esri', useWind: true, useElevation: true, useTemperature: true })
+    expect(data.settings).toEqual({ units: 'meters', keepScreenOn: true, imagery: 'esri', useWind: true, useElevation: true, useTemperature: true, appearance: 'auto' })
     expect(data.rounds).toHaveLength(1)
     expect(data.rounds[0].current).toBe(0)
     expect(dropped).toEqual(['1 course(s)', '1 round(s)'])
