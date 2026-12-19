@@ -225,7 +225,7 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
               </div>
             )}
           </div>
-          <p className="footnote">From {myStats.count} shot{myStats.count === 1 ? '' : 's'} you've logged. See them all in Bag › My Game.</p>
+          <p className="footnote">From {myStats.count} shot{myStats.count === 1 ? '' : 's'} you've logged. Tap the club on the Bag tab to see them all.</p>
         </>
       )}
 

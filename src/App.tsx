@@ -8,7 +8,6 @@ import { useStore } from './state/store'
 import { BagScreen } from './ui/BagScreen'
 import { CaddyScreen } from './ui/CaddyScreen'
 import { CoursesScreen } from './ui/CoursesScreen'
-import { GameScreen } from './ui/GameScreen'
 import { HoleScreen } from './ui/HoleScreen'
 import { BagIcon, CardIcon, FlagIcon, SparkleIcon } from './ui/icons'
 import { ScorecardScreen } from './ui/ScorecardScreen'
@@ -25,7 +24,6 @@ export default function App() {
   const { data, ready, storageError } = useStore()
   const [tab, setTab] = useState<Tab>('hole')
   const [courses, setCourses] = useState(false)
-  const [game, setGame] = useState(false)
   const [updateReady, setUpdateReady] = useState(false)
   useEffect(() => onUpdateReady(setUpdateReady), [])
   const appearance = data.settings.appearance
@@ -36,10 +34,9 @@ export default function App() {
   const inRound = Boolean(live)
   const go = (t: Tab) => {
     setCourses(false)
-    setGame(false)
     setTab(t)
   }
-  const onMap = tab === 'hole' && inRound && !courses && !game
+  const onMap = tab === 'hole' && inRound && !courses
 
   return (
     <LiveProvider
@@ -57,20 +54,18 @@ export default function App() {
         <main>
           {courses ? (
             <CoursesScreen onBack={() => setCourses(false)} />
-          ) : game ? (
-            <GameScreen onBack={() => setGame(false)} />
           ) : (
             <>
               {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={() => setCourses(true)} />}
               {tab === 'caddy' && <CaddyScreen onHole={() => go('hole')} onCourses={() => setCourses(true)} />}
               {tab === 'card' && <ScorecardScreen />}
-              {tab === 'bag' && <BagScreen onCourses={() => setCourses(true)} onGame={() => setGame(true)} />}
+              {tab === 'bag' && <BagScreen onCourses={() => setCourses(true)} />}
             </>
           )}
         </main>
         <nav className="tabbar glass" aria-label="Main">
           {TABS.map(([id, label, icon]) => (
-            <button key={id} aria-current={tab === id && !courses && !game ? 'page' : undefined} onClick={() => go(id)}>
+            <button key={id} aria-current={tab === id && !courses ? 'page' : undefined} onClick={() => go(id)}>
               {icon}
               {/* With no round going, the first tab starts one. */}
               <span>{id === 'hole' && !inRound ? 'Play' : label}</span>

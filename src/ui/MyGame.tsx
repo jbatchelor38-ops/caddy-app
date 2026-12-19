@@ -1,135 +1,111 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { mergeImport, parse18Birdies } from '../data/import18birdies'
 import type { Import18Result } from '../data/import18birdies'
-import { MIN_SHOTS, MIN_WEDGE_SHOTS, measureShot, rollYards, statsForClub } from '../domain/learning'
+import { measureShot, rollYards, statsForClub } from '../domain/learning'
+import type { ClubStats } from '../domain/learning'
 import type { Club } from '../domain/types'
 import { gameSummary, setShotExcluded, shotsForClub } from '../state/game'
 import { useStore } from '../state/store'
-import { ChevronLeft, ChevronRight } from './icons'
+import { ChevronLeft } from './icons'
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 
-/** "My Game": what the caddy has learned, club distances, and importing old rounds. */
-export function GameScreen({ onBack }: { onBack: () => void }) {
+/** What the caddy has learned from your rounds and shots, shown as tiles under the bag. */
+export function GameTiles({ game }: { game: ReturnType<typeof gameSummary> }) {
   const { data, update } = useStore()
-  const game = useMemo(() => gameSummary(data), [data])
-  const [openClub, setOpenClub] = useState<string | undefined>()
   // The last "Use N" tap, so it can be taken back.
-  const [changed, setChanged] = useState<{ id: string; from: number; to: number }>()
-  const club = data.bag.find((c) => c.id === openClub)
-  if (club) return <ClubShots club={club} onBack={() => setOpenClub(undefined)} />
-
+  const [changed, setChanged] = useState<{ id: string; name: string; from: number; to: number }>()
   const { scoring: sc, fairways, greens } = game
   const fwPct = fairways.tracked ? Math.round((fairways.hit / fairways.tracked) * 100) : undefined
   const girPct = greens.tracked ? Math.round((greens.hit / greens.tracked) * 100) : undefined
-  const clubs = data.bag.filter((c) => c.enabled).sort((a, b) => b.carry - a.carry)
   // Nothing learned yet: importing old rounds is the quickest start.
   const empty = data.shots.length === 0 && data.history.length === 0
   const setCarry = (id: string, carry: number) =>
     update((d) => ({ ...d, bag: d.bag.map((x) => (x.id === id ? { ...x, carry } : x)) }))
+  const suggestions = game.suggestions.filter((s) => s.club.enabled && s.club.id !== changed?.id)
 
   return (
-    <div className="page">
-      <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Bag</button></div>
-      <div className="stack">
-        <h1 className="large-title">My Game</h1>
-        <span className="secondary">
-          From {sc.rounds} full round{sc.rounds === 1 ? '' : 's'} and {data.shots.length} shot{data.shots.length === 1 ? '' : 's'}
-        </span>
-      </div>
-
-      <div className="group stats four">
-        <div><span>Avg score</span><b>{sc.average ?? '–'}</b></div>
-        <div><span>Fairways</span><b>{fwPct !== undefined ? `${fwPct}%` : '–'}</b></div>
-        <div><span>GIR</span><b>{girPct !== undefined ? `${girPct}%` : '–'}</b></div>
-        <div><span>Putts/rd</span><b>{sc.puttsPerRound ?? '–'}</b></div>
-      </div>
-      <p className="footnote">Average of your last 10 full 18-hole rounds{sc.best ? `. Best: ${sc.best}` : ''}.</p>
-
-      {empty && <Import18 />}
-
-      <span className="group-label">What the caddy has learned</span>
-      {game.insights.length === 0 ? (
+    <>
+      <span className="group-label">My Game</span>
+      {empty ? (
         <p className="footnote">
-          Nothing yet. Log shots from the Caddy tab, enter fairways on the scorecard, or import your
-          18Birdies rounds below, and patterns will show up here.
+          Log shots from the Caddy tab and import your 18Birdies rounds below. Your averages,
+          fairways, greens and misses will show up here.
         </p>
       ) : (
-        <div className="group">
+        <>
+          <div className="tiles">
+            <div className="tile"><span>Avg score</span><b>{sc.average ?? '–'}</b></div>
+            <div className="tile"><span>Fairways</span><b>{fwPct !== undefined ? `${fwPct}%` : '–'}</b></div>
+            <div className="tile"><span>GIR</span><b>{girPct !== undefined ? `${girPct}%` : '–'}</b></div>
+            <div className="tile"><span>Putts/rd</span><b>{sc.puttsPerRound ?? '–'}</b></div>
+          </div>
+          <p className="footnote">
+            From your last 10 full 18-hole rounds{sc.best ? `. Best: ${sc.best}` : ''}. {sc.rounds} round{sc.rounds === 1 ? '' : 's'} and{' '}
+            {data.shots.length} shot{data.shots.length === 1 ? '' : 's'} so far.
+          </p>
+        </>
+      )}
+
+      {changed && (
+        <div className="group sugg-card">
+          <span className="small">Changed your {changed.name} from {changed.from} to {changed.to}.</span>
+          <button className="btn-small" onClick={() => { setCarry(changed.id, changed.from); setChanged(undefined) }}>Undo</button>
+        </div>
+      )}
+      {suggestions.map((sugg) => (
+        <div key={sugg.club.id} className="group sugg-card">
+          <span className="small">
+            <b>{sugg.club.name}: carries about {sugg.yards}, not {sugg.club.carry}.</b> From {sugg.stats.count} shots,
+            with {sugg.roll} yd taken off for roll. Were some partial swings? Tap the club above to switch those off first.
+          </span>
+          <button
+            className="btn-small"
+            onClick={() => { setCarry(sugg.club.id, sugg.yards); setChanged({ id: sugg.club.id, name: sugg.club.name, from: sugg.club.carry, to: sugg.yards }) }}
+          >Use {sugg.yards}</button>
+        </div>
+      ))}
+
+      {game.insights.length > 0 && (
+        <div className="tiles insights">
           {game.insights.map((i) => (
-            <div key={i.title} className="row-item insight">
-              <span className="stack"><b>{i.title}</b><span className="secondary small">{i.detail}</span></span>
+            <div key={i.title} className="tile wide">
+              <b>{i.title}</b>
+              <span>{i.detail}</span>
             </div>
           ))}
         </div>
       )}
 
-      <span className="group-label">Club distances</span>
-      <div className="group">
-        {clubs.map((c) => {
-          const s = statsForClub(game.stats, c)
-          const sugg = game.suggestions.find((x) => x.club.id === c.id)
-          return (
-            <div key={c.id} className="row-item club-dist">
-              <button className="club-dist-main" onClick={() => setOpenClub(c.id)} aria-label={`${c.name} shots`}>
-                <span className="stack">
-                  <span>{c.name}</span>
-                  <span className="secondary small">
-                    {!s || s.logged === 0
-                      ? 'No shots yet'
-                      : s.count < 3
-                        ? `${s.logged} shot${s.logged === 1 ? '' : 's'} so far, not enough to tell`
-                        : rollYards(c.name) === undefined
-                          ? `Usually ${Math.round(s.low)}–${Math.round(s.high)} with roll, ${s.count} shots`
-                          : `Real average ${Math.round(s.average)} with roll, ${s.count} shots${s.count < MIN_SHOTS ? ' (early read)' : ''}`}
-                  </span>
-                </span>
-                <span className="stack end">
-                  <b>{c.carry}</b>
-                  <span className="secondary small">in bag</span>
-                </span>
-                <ChevronRight size={16} />
-              </button>
-              {changed?.id === c.id ? (
-                <div className="sugg">
-                  <span className="small">Changed your {c.name} from {changed.from} to {changed.to}.</span>
-                  <button className="btn-small" onClick={() => { setCarry(c.id, changed.from); setChanged(undefined) }}>Undo</button>
-                </div>
-              ) : sugg && (
-                <div className="sugg">
-                  <span className="small">
-                    Your {c.name} carries about {sugg.yards}, not {c.carry}, over {sugg.stats.count} shots
-                    ({sugg.roll} yd taken off for roll). Were some of them partial swings? Tap the club to switch those off first.
-                  </span>
-                  <button
-                    className="btn-small"
-                    onClick={() => { setCarry(c.id, sugg.yards); setChanged({ id: c.id, from: c.carry, to: sugg.yards }) }}
-                  >Use {sugg.yards}</button>
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      <p className="footnote">
-        Distances are measured by GPS from where you hit to where the ball stopped, so they include
-        roll. Shots far from the number in your bag (chips, tops, punch outs) are left out. The caddy
-        takes a little off for roll and suggests a change only after {MIN_SHOTS} good shots ({MIN_WEDGE_SHOTS} with
-        wedges), and never for woods, hybrids or long irons, which roll too much to tell their carry.
-      </p>
-
-      {!empty && <Import18 />}
-    </div>
+      <Import18 />
+    </>
   )
 }
 
-function ClubShots({ club, onBack }: { club: Club; onBack: () => void }) {
+export function ClubShots({ club, stats, onBack }: { club: Club; stats: ClubStats[]; onBack: () => void }) {
   const { data, update } = useStore()
   const shots = shotsForClub(data, club)
+  const s = statsForClub(stats, club)
   return (
     <div className="page">
-      <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> My Game</button></div>
+      <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Bag</button></div>
       <h1 className="large-title">{club.name}</h1>
+      {s && s.count > 0 && (
+        <div className="tiles">
+          <div className="tile"><span>In your bag</span><b>{club.carry || '–'}</b></div>
+          <div className="tile mine"><span>Tracked avg</span><b>{s.count >= 3 ? Math.round(s.average) : '–'}</b></div>
+          <div className="tile"><span>Usual range</span><b className="range">{s.count >= 3 ? `${Math.round(s.low)}–${Math.round(s.high)}` : '–'}</b></div>
+          <div className="tile"><span>Shots</span><b>{s.count}</b></div>
+        </div>
+      )}
+      {s && s.count > 0 && (
+        <p className="footnote">
+          Measured by GPS from where you hit to where the ball stopped, so it includes roll
+          {rollYards(club.name) === undefined ? '' : ` (about ${rollYards(club.name)} yd with this club)`}.
+          {s.dropped ? ` ${s.dropped} shot${s.dropped === 1 ? '' : 's'} far from your bag number (chips, tops, punch outs) left out.` : ''}
+          {s.count < 3 ? ' Three good shots are needed for an average.' : ''}
+        </p>
+      )}
       {shots.length === 0 ? (
         <p className="footnote">No shots with this club yet. Log them from the Caddy tab during a round.</p>
       ) : (
