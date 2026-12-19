@@ -5,6 +5,7 @@ import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { ChevronLeft, ChevronRight } from './icons'
+import { PastRoundCard, RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
 
 export function ScorecardScreen() {
@@ -14,8 +15,12 @@ export function ScorecardScreen() {
   const [confirmFinish, setConfirmFinish] = useState(false)
   const active = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const shown = data.rounds.find((r) => r.id === viewId) ?? active
+  const [pastId, setPastId] = useState<string | undefined>()
   const courseOf = (r: Round) => data.courses.find((c) => c.id === r.courseId)
-  const past = data.rounds.filter((r) => r.finishedAt)
+  const imported = data.history.find((h) => h.id === pastId)
+  const history = <RoundHistory onOpenApp={(id) => { setPastId(undefined); setViewId(id) }} onOpenPast={setPastId} />
+
+  if (imported) return <PastRoundCard past={imported} onBack={() => setPastId(undefined)} />
 
   if (!shown) {
     return (
@@ -24,7 +29,7 @@ export function ScorecardScreen() {
           <h1 className="large-title">Scorecard</h1>
           <p className="secondary">Start a round on the Play tab.</p>
         </header>
-        <PastRounds past={past} courseOf={courseOf} onOpen={setViewId} />
+        {history}
       </div>
     )
   }
@@ -113,7 +118,7 @@ export function ScorecardScreen() {
         )}
       </div>
 
-      {isActive && <PastRounds past={past} courseOf={courseOf} onOpen={setViewId} />}
+      {isActive && history}
     </div>
   )
 }
@@ -184,37 +189,6 @@ function Card({ round, course, onHole }: { round: Round; course?: Course; onHole
           </div>
         )
       })}
-    </>
-  )
-}
-
-function PastRounds({ past, courseOf, onOpen }: { past: Round[]; courseOf: (r: Round) => Course | undefined; onOpen: (id: string) => void }) {
-  return (
-    <>
-      <span className="group-label">Past Rounds</span>
-      {past.length === 0 ? (
-        <p className="footnote">No finished rounds yet.</p>
-      ) : (
-        <div className="group">
-          {past.map((r) => {
-            const t = totals(roundHoles(r, courseOf(r)), r.scores)
-            return (
-              <button key={r.id} className="row-item link" onClick={() => onOpen(r.id)}>
-                <span className="stack">
-                  <span>{r.courseName}</span>
-                  <span className="secondary small">
-                    {new Date(r.startedAt).toLocaleDateString()} · {r.nineOrder.map((n) => courseOf(r)?.nines[n]?.name).join(' / ')}
-                  </span>
-                </span>
-                <b>
-                  {t.strokes || '–'}
-                  {t.holesPlayed ? <span className="secondary small"> {toParLabel(t.strokes, t.parPlayed)}</span> : null}
-                </b>
-              </button>
-            )
-          })}
-        </div>
-      )}
     </>
   )
 }

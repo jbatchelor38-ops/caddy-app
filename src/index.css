@@ -458,3 +458,12 @@ button.tile:active { opacity: 0.6; }
 .pending-shot { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--green-tint); border-radius: 12px; padding: 6px 6px 6px 12px; }
 .pending-shot .btn-small { min-height: 44px; padding: 8px 14px; font-size: 15px; white-space: nowrap; flex-shrink: 0; }
 .pending-shot .btn-small:disabled { opacity: 0.4; }
+
+/* Round history on the Card tab */
+.history-year { display: contents; }
+.history-score { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; padding-right: 6px; }
+.history-score b { font-family: var(--rounded); font-size: 18px; }
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sc.across th, .sc.across td { padding: 6px 2px; }
+.sc.across tr.head th { font-size: 13px; font-weight: 600; color: var(--secondary); }
+.sc.across th:first-child { padding-left: 16px; }
