@@ -100,16 +100,17 @@ export function Stepper(props: {
 }) {
   const v = props.value
   const clamp = (n: number) => Math.max(props.min, props.max !== undefined ? Math.min(props.max, n) : n)
+  // Buzz only when the number actually changes.
+  const set = (n: number | undefined) => {
+    if (n !== v) tap()
+    props.onChange(n)
+  }
   const down = () => {
-    tap()
-    if (v === undefined) props.onChange(clamp(props.start - 1))
-    else if (v <= props.min) props.onChange(undefined)
-    else props.onChange(v - 1)
+    if (v === undefined) set(clamp(props.start - 1))
+    else if (v <= props.min) set(undefined)
+    else set(v - 1)
   }
-  const up = () => {
-    tap()
-    props.onChange(clamp(v === undefined ? props.start + 1 : v + 1))
-  }
+  const up = () => set(clamp(v === undefined ? props.start + 1 : v + 1))
   return (
     <div className="stepper">
       <span className="label">{props.label}</span>

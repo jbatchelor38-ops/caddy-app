@@ -54,7 +54,7 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
             ) : (
               <>
                 <span className="chip"><i /> Your carry</span>
-                {anyMine && <span className="chip"><i className="mine" /> Tracked avg</span>}
+                {anyMine && <span className="chip"><i className="mine" /> Avg with roll</span>}
               </>
             )}
           </div>

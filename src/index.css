@@ -81,6 +81,7 @@ input, select { font-size: 17px; }
   --green: #248a3d;
   --green-tint: rgba(48, 209, 88, 0.18);
   --green-text: #30d158;
+  --attack-text: #30d158;
   --blue: #0a84ff;
   --blue-text: #409cff;
   --orange-text: #ff9f0a;
@@ -206,8 +207,8 @@ input, select { font-size: 17px; }
 }
 .chip i { width: 9px; height: 9px; border-radius: 5px; background: var(--green-text); display: inline-block; }
 .chip i.mine { background: var(--blue); }
-.chip.accent { background: var(--green-tint); color: var(--green-text); font-family: var(--rounded); font-size: 15px; font-weight: 700; }
-.btn-pill { flex: none; height: 32px; padding: 0 16px; border-radius: 16px; background: var(--green-tint); color: var(--green-text); font-size: 15px; font-weight: 600; }
+.chip.accent { background: var(--green-tint); color: var(--attack-text, var(--green-text)); font-family: var(--rounded); font-size: 20px; font-weight: 800; }
+.btn-pill { flex: none; height: 44px; min-width: 72px; padding: 0 18px; border-radius: 22px; background: var(--green-tint); color: var(--attack-text, var(--green-text)); font-size: 16px; font-weight: 600; }
 .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; color: var(--secondary); margin-bottom: -6px; }
 .segmented.compact button { min-height: 32px; font-size: 14px; border-radius: 9px; }
 .segmented button[aria-pressed='true'] { background: var(--seg-on); font-weight: 600; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); }
@@ -526,7 +527,7 @@ button.tile:active { opacity: 0.6; }
 .empty-state .btn-filled { align-self: stretch; margin-top: 6px; }
 
 /* Tap feedback: a quick press-in, like iOS buttons */
-.btn-filled, .btn-tinted, .btn-destructive, .btn-small, .btn-pill, .round-btn, .chip, .tabbar button, .segmented button {
+.btn-filled, .btn-tinted, .btn-destructive, .btn-small, .btn-pill, .round-btn, .tabbar button, .segmented button {
   transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.2s ease;
 }
 .btn-filled:active:not(:disabled), .btn-tinted:active:not(:disabled), .btn-destructive:active:not(:disabled),
@@ -541,10 +542,13 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 .page { animation: page-in 0.18s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .page { animation: none; }
-  .btn-filled, .btn-tinted, .btn-destructive, .btn-small, .btn-pill, .round-btn, .chip, .tabbar button, .segmented button { transition: none; }
+  .btn-filled, .btn-tinted, .btn-destructive, .btn-small, .btn-pill, .round-btn, .tabbar button, .segmented button { transition: none; }
 }
 
 /* Number boxes: no desktop spinners, so two-digit values fit */
 .sc.edit input::-webkit-inner-spin-button, .sc.edit input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .sc.edit input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 .empty-body ul { align-items: flex-start; text-align: left; width: fit-content; margin: 0 auto; }
+
+/* A button that shows its own progress stays at full strength while busy */
+.btn-tinted.busy:disabled { opacity: 1; }

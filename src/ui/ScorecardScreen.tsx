@@ -29,7 +29,7 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
         <header className="page-head">
           <h1 className="large-title">Scorecard</h1>
         </header>
-        <EmptyState icon={<CardIcon />} title="No round going" action={onPlay ? 'Start a Round' : undefined} onAction={onPlay}>
+        <EmptyState icon={<CardIcon />} title="No round going" action={onPlay ? 'Set Up a Round' : undefined} onAction={onPlay}>
           <p>Scores, putts, fairways and greens fill in here as you play.</p>
         </EmptyState>
         {history}

@@ -39,8 +39,6 @@ export interface MapViewProps {
   /** Mapped trouble, and a half-placed one while mapping. */
   hazards?: Hazard[]
   draftHazard?: Hazard
-  /** No signal right now: fills gaps with the saved offline photos. */
-  offline?: boolean
   imagery: Settings['imagery']
   /** Labels drawn at the middle of each line segment. */
   playerToTargetLabel?: string
@@ -70,13 +68,14 @@ export function MapView(props: MapViewProps) {
         version: 8,
         sources: {
           imagery: { type: 'raster', tiles: [...src.tiles], tileSize: 256, maxzoom: src.maxzoom, attribution: src.attribution },
-          // Saved for offline (Courses › Save for No Signal); shown under Esri only when there's no signal.
-          backup: { type: 'raster', tiles: [...IMAGERY.usgs.tiles], tileSize: 256, maxzoom: IMAGERY.usgs.maxzoom },
+          // Public-domain USGS photos under Esri. Saved by Courses › Save for No Signal, so with a weak
+          // or no signal any Esri tile that wasn't kept shows the saved USGS photo instead of black.
+          backup: { type: 'raster', tiles: [...IMAGERY.usgs.tiles], tileSize: 256, maxzoom: IMAGERY.usgs.maxzoom, attribution: IMAGERY.usgs.attribution },
           lines: { type: 'geojson', data: emptyLines() },
           hazards: { type: 'geojson', data: emptyLines() },
         },
         layers: [
-          { id: 'backup', type: 'raster', source: 'backup', layout: { visibility: props.offline && props.imagery === 'esri' ? 'visible' : 'none' } },
+          { id: 'backup', type: 'raster', source: 'backup', layout: { visibility: props.imagery === 'esri' ? 'visible' : 'none' } },
           { id: 'imagery', type: 'raster', source: 'imagery' },
           // Trouble: a thick coloured band from one end to the other, a dot for a single spot.
           {
@@ -143,14 +142,14 @@ export function MapView(props: MapViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.imagery])
 
-  // No signal: show the saved USGS photos under any Esri tiles that weren't kept.
+  // Show the USGS layer under Esri only (with USGS chosen it's already the main layer).
   useEffect(() => {
     const m = map.current
     if (!m) return
-    const apply = () => m.getLayer('backup') && m.setLayoutProperty('backup', 'visibility', props.offline && props.imagery === 'esri' ? 'visible' : 'none')
+    const apply = () => m.getLayer('backup') && m.setLayoutProperty('backup', 'visibility', props.imagery === 'esri' ? 'visible' : 'none')
     if (loaded.current) apply()
     else m.once('load', apply)
-  }, [props.offline, props.imagery])
+  }, [props.imagery])
 
   // Frame the hole: tee at the bottom, green at the top.
   const middle = greenMiddle(props.green)

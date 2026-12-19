@@ -59,20 +59,33 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        clientsClaim: true,
         runtimeCaching: [
           {
-            // Keep satellite tiles you've seen, so a course you've looked at
+            // Keep Esri satellite tiles you've seen, so a course you've looked at
             // still shows with a weak signal on the course.
             // A function matcher: Workbox only applies a RegExp to another
             // site's URL when it matches from the very start.
             urlPattern: ({ url }) =>
-              (url.hostname === 'server.arcgisonline.com' || url.hostname === 'basemap.nationalmap.gov') &&
-              /\/(World_Imagery|USGSImageryOnly)\/MapServer\/tile\//.test(url.pathname),
+              url.hostname === 'server.arcgisonline.com' && /\/World_Imagery\/MapServer\/tile\//.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'imagery',
               expiration: { maxEntries: 4000, maxAgeSeconds: 60 * 60 * 24 * 60 },
               cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // USGS photos are public domain. Courses saved with "Save for No
+            // Signal" are written here by the page, so this cache has no
+            // count or age limit: saved courses must not quietly expire.
+            urlPattern: ({ url }) =>
+              url.hostname === 'basemap.nationalmap.gov' && /\/USGSImageryOnly\/MapServer\/tile\//.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'offline-maps',
+              cacheableResponse: { statuses: [200] },
+              matchOptions: { ignoreVary: true, ignoreSearch: true },
             },
           },
         ],

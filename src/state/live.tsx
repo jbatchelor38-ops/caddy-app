@@ -43,8 +43,19 @@ const READING_KEY = 'caddy-weather'
 function loadReading(): { w: Weather; key: string } | undefined {
   try {
     const r = JSON.parse(localStorage.getItem(READING_KEY) ?? 'null') as { w?: Weather; key?: unknown } | null
-    if (r && typeof r.key === 'string' && r.w && typeof r.w.at === 'number' && typeof r.w.windMph === 'number' && typeof r.w.windFromDeg === 'number') {
-      return { w: r.w, key: r.key }
+    const w = r?.w
+    const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+    if (r && typeof r.key === 'string' && w && fin(w.at) && w.at <= Date.now() + 60 * 60 * 1000 && fin(w.windMph) && w.windMph >= 0 && w.windMph <= 120 && fin(w.windFromDeg)) {
+      return {
+        key: r.key,
+        w: {
+          at: w.at,
+          windMph: w.windMph,
+          windFromDeg: ((w.windFromDeg % 360) + 360) % 360,
+          gustMph: fin(w.gustMph) && w.gustMph >= 0 && w.gustMph <= 150 ? w.gustMph : undefined,
+          tempF: fin(w.tempF) && w.tempF > -40 && w.tempF < 130 ? w.tempF : undefined,
+        },
+      }
     }
   } catch {
     // Unreadable or blocked: start without one.

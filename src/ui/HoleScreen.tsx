@@ -255,7 +255,6 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
           hazards={hole.hazards}
           draftHazard={draft && editing && mode === 'hazard' ? { id: 'draft', kind: hazardKind, a: draft } : undefined}
           imagery={data.settings.imagery}
-          offline={!online}
           playerToTargetLabel={label(from, target)}
           targetToGreenLabel={label(target, middle)}
           playerToGreenLabel={player ? undefined : label(hole.tee, middle)}
@@ -279,7 +278,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
             <button className="pill warn" onClick={() => setPractice(null)}>Practice spot · tap for GPS</button>
           )}
           {gpsChip}
-          {!online && <span className="pill">No signal · GPS yardages still work</span>}
+          {!online && <span className="pill">{gpsChip || !mapped ? 'No signal' : 'No signal · yardages still work, wind may be old'}</span>}
           {mode === 'practice' && <span className="pill accent">Tap where you're standing</span>}
           {editing && mode === 'hazard' && (
             <span className="pill accent" role="status" aria-live="polite">
