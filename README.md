@@ -32,6 +32,12 @@ npm test         # unit tests
 npm run build    # production build in dist/
 ```
 
+## Hosting
+
+Every push to `main` publishes to GitHub Pages at
+https://jbatchelor38-ops.github.io/caddy-app/ (Settings > Pages > Source must be
+"GitHub Actions").
+
 ## Structure
 
 - `src/platform/` adapters for GPS, storage and screen wake lock. A Capacitor

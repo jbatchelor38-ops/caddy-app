@@ -1,7 +1,9 @@
 name: Deploy to GitHub Pages
 
-# Runs only when started by hand until hosting is decided and Pages is turned on.
+# Publishes the app to GitHub Pages on every push to main.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
