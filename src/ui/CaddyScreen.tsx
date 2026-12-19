@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { clubTip, MIN_AIMED, MIN_SHOTS, realLateral, statsForClub } from '../domain/learning'
 import { aimSide, describeWind, makesNoDifference } from '../domain/playsLike'
 import { hazardLabel } from '../domain/strategy'
@@ -7,14 +7,19 @@ import type { PlaysLike } from '../domain/playsLike'
 import type { Club, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { justLogged, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
+import { useOnline } from '../platform/network'
 import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
 import { awayText, unitShort } from './format'
-import { ChevronLeft, ChevronRight } from './icons'
+import { EmptyState } from './EmptyState'
+import { ChevronLeft, ChevronRight, SparkleIcon } from './icons'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
+
+/** A wind reading this old gets a warning under the big number. */
+const STALE_WIND_MIN = 15
 
 export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCourses: () => void }) {
   const { data } = useStore()
@@ -27,8 +32,14 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
       <div className="page">
         <header className="page-head">
           <h1 className="large-title">Caddy</h1>
-          <p className="secondary">Start a round on the Play tab and your caddy will pick clubs for every shot.</p>
         </header>
+        <EmptyState icon={<SparkleIcon size={30} />} title="Your caddy is ready" action="Set Up a Round" onAction={onHole}>
+          <ul>
+            <li>Picks a club for every shot from your real distances</li>
+            <li>Adjusts for wind, temperature and slope</li>
+            <li>Shows where to aim and what to stay away from</li>
+          </ul>
+        </EmptyState>
       </div>
     )
   }
@@ -94,6 +105,15 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
 }) {
   const { data, update } = useStore()
   const { loc, target, weather, weatherStatus, refreshWeather } = useLive()
+  const online = useOnline()
+  // A clock that ticks each minute, to say how old the wind reading is.
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+  const windAgeMin = weather ? Math.max(0, Math.round((now - weather.at) / 60_000)) : 0
+  const staleWind = Boolean(weather) && windAgeMin >= STALE_WIND_MIN
   const { hole, idx } = view
   const round = data.rounds.find((r) => r.id === data.activeRoundId)
   const units = data.settings.units
@@ -176,9 +196,16 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
     <div className="page">
       <header className="page-head">
         <div className="nav-row">
-          <button className="text-btn" onClick={onHole}><ChevronLeft size={22} /> Hole {idx + 1}</button>
+          <button className="text-btn" onClick={onHole}><ChevronLeft size={22} /> Map</button>
         </div>
         <h1 className="large-title">Caddy</h1>
+        <div className="head-row">
+          <div className="chips">
+            <span className="chip">Hole {idx + 1}{idx + 1 !== hole.number ? ` · ${view.nine.name} ${hole.number}` : ` · ${view.nine.name}`}</span>
+            <span className="chip">Par {hole.par}</span>
+            {round && hole.yards?.[round.tee] !== undefined && <span className="chip">{d(hole.yards[round.tee]!)}</span>}
+          </div>
+        </div>
       </header>
 
       <div className="card hero-card">
@@ -196,6 +223,12 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
           </div>
         </div>
         {why && <p className="body">{why}</p>}
+        {good && showPl && staleWind && missingParts.length === 0 && (
+          <div className="hero-warn">
+            <span>Wind from {windAgeMin} min ago. Check the flag.</span>
+            <button className="text-btn strong" onClick={refreshWeather}>Retry</button>
+          </div>
+        )}
         {good && missingParts.length > 0 && (
           <div className="hero-warn">
             <span>No {missingParts.join(' or ')} data, so it isn't counted.</span>
@@ -327,7 +360,11 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
       {!settingsOff && weatherStatus === 'error' && (
         <div className="group">
           <button className="row-item link" onClick={refreshWeather}>
-            <span>{weather ? `Couldn't refresh the weather. Using the reading from ${clock(weather.at)}.` : "Couldn't get the weather."}</span>
+            <span>
+              {weather
+                ? `${online ? "Couldn't refresh the weather" : 'No signal'}. Using the reading from ${windAgeMin} min ago (${clock(weather.at)}).`
+                : online ? "Couldn't get the weather." : 'No signal, so wind and temperature aren\'t counted.'}
+            </span>
             <b className="accent">Retry</b>
           </button>
         </div>

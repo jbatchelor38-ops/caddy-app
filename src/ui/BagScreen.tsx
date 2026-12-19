@@ -46,13 +46,23 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
   return (
     <div className="page">
       <header className="page-head">
-        <div className="title-row">
-          <div className="stack">
-            <h1 className="large-title">My Bag</h1>
-            <span className="secondary">Carry in the air, on a normal swing</span>
+        <div className="stack">
+          <h1 className="large-title">My Bag</h1>
+          <span className="secondary">Carry in the air, on a normal swing</span>
+        </div>
+        <div className="head-row">
+          <div className="chips">
+            {editing ? (
+              <span className="chip">{clubs.filter((c) => c.enabled).length} clubs in the bag</span>
+            ) : (
+              <>
+                <span className="chip"><i /> Your carry</span>
+                {anyMine && <span className="chip"><i className="mine" /> Avg with roll</span>}
+              </>
+            )}
           </div>
           <button
-            className="text-btn strong"
+            className="btn-pill"
             onClick={() => {
               setOrder(sortIds(clubs))
               setEditing(!editing)
@@ -120,12 +130,7 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
               </button>
             )
           })}
-          {anyMine && (
-            <div className="bag-legend">
-              <span><i /> In your bag (carry)</span>
-              <span><i className="mine" /> Your tracked average (with roll)</span>
-            </div>
-          )}
+          {anyMine && <p className="bag-note">Blue is your tracked average from logged shots, roll included.</p>}
         </div>
       )}
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Course, GreenPoints, Hazard, HazardKind, Hole, LngLat, Round } from '../domain/types'
 import { HAZARD_NAMES, hazardLabel } from '../domain/strategy'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
+import { useOnline } from '../platform/network'
 import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { MAX_HAZARDS } from '../state/data'
@@ -228,6 +229,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
 
   const label = (a?: LngLat, b?: LngLat) => (a && b ? `${displayDistance(a, b, units)}` : undefined)
   const from = player ?? hole.tee
+  const online = useOnline()
   const gpsChip =
     practice || denied ? null
     : quality === 'lost' ? <span className="pill warn">GPS lost · yardages paused</span>
@@ -276,6 +278,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
             <button className="pill warn" onClick={() => setPractice(null)}>Practice spot · tap for GPS</button>
           )}
           {gpsChip}
+          {!online && <span className="pill">{gpsChip || !mapped ? 'No signal' : 'No signal · yardages still work, wind may be old'}</span>}
           {mode === 'practice' && <span className="pill accent">Tap where you're standing</span>}
           {editing && mode === 'hazard' && (
             <span className="pill accent" role="status" aria-live="polite">
