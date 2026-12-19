@@ -61,11 +61,13 @@ export function Backup() {
       const finished = clean.rounds.filter((r) => r.finishedAt).length
       const holes = clean.courses.flatMap((c) => c.nines.flatMap((n) => n.holes))
       const mapped = holes.filter((h) => h.green.middle || h.green.front || h.green.back).length
+      const hazards = holes.reduce((n, h) => n + (h.hazards?.length ?? 0), 0)
       setPending({
         data: clean,
         summary:
           `This backup has ${clean.courses.length} course(s) with ${mapped} mapped green(s), ` +
           `${finished} finished round(s) and ${clean.bag.length} clubs` +
+          (hazards ? `, ${hazards} mapped hazard(s)` : '') +
           (clean.shots.length ? `, ${clean.shots.length} logged shot(s)` : '') +
           (clean.history.length ? `, ${clean.history.length} past round(s)` : '') +
           '.' +

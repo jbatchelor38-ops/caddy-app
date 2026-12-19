@@ -47,15 +47,20 @@ function planSentence(plan: ShotPlan, units: Units): string {
   const why = plan.reasons.length ? `: ${plan.reasons.join(', ')}` : ''
   const n = Math.abs(plan.shift)
   const side = plan.shift > 0 ? 'right' : 'left'
-  const amount = `${inUnits(n, units)} ${unitShort(units)} ${side}`
+  const d = (y: number) => `${inUnits(y, units)} ${unitShort(units)}`
+  const amount = `${d(n)} ${side}`
   if (plan.kind === 'approach') {
     if (n < 3) return `Aim at the middle of the green${why}.`
     if (n >= 12) return `Aim at the ${side} edge of the green${why}.`
     return `Aim ${amount} of the middle${why}.`
   }
-  const out = `${inUnits(plan.yards, units)} ${unitShort(units)} out`
-  if (n < 3) return `Aim straight at the green, landing about ${out}${why}.`
-  return `Aim ${amount} of the straight line to the green, landing about ${out}${why}.`
+  const lands = `Your ${plan.club} lands about ${d(plan.yards)} from you`
+  // It may be a dogleg: say which side, not a spot on the straight line.
+  if (!plan.exact) return n < 3 ? `${lands}.` : `Favour the ${side} side${why}. ${lands}.`
+  const leaves = plan.leaves !== undefined ? `, leaving about ${d(plan.leaves)}` : ''
+  const ref = plan.toFairway ? 'your fairway target' : 'the line to the green'
+  if (n < 3) return `${lands}${leaves}. Aim at ${plan.toFairway ? 'your fairway target' : 'the green'}${why}.`
+  return `${lands}${leaves}. Aim ${amount} of ${ref}${why}.`
 }
 
 /** "Aim 6 yd right", capped so it never points far off at trouble. */
@@ -123,7 +128,9 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
     if (advice.kind === 'putt') tips.push("You're right by the green. Putt if it's smooth, chip if there's fringe in the way.")
     else if (advice.kind === 'pitch') tips.push(`A soft pitch with your ${advice.club?.name}.`)
     else if (advice.kind === 'layup') tips.push(`It's ${d(yards ?? 0)} to ${where}, more than your longest club. Lay up with your ${advice.club?.name} to a spot you like.`)
-    else if (advice.kind === 'driver' && plan) tips.push('Tap the map for a lay-up spot instead.')
+    else if (advice.kind === 'driver' && plan) {
+      if (plan.warning) tips.push('Or tap the map for a lay-up spot.')
+    }
     else if (advice.kind === 'driver')
       tips.push(
         learned.teeMiss
@@ -238,18 +245,29 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
               <div key={r.hazard.id} className="row-item hazard-row">
                 <span className="stack">
                   <span><i className={`hz hz-${r.hazard.kind}`} aria-hidden="true" /> {hazardLabel(r)}</span>
-                  <span className="secondary small">{d(r.reachPlays ?? r.reach)} to reach{r.reachPlays !== undefined ? ' today' : ''}</span>
+                  {r.side === 'across' ? (
+                    <span className="secondary small">{d(r.reachPlays ?? r.reach)} to reach{r.reachPlays !== undefined ? ' today' : ''}</span>
+                  ) : (
+                    <span className="secondary small">{r.alongside ? 'Beside you now' : r.spot ? 'One spot' : `Starts ${d(r.reach)}`}</span>
+                  )}
                 </span>
-                <span className="stack end">
-                  <b>{inUnits(r.clearPlays ?? r.clear, units)}</b>
-                  <span className="secondary small">{r.clearPlays !== undefined ? `to clear today (${d(r.clear)})` : 'to clear'}</span>
-                </span>
+                {r.side === 'across' ? (
+                  <span className="stack end">
+                    <b>{inUnits(r.clearPlays ?? r.clear, units)}</b>
+                    <span className="secondary small">{r.clearPlays !== undefined ? `to clear today (${d(r.clear)})` : 'to clear'}</span>
+                  </span>
+                ) : (
+                  <span className="stack end">
+                    <b>{inUnits(r.spot ? r.reach : r.clear, units)}</b>
+                    <span className="secondary small">{r.spot ? 'to it' : 'ends'}</span>
+                  </span>
+                )}
               </div>
             ))}
           </div>
           <p className="footnote">
             {hazards.some((r) => r.clearPlays !== undefined) ? 'Today counts the wind and temperature. ' : ''}
-            Measured from where you stand to each end of the hazard you mapped.
+            Across your line: to its near and far banks on your line. Beside it: to where it starts and ends.
           </p>
         </>
       )}

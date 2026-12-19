@@ -27,6 +27,8 @@ export interface Hole {
   /** Scorecard yardage by tee name. */
   yards?: Record<string, number>
   tee?: LngLat
+  /** Where you like your tee shot to finish: on a dogleg, the caddy aims here instead of at the green. */
+  fairway?: LngLat
   green: GreenPoints
   hazards?: Hazard[]
 }

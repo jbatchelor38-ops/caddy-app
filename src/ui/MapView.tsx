@@ -21,12 +21,14 @@ const IMAGERY = {
   },
 } as const
 
-export type MarkerKind = 'tee' | 'front' | 'middle' | 'back' | 'player' | 'target' | 'aim'
+export type MarkerKind = 'tee' | 'fairway' | 'front' | 'middle' | 'back' | 'player' | 'target' | 'aim'
 
 export interface MapViewProps {
   holeKey: string
   courseCenter: LngLat
   tee?: LngLat
+  /** Where you like your tee shot to finish. */
+  fairway?: LngLat
   green: GreenPoints
   player?: LngLat
   /** Greys the player dot when the GPS fix is weak or old. */
@@ -78,7 +80,7 @@ export function MapView(props: MapViewProps) {
             source: 'hazards',
             filter: ['==', ['geometry-type'], 'LineString'],
             layout: { 'line-cap': 'round' },
-            paint: { 'line-color': 'rgba(0,0,0,0.45)', 'line-width': 9 },
+            paint: { 'line-color': 'rgba(0,0,0,0.75)', 'line-width': 10 },
           },
           {
             id: 'hazard-lines',
@@ -93,7 +95,14 @@ export function MapView(props: MapViewProps) {
             type: 'circle',
             source: 'hazards',
             filter: ['==', ['geometry-type'], 'Point'],
-            paint: { 'circle-color': HAZARD_COLOR, 'circle-radius': 6, 'circle-stroke-color': 'rgba(0,0,0,0.55)', 'circle-stroke-width': 2 },
+            // A half-placed hazard is a hollow ring, so it can't pass for a saved one.
+            paint: {
+              'circle-color': HAZARD_COLOR,
+              'circle-opacity': ['case', ['get', 'draft'], 0, 1],
+              'circle-radius': ['case', ['get', 'draft'], 10, 7],
+              'circle-stroke-color': ['case', ['get', 'draft'], HAZARD_COLOR, 'rgba(0,0,0,0.75)'],
+              'circle-stroke-width': ['case', ['get', 'draft'], 3.5, 2.5],
+            },
           },
           {
             id: 'lines',
@@ -164,6 +173,7 @@ export function MapView(props: MapViewProps) {
     if (!m) return
     const wanted: [MarkerKind, LngLat | undefined][] = [
       ['tee', props.tee],
+      ['fairway', props.fairway],
       ['front', props.green.front],
       ['middle', middle],
       ['back', props.green.back],
@@ -190,17 +200,15 @@ export function MapView(props: MapViewProps) {
 
   // Hazards.
   useEffect(() => {
-    const all = [...(props.hazards ?? []), ...(props.draftHazard ? [props.draftHazard] : [])]
+    const all = [...(props.hazards ?? []), ...(props.draftHazard ? [{ ...props.draftHazard, draft: true }] : [])]
     pendingHazards.current = {
       type: 'FeatureCollection',
-      features: all.flatMap((h): GeoJSON.Feature[] => {
-        const props = { kind: h.kind }
-        if (!h.b) return [{ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: h.a } }]
-        return [
-          { type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: [h.a, h.b] } },
-          { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: h.a } },
-          { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: h.b } },
-        ]
+      // A band for a hazard with two ends (round caps, no end dots), a dot for one spot.
+      features: all.map((h): GeoJSON.Feature => {
+        const props = { kind: h.kind, draft: 'draft' in h }
+        return h.b
+          ? { type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: [h.a, h.b] } }
+          : { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: h.a } }
       }),
     }
     if (loaded.current) (map.current?.getSource('hazards') as maplibregl.GeoJSONSource | undefined)?.setData(pendingHazards.current)
@@ -255,13 +263,13 @@ export function MapView(props: MapViewProps) {
   return <div ref={el} className="map" />
 }
 
-/** Water blue, bunker sand, trees green, out of bounds white. */
+/** Water blue, bunker tan, trees green, out of bounds white. The same colours as the .hz dots in index.css. */
 const HAZARD_COLOR: maplibregl.ExpressionSpecification = [
   'match',
   ['get', 'kind'],
   'water', '#2f9bff',
-  'bunker', '#f3d99b',
-  'trees', '#7fd856',
+  'bunker', '#c9a25e',
+  'trees', '#4caf50',
   'ob', '#ffffff',
   '#ffffff',
 ]

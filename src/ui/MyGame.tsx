@@ -170,7 +170,7 @@ function Import18() {
   // Already imported: say so, so it's clear the app remembers.
   const imported = data.history.filter((h) => h.source === '18birdies')
   const importedShots = data.shots.filter((s) => s.source === '18birdies').length
-  const lastImport = Math.max(0, ...imported.map((h) => h.importedAt ?? 0))
+  const lastImport = imported.reduce((m, h) => Math.max(m, h.importedAt ?? 0), 0)
   const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
   return (
@@ -178,7 +178,7 @@ function Import18() {
       <span className="group-label">Import from 18Birdies</span>
       {imported.length > 0 ? (
         <p className="footnote">
-          <b>{imported.length} rounds and {importedShots} shots imported{lastImport ? ` on ${day(lastImport)}` : ''}.</b> They're
+          <b>{imported.length} {imported.length === 1 ? 'round' : 'rounds'} and {importedShots} {importedShots === 1 ? 'shot' : 'shots'} imported{lastImport ? ` on ${day(lastImport)}` : ''}.</b> They're
           saved in this app on this device, so there's no need to import again unless you have new
           rounds to add. Each device (and Safari versus the Home Screen app) keeps its own copy: use
           Save Backup and Restore to move them.

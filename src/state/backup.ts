@@ -28,16 +28,25 @@ export function userDataSignature(data: AppData): string {
   const rounds = data.rounds.filter((r) => r.finishedAt).map((r) => [r.id, r.finishedAt])
   const shots = data.shots.map((s) => [s.id, s.to, s.excluded])
   const history = data.history.map((h) => h.id)
-  // Left out while empty, so a backup saved before shots existed still matches.
+  // Hazards and fairway targets, only for holes that have them.
+  const extras = data.courses.flatMap((c) =>
+    c.nines.flatMap((n, ni) =>
+      n.holes
+        .filter((h) => h.hazards?.length || h.fairway)
+        .map((h) => [c.id, ni, h.number, h.fairway, (h.hazards ?? []).map((z) => [z.id, z.kind, z.a, z.b])]),
+    ),
+  )
+  // Left out while empty, so a backup saved before these existed still matches.
   const parts: unknown[] = [maps, bag, rounds]
   if (shots.length || history.length) parts.push(shots, history)
+  if (extras.length) parts.push(extras)
   return hash(JSON.stringify(parts))
 }
 
 /** True when the user has made anything of their own worth backing up. */
 export function hasUserData(data: AppData): boolean {
   const mapped = data.courses.some((c) =>
-    c.nines.some((n) => n.holes.some((h) => h.tee || h.green.front || h.green.middle || h.green.back)),
+    c.nines.some((n) => n.holes.some((h) => h.tee || h.green.front || h.green.middle || h.green.back || h.fairway || h.hazards?.length)),
   )
   const sameBag = JSON.stringify(data.bag.map((c) => [c.name, c.carry])) === JSON.stringify(defaultBag().map((c) => [c.name, c.carry]))
   return mapped || !sameBag || data.rounds.some((r) => r.finishedAt) || data.shots.length > 0 || data.history.length > 0

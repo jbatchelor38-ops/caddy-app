@@ -69,7 +69,7 @@ function validCourse(c: unknown): c is Course {
 
 const HAZARD_KINDS: HazardKind[] = ['water', 'bunker', 'trees', 'ob']
 /** More than any hole has; a file with more is damaged. */
-const MAX_HAZARDS = 40
+export const MAX_HAZARDS = 40
 
 function cleanHazard(z: unknown): Hazard | undefined {
   if (!isObj(z) || typeof z.id !== 'string' || z.id.length > 80 || !HAZARD_KINDS.includes(z.kind as HazardKind) || !isLngLat(z.a)) return undefined
@@ -80,10 +80,18 @@ function cleanHazard(z: unknown): Hazard | undefined {
 
 /** Keeps a hole's good parts: a hole from before hazards existed has none. */
 function cleanHole(h: Hole): Hole {
-  const { hazards, ...rest } = h
-  const out: Hole = { ...rest, green: h.green ?? {} }
+  const { hazards, fairway, tee, ...rest } = h
+  const green: Hole['green'] = {}
+  for (const k of ['front', 'middle', 'back'] as const) if (isLngLat(h.green?.[k])) green[k] = h.green[k]
+  const out: Hole = { ...rest, green }
+  if (isLngLat(tee)) out.tee = tee
+  if (isLngLat(fairway)) out.fairway = fairway
   if (Array.isArray(hazards)) {
-    const ok = hazards.slice(0, MAX_HAZARDS).map(cleanHazard).filter((z): z is Hazard => Boolean(z))
+    const seen = new Set<string>()
+    const ok = hazards
+      .slice(0, MAX_HAZARDS)
+      .map(cleanHazard)
+      .filter((z): z is Hazard => Boolean(z) && !seen.has(z!.id) && Boolean(seen.add(z!.id)))
     if (ok.length) out.hazards = ok
   }
   return out
@@ -146,7 +154,7 @@ function cleanPastRound(r: unknown): PastRound | undefined {
   if (putts !== undefined) p.putts = putts
   const handicap = optNum(r.handicap)
   if (handicap !== undefined) p.handicap = handicap
-  if (finite(r.importedAt)) p.importedAt = r.importedAt
+  if (finite(r.importedAt) && r.importedAt >= Date.UTC(2015, 0, 1) && r.importedAt <= Date.now() + 86_400_000) p.importedAt = r.importedAt
   return p
 }
 
