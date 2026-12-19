@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Course, GreenPoints, Hazard, HazardKind, Hole, LngLat, Round } from '../domain/types'
+import type { Course, GreenPoints, Hazard, HazardKind, Hole, HoleScore, LngLat, Round } from '../domain/types'
 import { HAZARD_NAMES, hazardLabel } from '../domain/strategy'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { useOnline } from '../platform/network'
@@ -18,6 +18,7 @@ import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon 
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
 import { MapView } from './MapView'
+import { ScoreEntry } from './ScoreEntry'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
 type TapMode = 'target' | 'practice' | 'hazard' | EditPoint
@@ -206,6 +207,14 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
     else setHole({ ...hole, green: { ...hole.green, [kind]: p } as GreenPoints })
   }
   const go = (i: number) => update((d) => withRound(d, { ...round, current: i }))
+  // Score this hole right from the map, without switching to the Card tab.
+  const setScore = (sc: HoleScore) =>
+    update((d) => {
+      const latest = d.rounds.find((r) => r.id === round.id) ?? round
+      const scores = latest.scores.slice()
+      scores[idx] = sc
+      return withRound(d, { ...latest, scores })
+    })
   const addHazard = (a: LngLat, b?: LngLat) => {
     const z: Hazard = { id: newId('hz'), kind: hazardKind, a }
     if (b) z.b = b
@@ -457,6 +466,11 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
               {finished && <LastShot shot={finished} units={units} />}
               <button className="btn-filled" onClick={onAskCaddy}><SparkleIcon size={20} /> Ask Caddy</button>
             </>
+          )}
+          {!editing && !(denied && !practice) && (
+            <div className="sheet-score">
+              <ScoreEntry key={idx} hole={hole} score={round.scores[idx] ?? {}} onChange={setScore} compact />
+            </div>
           )}
         </div>
       </div>

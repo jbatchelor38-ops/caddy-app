@@ -1,12 +1,19 @@
+import { useState } from 'react'
 import { tap } from '../platform/haptics'
 import { missedGreen } from '../domain/scoring'
 import { FIRST_PUTT_BUCKETS } from '../domain/strokesGained'
 import type { FairwayResult, Hole, HoleScore } from '../domain/types'
 
-export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleScore; onChange: (s: HoleScore) => void }) {
+/**
+ * Score entry for one hole. `compact` (on the Play map) shows just score and
+ * putts, with the rest one tap away, so the map stays in view.
+ */
+export function ScoreEntry({ hole, score, onChange, compact }: { hole: Hole; score: HoleScore; onChange: (s: HoleScore) => void; compact?: boolean }) {
   const fw: [FairwayResult, string][] = [['left', 'Left'], ['hit', 'Fairway'], ['right', 'Right']]
+  const [more, setMore] = useState(false)
+  const short = compact && !more
   return (
-    <div className="score">
+    <div className={compact ? 'score compact' : 'score'}>
       <div className="score-row">
         <Stepper
           label="Score"
@@ -17,7 +24,12 @@ export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleS
         />
         <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} onChange={(v) => onChange(tidy({ ...score, putts: v }, hole, score))} />
       </div>
-      {hole.par > 3 && (
+      {compact && (
+        <button type="button" className="text-btn more-score" aria-expanded={more} onClick={() => setMore(!more)}>
+          {more ? 'Fewer Details' : hole.par > 3 ? 'Fairway, Penalties & More' : 'Penalties & More'}
+        </button>
+      )}
+      {!short && hole.par > 3 && (
         <div className="field-block">
           <span className="label">Tee shot</span>
           <div className="segmented" role="group" aria-label="Tee shot">
@@ -32,10 +44,10 @@ export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleS
           </div>
         </div>
       )}
-      <div className="score-row single">
+      {!short && <div className="score-row single">
         <Stepper label="Penalties" value={score.penalties} start={0} min={0} onChange={(v) => onChange({ ...score, penalties: v || undefined })} />
-      </div>
-      {score.putts !== undefined && score.putts > 0 && (
+      </div>}
+      {!short && score.putts !== undefined && score.putts > 0 && (
         <div className="field-block">
           <span className="label">First putt (feet)</span>
           <div className="segmented" role="group" aria-label="First putt in feet">
@@ -51,7 +63,7 @@ export function ScoreEntry({ hole, score, onChange }: { hole: Hole; score: HoleS
           </div>
         </div>
       )}
-      {missedGreen(hole, score) && score.putts === 1 && (
+      {!short && missedGreen(hole, score) && score.putts === 1 && (
         <div className="field-block">
           <span className="label">Up and down (chip or pitch on, then one putt)?</span>
           <div className="segmented" role="group" aria-label="Up and down">
