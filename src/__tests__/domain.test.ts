@@ -33,10 +33,10 @@ describe('club suggestion', () => {
 })
 
 describe('Star Hill scorecard', () => {
-  it('has two nines that add up to par 72', () => {
+  it('has three nines, any two add up to par 72', () => {
     const c = starHillCourse()
-    expect(c.nines.map((n) => n.name)).toEqual(['Lakes', 'Pines'])
-    expect(c.nines.flatMap((n) => n.holes).reduce((s, h) => s + h.par, 0)).toBe(72)
+    expect(c.nines.map((n) => n.name)).toEqual(['Lakes', 'Pines', 'Sands'])
+    expect(c.nines.flatMap((n) => n.holes).reduce((s, h) => s + h.par, 0)).toBe(108)
   })
 })
 

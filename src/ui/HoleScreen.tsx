@@ -4,7 +4,8 @@ import { displayDistance, greenMiddle } from '../geo/geo'
 import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { useLive } from '../state/live'
-import { caddyAdvice, holeView } from '../state/round'
+import { BackupNudge } from './Backup'
+import { caddyAdvice, holeView, nineChoices } from '../state/round'
 import { useStore } from '../state/store'
 import { unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
@@ -33,19 +34,14 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   const orders = useMemo(() => {
     if (!course) return []
     const n = course.nines.map((x) => x.name)
-    if (n.length === 1) return [{ v: '0', label: `${n[0]} (9 holes)` }]
-    return [
-      { v: '0,1', label: `${n[0]} then ${n[1]}` },
-      { v: '1,0', label: `${n[1]} then ${n[0]}` },
-      { v: '0', label: `${n[0]} only` },
-      { v: '1', label: `${n[1]} only` },
-    ]
+    return nineChoices(n)
   }, [course])
 
   if (!course) return <div className="page"><p>Add a course first.</p></div>
+  const orderValue = orders.some((o) => o.v === order) ? order : (orders[0]?.v ?? '0')
 
   const start = () => {
-    const nineOrder = order.split(',').map(Number)
+    const nineOrder = orderValue.split(',').map(Number)
     const round: Round = {
       id: newId('round'),
       courseId: course.id,
@@ -62,6 +58,7 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   return (
     <div className="page">
       <h1 className="large-title">New Round</h1>
+      <BackupNudge />
       <div className="group">
         <label className="row-item">
           <span>Course</span>
@@ -71,8 +68,15 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
         </label>
         <label className="row-item">
           <span>Holes</span>
-          <select value={order} onChange={(e) => setOrder(e.target.value)}>
-            {orders.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+          <select value={orderValue} onChange={(e) => setOrder(e.target.value)}>
+            {orders.some((o) => o.group === 18) && (
+              <optgroup label="18 holes">
+                {orders.filter((o) => o.group === 18).map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+              </optgroup>
+            )}
+            <optgroup label="9 holes">
+              {orders.filter((o) => o.group === 9).map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+            </optgroup>
           </select>
         </label>
         <label className="row-item">

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Club } from '../domain/types'
 import { newId } from '../state/helpers'
 import { useStore } from '../state/store'
+import { BackupNudge } from './Backup'
 import { ChevronRight } from './icons'
 
 const AXIS_MIN = 30
@@ -37,6 +38,7 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
           }}
         >{editing ? 'Done' : 'Edit'}</button>
       </div>
+      {!editing && <BackupNudge />}
 
       {editing ? (
         <>

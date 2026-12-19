@@ -1,11 +1,10 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { applyOsmHoles, fetchOsmHoles } from '../data/osm'
 import type { Course, Settings } from '../domain/types'
 import { greenMiddle } from '../geo/geo'
-import type { AppData } from '../state/data'
-import { sanitize } from '../state/data'
 import { useStore } from '../state/store'
 import { withCourse } from '../state/helpers'
+import { Backup } from './Backup'
 import { ChevronLeft, ChevronRight } from './icons'
 
 export function CoursesScreen({ onBack }: { onBack: () => void }) {
@@ -67,80 +66,12 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
 
       <span className="group-label">Backup</span>
       <p className="footnote">
-        Everything is saved on this phone only. Save a backup file now and then, so a
-        cleared browser or a new phone doesn't lose your rounds and maps.
+        Your hole maps, clubs and rounds are saved on this phone only. Save a backup to
+        Files, iCloud Drive or email now and then, so a cleared browser or a new phone
+        doesn't lose them.
       </p>
       <Backup />
     </div>
-  )
-}
-
-function Backup() {
-  const { data, update } = useStore()
-  const file = useRef<HTMLInputElement>(null)
-  const [msg, setMsg] = useState('')
-  const [pending, setPending] = useState<{ data: AppData; summary: string } | undefined>()
-  const save = () => {
-    const blob = new Blob([JSON.stringify({ app: 'caddy', version: 1, data }, null, 1)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `caddy-backup-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
-  const load = async (f: File) => {
-    setMsg('')
-    try {
-      const parsed = JSON.parse(await f.text()) as { app?: string; data?: unknown }
-      if (parsed.app !== 'caddy' || typeof parsed.data !== 'object') throw new Error('not a caddy backup')
-      const { data: clean, dropped } = sanitize(parsed.data)
-      const finished = clean.rounds.filter((r) => r.finishedAt).length
-      setPending({
-        data: clean,
-        summary:
-          `This backup has ${clean.courses.length} course(s), ${finished} finished round(s) and ${clean.bag.length} clubs.` +
-          (dropped.length ? ` Skipping damaged parts: ${dropped.join(', ')}.` : ''),
-      })
-    } catch (e) {
-      setMsg(`Couldn't read that file: ${(e as Error).message}`)
-    }
-  }
-  return (
-    <>
-      <div className="group">
-        <button className="row-item link" onClick={save}><span>Save Backup</span></button>
-        <button className="row-item link" onClick={() => file.current?.click()}><span>Restore Backup…</span></button>
-      </div>
-      <input
-        ref={file}
-        type="file"
-        accept="application/json,.json"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          // Reset so picking the same file again still fires a change.
-          e.target.value = ''
-          if (f) void load(f)
-        }}
-      />
-      {pending && (
-        <div className="group confirm">
-          <p>{pending.summary} Restoring replaces everything on this phone now.</p>
-          <div className="btn-row">
-            <button
-              className="btn-destructive"
-              onClick={() => {
-                update(() => pending.data)
-                setPending(undefined)
-                setMsg('Backup restored.')
-              }}
-            >Replace my data</button>
-            <button className="btn-tinted" onClick={() => setPending(undefined)}>Cancel</button>
-          </div>
-        </div>
-      )}
-      {msg && <p className="footnote">{msg}</p>}
-    </>
   )
 }
 

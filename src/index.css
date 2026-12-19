@@ -300,3 +300,7 @@ input, select { font-size: 17px; }
   .tools { right: 410px; top: calc(14px + env(safe-area-inset-top)); }
   .app.on-map .maplibregl-ctrl-bottom-right { top: auto; bottom: 0; right: 400px; }
 }
+
+/* Backup reminder */
+.nudge { margin-bottom: 16px; }
+.nudge p { margin: 0; font-size: 15px; line-height: 1.35; }

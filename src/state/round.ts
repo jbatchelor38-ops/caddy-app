@@ -38,3 +38,22 @@ export function caddyAdvice(
       : undefined
   return { advice, yards, toTarget: Boolean(target), farAway, onTee }
 }
+
+export interface NineChoice {
+  /** Comma-separated nine indexes in playing order, e.g. "2,0". */
+  v: string
+  label: string
+  group: 9 | 18
+}
+
+/** Every 18 (any two different nines, either order) and every single nine. */
+export function nineChoices(names: string[]): NineChoice[] {
+  const eighteens: NineChoice[] = []
+  names.forEach((a, i) =>
+    names.forEach((b, j) => {
+      if (i !== j) eighteens.push({ v: `${i},${j}`, label: `${a} then ${b}`, group: 18 })
+    }),
+  )
+  const nines: NineChoice[] = names.map((a, i) => ({ v: `${i}`, label: `${a} only`, group: 9 }))
+  return [...eighteens, ...nines]
+}
