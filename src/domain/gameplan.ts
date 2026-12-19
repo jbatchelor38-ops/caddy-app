@@ -131,7 +131,7 @@ export function planRound(p: PlanRoundInput): GamePlan {
     } else if (!hole.hazards?.length && mapped) {
       plan.mode = 'attack'
       plan.notes.unshift(hole.par === 5 ? 'No trouble mapped: a chance to score.' : 'No trouble mapped: swing freely.')
-    } else if (hole.par === 5 && !danger) {
+    } else if (hole.par === 5 && mapped) {
       plan.mode = 'attack'
       plan.notes.unshift('No water or out of bounds: a scoring chance.')
     }
