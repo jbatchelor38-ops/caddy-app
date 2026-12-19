@@ -134,3 +134,9 @@ describe('updating to plays-like', () => {
     expect(data.bag).toHaveLength(2)
   })
 })
+
+describe('nine pairing labels', () => {
+  it('shows the order with an arrow', () => {
+    expect(nineChoices(['Lakes', 'Pines'])[0].label).toBe('Lakes → Pines')
+  })
+})
