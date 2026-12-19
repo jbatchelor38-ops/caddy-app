@@ -1,5 +1,6 @@
 import { clubCode, isWedge } from './learning'
 import type { ClubStats, Depth, Side } from './learning'
+import { typicalAtLevel } from './strokesGained'
 import type { SGCategory } from './strokesGained'
 import type { Club } from './types'
 
@@ -17,14 +18,25 @@ const BENCH = {
   threePuttPct: [3, 7, 13],
 } as const
 type BenchKey = keyof typeof BENCH
+/** Past the published levels the line is stopped at something believable. */
+const FLOOR: Record<BenchKey, [number, number]> = {
+  fairwayPct: [30, 100],
+  girPct: [3, 100],
+  puttsPerRound: [25, 38],
+  upDownPct: [15, 100],
+  threePuttPct: [0, 25],
+}
 
 export function typicalStat(key: BenchKey, index: number): number {
   const [a, b, c] = BENCH[key]
   const h = Math.max(0, index)
-  if (h <= 10) return a + ((b - a) * h) / 10
-  if (h <= 20) return b + ((c - b) * (h - 10)) / 10
-  return c + (((c - b) / 10) * (h - 20)) / 2
+  const v = h <= 10 ? a + ((b - a) * h) / 10 : h <= 20 ? b + ((c - b) * (h - 10)) / 10 : c + (((c - b) / 10) * (h - 20)) / 2
+  const [lo, hi] = FLOOR[key]
+  return Math.min(hi, Math.max(lo, v))
 }
+
+/** About what a missed green costs: more for higher handicaps, who chip worse (0.45 at scratch to 0.65 at 25). */
+export const missedGreenStrokes = (level: number) => 0.45 + 0.2 * Math.min(Math.max(level, 0), 25) / 25
 
 export type PracticeArea = 'putting' | 'shortGame' | 'approach' | 'offTee' | 'distance' | 'wedges'
 
@@ -38,15 +50,17 @@ export interface PracticeFocus {
   title: string
   /** What in your numbers points here. */
   why: string
-  /** Rough strokes a round it costs you against golfers at your level. */
+  /** Rough strokes a round it costs you against your next level. */
   strokes?: number
   minutes: number
   drills: Drill[]
 }
 
 export interface PracticePlan {
-  /** The handicap compared against. */
+  /** Your handicap, rounded. */
   level?: number
+  /** The level compared against: about 5 better than you, where your next strokes are. */
+  goal?: number
   focus: PracticeFocus[]
   /** What the plan is built from, for a footnote. */
   basis: string
@@ -58,16 +72,23 @@ export interface PracticeInput {
   rounds: number
   fairwayPct?: number
   fairwaySide?: Side
+  /** Fairway misses on record, both sides together. */
+  fairwayMisses?: number
   girPct?: number
   greenDepth?: Depth
   greenSide?: Side
+  /** Missed greens that were short and long, on record. */
+  greenShort?: number
+  greenLong?: number
   puttsPerRound?: number
   /** Share of holes with three putts or more (rounds played in the app). */
   threePuttPct?: number
   upDownPct?: number
   upDownChances: number
-  /** Strokes gained against your level, when there's enough to show it. */
-  sgVsLevel?: Partial<Record<SGCategory, number>>
+  /** Penalty strokes a round, from rounds played in the app with them entered. */
+  penaltiesPerRound?: number
+  /** Strokes gained a round against a tour pro, when there's enough to show it. */
+  sgPerRound?: Partial<Record<SGCategory, number>>
   bag: Club[]
   clubs: ClubStats[]
 }
@@ -77,20 +98,20 @@ const AREA_TITLE: Record<PracticeArea, string> = {
   shortGame: 'Chipping and pitching',
   approach: 'Approach shots',
   offTee: 'Tee shots',
-  distance: 'Carry the ball far enough',
+  distance: 'Club up: know your real carry',
   wedges: 'Wedge distances',
 }
 
 const DRILLS: Record<PracticeArea, Drill[]> = {
   putting: [
-    { name: 'Lag ladder', how: 'Putt 3 balls each from 20, 30 and 40 feet. Try to stop every one within a club length past the hole. Start again if one finishes short.' },
+    { name: 'Lag circle', how: 'Putt 3 balls each from 20, 30 and 40 feet. Score a point for every one that stops within 3 feet of the hole. Write down your score out of 9 and beat it next time.' },
     { name: 'Circle of six', how: 'Put 6 balls in a circle 3 feet from the hole. Make all 6, then move out to 4 feet.' },
     { name: 'Speed gate', how: 'Lay a club 18 inches behind the hole. From 10 feet, every putt must reach the hole and stop before the club.' },
   ],
   shortGame: [
-    { name: 'Landing spot', how: 'Lay a towel on the green 3 paces on. Chip 10 balls with one club, landing them on the towel and letting them roll out.' },
+    { name: 'Landing spot', how: 'Lay a towel a yard onto the green. Chip 10 balls with one club, landing them on the towel and letting them roll out.' },
     { name: 'Up and down nine', how: 'Drop 9 balls in different spots around a practice green. Play each until it\u2019s holed and count how many you get down in two. Beat that score next time.' },
-    { name: 'One club, three shots', how: 'With your pitching wedge, hit a low runner, a normal chip and a high pitch to the same hole, 5 balls each.' },
+    { name: 'Least loft', how: 'Hit the same chip with your 8 iron, PW and sand wedge, 5 balls each. On the course, use the least loft that carries the fringe and rolls out.' },
   ],
   approach: [
     { name: 'Middle of the green', how: 'Pick a target green at the range. Hit 10 balls with each of three irons, and count only the shots that would finish on it.' },
@@ -103,8 +124,8 @@ const DRILLS: Record<PracticeArea, Drill[]> = {
     { name: 'Alignment stick', how: 'Lay a club or stick on the ground along your target line, and check your feet and shoulders match it before every drive.' },
   ],
   distance: [
-    { name: 'Carry check', how: 'At the range, hit 5 balls each with your 9, 7 and 5 iron and note where they land, not where they roll. Compare with your bag numbers.' },
-    { name: 'Back of the green', how: 'Play every approach to a target 5 yards past the flag. Most of your misses finish short, so the back half of the green is where your good shots end up.' },
+    { name: 'Carry check', how: 'On a quiet hole, or at a range with ball tracking, hit 5 balls each with your 9, 7 and 5 iron and note where they land, not where they roll. Use the average, not the best one. Range balls fly 5 to 10% short, so allow for that.' },
+    { name: 'On the course: back of the green', how: 'Play every approach to a spot 5 yards past the flag, and take one more club when you\u2019re between. Most of your misses finish short, so the back half is where your good shots end up.' },
   ],
   wedges: [
     { name: 'Clock swings', how: 'With your sand wedge, hit 5 balls each with a hip-high, chest-high and full backswing. Pace off or note the carry of each, and write them down.' },
@@ -113,84 +134,120 @@ const DRILLS: Record<PracticeArea, Drill[]> = {
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10
+/** Below this a focus is about staying sharp, not saving strokes. */
+const MEANINGFUL = 0.3
 
 /**
- * What to practice, most strokes first. Uses strokes gained against your
- * level when there's enough, otherwise compares your fairways, greens,
- * putts and up-and-downs with a typical golfer at your handicap. The stroke
- * values are rough: a missed green costs about 0.4 strokes, a missed
- * fairway about 0.25, a missed up-and-down about 0.8.
+ * What to practice, most strokes first. It compares you with a typical
+ * golfer about 5 shots better (where your next strokes come from), using
+ * strokes gained when there's enough, otherwise your fairways, greens,
+ * putts and up-and-downs. Rough stroke values: a missed green about 0.65
+ * for a 25 handicap (less for better players), a failed up-and-down 1, a
+ * three-putt 1, a missed fairway 0.25. Putts a round alone don't say
+ * whether the putting or the chipping is at fault: with few greens hit,
+ * most putts follow a chip, so the extra is shared between the two.
  */
 export function practicePlan(p: PracticeInput, sessionMinutes = 60): PracticePlan {
   const level = p.index !== undefined ? Math.round(p.index) : undefined
+  if (level === undefined) {
+    return { focus: [], basis: 'Import your 18Birdies rounds or finish three rounds here to compare with golfers at your handicap.' }
+  }
+  const goal = Math.max(0, level - 5)
   const items: Omit<PracticeFocus, 'minutes'>[] = []
-  const vs = p.sgVsLevel ?? {}
-  const sgName = level !== undefined ? `a typical ${level} handicap` : 'a typical golfer'
-  const add = (area: PracticeArea, strokes: number | undefined, why: string) =>
-    items.push({ area, title: AREA_TITLE[area], why, strokes: strokes !== undefined ? round1(strokes) : undefined, drills: DRILLS[area] })
-
-  if (level !== undefined) {
-    // Putting
-    if (vs.putting !== undefined) {
-      add('putting', -vs.putting, `Strokes gained says you lose ${Math.abs(vs.putting).toFixed(1)} a round on the greens to ${sgName}.`)
-    } else if (p.puttsPerRound !== undefined) {
-      const t = typicalStat('puttsPerRound', level)
-      const lost = p.puttsPerRound - t
-      add('putting', lost, `You average ${p.puttsPerRound} putts a round; ${sgName} takes about ${t.toFixed(1)}.${p.threePuttPct !== undefined && p.threePuttPct > typicalStat('threePuttPct', level) ? ` You three-putt ${Math.round(p.threePuttPct)}% of holes.` : ''}`)
-    }
-    // Short game
-    if (vs.shortGame !== undefined) {
-      add('shortGame', -vs.shortGame, `Strokes gained says you lose ${Math.abs(vs.shortGame).toFixed(1)} a round around the green to ${sgName}.`)
-    } else if (p.upDownPct !== undefined && p.upDownChances >= 10) {
-      const t = typicalStat('upDownPct', level)
-      const missedGreens = 18 * (1 - (p.girPct ?? typicalStat('girPct', level)) / 100)
-      add('shortGame', ((t - p.upDownPct) / 100) * missedGreens * 0.8, `You get up and down ${Math.round(p.upDownPct)}% of the time; ${sgName} manages about ${Math.round(t)}%.`)
-    }
-    // Approach
-    if (vs.approach !== undefined) {
-      add('approach', -vs.approach, `Strokes gained says you lose ${Math.abs(vs.approach).toFixed(1)} a round on approach shots to ${sgName}.`)
-    } else if (p.girPct !== undefined) {
-      const t = typicalStat('girPct', level)
-      add('approach', ((t - p.girPct) / 100) * 18 * 0.4, `You hit ${Math.round(p.girPct)}% of greens; ${sgName} hits about ${Math.round(t)}%.${p.greenSide ? ` Misses lean ${p.greenSide}.` : ''}`)
-    }
-    // Off the tee
-    if (vs.offTee !== undefined) {
-      add('offTee', -vs.offTee, `Strokes gained says you lose ${Math.abs(vs.offTee).toFixed(1)} a round off the tee to ${sgName}.`)
-    } else if (p.fairwayPct !== undefined) {
-      const t = typicalStat('fairwayPct', level)
-      add('offTee', ((t - p.fairwayPct) / 100) * 14 * 0.25, `You hit ${Math.round(p.fairwayPct)}% of fairways; ${sgName} hits about ${Math.round(t)}%.${p.fairwaySide ? ` Most misses go ${p.fairwaySide}.` : ' You miss both ways.'}`)
-    }
+  const sg = p.sgPerRound ?? {}
+  const typicalSG = typicalAtLevel(goal)
+  const goalName = `a typical ${goal} handicap`
+  const t = (k: BenchKey) => typicalStat(k, goal)
+  const add = (area: PracticeArea, strokes: number, why: string) =>
+    items.push({ area, title: AREA_TITLE[area], why, strokes: round1(strokes), drills: DRILLS[area] })
+  const missedGreens = 18 * (1 - (p.girPct ?? typicalStat('girPct', level)) / 100)
+  const fromSG = (k: SGCategory, what: string) => {
+    const lost = typicalSG[k] - sg[k]!
+    add(k, lost, lost > 0
+      ? `Strokes gained: you lose about ${round1(lost)} a round ${what} compared with ${goalName}.`
+      : `Strokes gained: ${what} you\u2019re already as good as ${goalName}.`)
   }
 
-  // Better than your level everywhere: still practice the weakest part.
-  items.sort((a, b) => (b.strokes ?? -99) - (a.strokes ?? -99))
-
-  const extra: Omit<PracticeFocus, 'minutes'>[] = []
-  if (p.greenDepth === 'short') {
-    extra.push({ area: 'distance', title: AREA_TITLE.distance, why: 'Most of your missed greens come up short. Knowing your real carry fixes more of those than a better swing.', drills: DRILLS.distance })
+  // Putting and the short game share the extra putts when that's all there is.
+  let puttShare = 0
+  if (sg.putting !== undefined) {
+    fromSG('putting', 'on the greens')
+  } else if (p.threePuttPct !== undefined) {
+    const lost = ((p.threePuttPct - t('threePuttPct')) / 100) * 18
+    add('putting', Math.max(0, lost), lost > 0
+      ? `You three-putt ${Math.round(p.threePuttPct)}% of holes; ${goalName} three-putts about ${Math.round(t('threePuttPct'))}%.`
+      : `You three-putt only ${Math.round(p.threePuttPct)}% of holes, which is fine. Your extra putts come after chips that finish too far away.`)
+  } else if (p.puttsPerRound !== undefined) {
+    const extra = p.puttsPerRound - t('puttsPerRound')
+    // With 2 or 3 greens hit, most first putts come after a chip.
+    puttShare = extra > 0 ? extra / 2 : 0
+    add('putting', extra / 2, `You average ${p.puttsPerRound} putts a round; ${goalName} takes about ${t('puttsPerRound').toFixed(1)}. With few greens hit, many of those follow a chip, so putting and chipping share the blame.`)
   }
+
+  if (sg.shortGame !== undefined) {
+    fromSG('shortGame', 'around the green')
+  } else if (p.upDownPct !== undefined && p.upDownChances >= 10) {
+    add('shortGame', ((t('upDownPct') - p.upDownPct) / 100) * missedGreens, `You get up and down ${Math.round(p.upDownPct)}% of the time; ${goalName} manages about ${Math.round(t('upDownPct'))}%.`)
+  } else if (puttShare > 0) {
+    add('shortGame', puttShare, 'Your extra putts mostly start from chips that finish too far from the hole. Getting chips inside 6 feet saves putts too.')
+  }
+
+  // Short misses get their own focus, with the strokes they cost.
+  const shortMisses = p.greenShort ?? 0
+  const longMisses = p.greenLong ?? 0
+  const shortShare = shortMisses + longMisses >= 12 ? shortMisses / (shortMisses + longMisses) : undefined
+  const shortCost = shortShare !== undefined && shortShare > 0.55 ? (shortShare - 0.5) * missedGreens * 0.3 : 0
+
+  if (sg.approach !== undefined) {
+    fromSG('approach', 'on approach shots')
+  } else if (p.girPct !== undefined) {
+    add('approach', ((t('girPct') - p.girPct) / 100) * 18 * missedGreenStrokes(level), `You hit ${Math.round(p.girPct)}% of greens; ${goalName} hits about ${Math.round(t('girPct'))}%.${p.greenSide ? ` Misses lean ${p.greenSide}.` : ''}`)
+  }
+  if (shortCost > 0) {
+    add('distance', shortCost, `${Math.round(shortShare! * 100)}% of your missed greens are short (${shortMisses} short, ${longMisses} long). Most of those are club choice, not swing: take one more club.`)
+  }
+
+  if (sg.offTee !== undefined) {
+    fromSG('offTee', 'off the tee')
+  } else if (p.fairwayPct !== undefined) {
+    const pen = p.penaltiesPerRound
+    const bothWays = !p.fairwaySide && (p.fairwayMisses ?? 0) >= 20
+    add(
+      'offTee',
+      ((t('fairwayPct') - p.fairwayPct) / 100) * 14 * 0.25 + (pen !== undefined ? Math.max(0, pen - 1) : 0),
+      `You hit ${Math.round(p.fairwayPct)}% of fairways; ${goalName} hits about ${Math.round(t('fairwayPct'))}%.${p.fairwaySide ? ` Most misses go ${p.fairwaySide}.` : bothWays ? ' You miss both ways.' : ''}${pen !== undefined && pen >= 1 ? ` You also average ${round1(pen)} penalty strokes a round.` : ''}`,
+    )
+  }
+
   const gap = wedgeGap(p.bag)
-  if (gap) extra.push({ area: 'wedges', title: AREA_TITLE.wedges, why: gap, drills: DRILLS.wedges })
+  if (gap) items.push({ area: 'wedges', title: AREA_TITLE.wedges, why: gap, drills: DRILLS.wedges })
   const loose = p.clubs.find((c) => c.count >= 8 && c.average > 0 && c.distanceSpread / c.average > 0.12 && clubCode(c.name) !== 'driver')
   if (loose) {
-    const extraWhy = ` Your ${loose.name} varies by about ${Math.round(loose.distanceSpread)} yd shot to shot.`
     const appr = items.find((i) => i.area === 'approach')
-    if (appr) appr.why += extraWhy
+    if (appr) appr.why += ` Your ${loose.name} varies by about ${Math.round(loose.distanceSpread)} yd shot to shot.`
   }
 
-  // Up to three: the biggest stroke losses, then the extras.
-  const chosen = [...items.filter((i) => (i.strokes ?? 0) > 0.3), ...extra, ...items.filter((i) => !((i.strokes ?? 0) > 0.3))].slice(0, 3)
-  const weights = chosen.map((c, i) => Math.max(c.strokes ?? 0, 0.5) + (i === 0 ? 0.5 : 0))
-  const total = weights.reduce((a, b) => a + b, 0)
-  const focus = chosen.map((c, i) => ({ ...c, minutes: Math.max(10, Math.round(((weights[i] / total) * sessionMinutes) / 5) * 5) }))
+  // Biggest losses first; a wedge gap or a part already at your goal comes after.
+  items.sort((a, b) => (b.strokes ?? 0) - (a.strokes ?? 0))
+  const chosen = items.slice(0, 3).map((c) => ((c.strokes ?? 0) > MEANINGFUL ? c : { ...c, strokes: undefined, title: `${c.title}: keep it sharp` }))
+  const focus = splitMinutes(chosen, sessionMinutes)
 
-  const basis =
-    level === undefined
-      ? 'Import your 18Birdies rounds or finish three rounds here to compare with golfers at your handicap.'
-      : Object.keys(vs).length
-        ? `Compared with a typical ${level} handicap, using strokes gained from rounds played in the app.`
-        : `Compared with a typical ${level} handicap (Shot Scope averages), from your last ${p.rounds} rounds. Stroke values are rough.`
-  return { level, focus, basis }
+  const basis = Object.keys(sg).length
+    ? `Compared with ${goalName}, about 5 shots better than you, using strokes gained from rounds played in the app.`
+    : `Compared with ${goalName}, about 5 shots better than you (Shot Scope averages), from your last ${p.rounds} rounds. Stroke values are rough.`
+  return { level, goal, focus, basis }
+}
+
+/** Splits the session by strokes, at least 10 minutes each, in 5s that add up to the whole. */
+function splitMinutes(chosen: Omit<PracticeFocus, 'minutes'>[], total: number): PracticeFocus[] {
+  if (!chosen.length) return []
+  const weights = chosen.map((c, i) => Math.max(c.strokes ?? 0, 0.5) + (i === 0 ? 0.5 : 0))
+  const sum = weights.reduce((a, b) => a + b, 0)
+  const mins = weights.map((w) => Math.max(10, Math.round(((w / sum) * total) / 5) * 5))
+  // Make them add up, taking from or giving to the biggest.
+  const diff = total - mins.reduce((a, b) => a + b, 0)
+  mins[0] = Math.max(10, mins[0] + diff)
+  return chosen.map((c, i) => ({ ...c, minutes: mins[i] }))
 }
 
 /** A gap of more than 20 yards between wedges, or nothing below the shortest one for half swings. */

@@ -59,19 +59,31 @@ describe('practice plan', () => {
     const p = practicePlan({ ...base, puttsPerRound: 37, girPct: 10, fairwayPct: 44 })
     expect(p.focus[0].area).toBe('putting')
     expect(p.focus[0].why).toContain('37 putts')
-    expect(p.focus.reduce((a, f) => a + f.minutes, 0)).toBeGreaterThanOrEqual(55)
+    expect(p.focus.reduce((a, f) => a + f.minutes, 0)).toBe(60)
+    // Putts alone can't say whether putting or chipping is at fault, so they share.
+    expect(p.focus[1].area).toBe('shortGame')
     expect(p.focus.every((f) => f.drills.length >= 2)).toBe(true)
   })
   it('prefers strokes gained when there is enough of it', () => {
-    const p = practicePlan({ ...base, puttsPerRound: 40, sgVsLevel: { putting: 0.5, approach: -2.1 } })
+    const p = practicePlan({ ...base, puttsPerRound: 40, sgPerRound: { putting: -1.0, approach: -9.3 } })
     expect(p.focus[0].area).toBe('approach')
     expect(p.focus[0].strokes).toBe(2.1)
     expect(p.basis).toContain('strokes gained')
   })
   it('adds a carry check when greens are missed short, and wedge gaps', () => {
     const bag = defaultBag().map((c) => (c.name === 'LW' ? { ...c, enabled: false } : c.name === 'SW' ? { ...c, carry: 75 } : c))
-    const p = practicePlan({ ...base, puttsPerRound: 33, girPct: 30, fairwayPct: 60, greenDepth: 'short', bag })
-    expect(p.focus.map((f) => f.area)).toEqual(['distance', 'wedges', 'offTee'])
+    const p = practicePlan({ ...base, puttsPerRound: 33, girPct: 30, fairwayPct: 60, greenDepth: 'short', greenShort: 30, greenLong: 6, bag })
+    expect(p.focus.map((f) => f.area)).toEqual(['distance', 'wedges', 'putting'])
+    expect(p.focus[2].title).toBe('Putting: keep it sharp')
+  })
+  it('does not blame putting when you rarely three-putt', () => {
+    const p = practicePlan({ ...base, threePuttPct: 8, upDownPct: 15, upDownChances: 40, girPct: 10 })
+    expect(p.focus[0].area).toBe('shortGame')
+    expect(p.focus.find((f) => f.area === 'putting')?.why).toContain('which is fine')
+  })
+  it('never lets typical numbers go below something believable', () => {
+    expect(typicalStat('girPct', 40)).toBe(3)
+    expect(typicalStat('upDownPct', 70)).toBe(15)
   })
   it('asks for rounds when there is no handicap', () => {
     const p = practicePlan({ ...base, index: undefined })

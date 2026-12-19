@@ -25,6 +25,8 @@ export interface CaddyContext {
   fairways: MissCounts & { pct?: number; side?: Side }
   greens: MissCounts & { pct?: number; side?: Side; depth?: Depth }
   puttsPerRound?: number
+  /** Penalty strokes a round, from recent app rounds with penalties entered. */
+  penaltiesPerRound?: number
   short: ShortGame
   sg: SGSummary
   bag: Club[]
@@ -55,11 +57,19 @@ export function caddyContext(d: AppData): CaddyContext {
     fairways: { ...fw, pct: pct(fw), side: missSide(fw) },
     greens: { ...gr, pct: pct(gr), side: missSide(gr), depth: missDepth(gr) },
     puttsPerRound: scoring(full).puttsPerRound,
+    penaltiesPerRound: penalties(recentApp),
     short: t.short,
     sg: t.sg,
     bag: d.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => b.carry - a.carry),
     clubs: clubStats(d.shots, d.bag),
   }
+}
+
+/** Penalties a round, only from full rounds where some were entered (an empty box isn't a zero). */
+function penalties(rounds: { scores: { penalties?: number }[] }[]): number | undefined {
+  const with18 = rounds.filter((r) => r.scores.length === 18 && r.scores.some((s) => s.penalties !== undefined))
+  if (with18.length < 3) return undefined
+  return with18.reduce((a, r) => a + r.scores.reduce((b, s) => b + (s.penalties ?? 0), 0), 0) / with18.length
 }
 
 export function practiceInput(c: CaddyContext): PracticeInput {
@@ -75,7 +85,11 @@ export function practiceInput(c: CaddyContext): PracticeInput {
     threePuttPct: c.short.puttHoles >= 18 ? (c.short.threePutts / c.short.puttHoles) * 100 : undefined,
     upDownPct: c.short.upDownChances >= 10 ? (c.short.upDowns / c.short.upDownChances) * 100 : undefined,
     upDownChances: c.short.upDownChances,
-    sgVsLevel: c.sg.vsLevel,
+    sgPerRound: c.sg.perRound,
+    fairwayMisses: c.fairways.left + c.fairways.right,
+    greenShort: c.greens.short,
+    greenLong: c.greens.long,
+    penaltiesPerRound: c.penaltiesPerRound,
     bag: c.bag,
     clubs: c.clubs,
   }
