@@ -66,17 +66,19 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
 
   return (
     <div className="page">
-      <h1 className="large-title">New Round</h1>
+      <header className="page-head">
+        <h1 className="large-title">New Round</h1>
+        {has18 && (
+          <div className="segmented compact head-seg" role="group" aria-label="Number of holes">
+            {([18, 9] as const).map((n) => (
+              <button key={n} type="button" aria-pressed={holesCount === n} onClick={() => setLength(n)}>
+                {n} Holes
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
       <BackupNudge />
-      {has18 && (
-        <div className="segmented" role="group" aria-label="Number of holes">
-          {([18, 9] as const).map((n) => (
-            <button key={n} type="button" aria-pressed={holesCount === n} onClick={() => setLength(n)}>
-              {n} Holes
-            </button>
-          ))}
-        </div>
-      )}
       <div className="group">
         <label className="row-item">
           <span>Course</span>
