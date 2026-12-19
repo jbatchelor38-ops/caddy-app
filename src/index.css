@@ -365,6 +365,11 @@ input, select { font-size: 17px; }
   .app.on-map .maplibregl-ctrl-bottom-right { top: auto; bottom: 0; right: 400px; }
 }
 
+/* Wide windows (a computer, a tablet sideways): keep pages centred in the window. */
+@media (orientation: landscape) and (min-width: 1100px) {
+  .page { padding-right: calc(100px + env(safe-area-inset-right)); max-width: 860px; }
+}
+
 /* Backup reminder */
 .nudge { margin-bottom: 16px; }
 .nudge p { margin: 0; font-size: 15px; line-height: 1.35; }

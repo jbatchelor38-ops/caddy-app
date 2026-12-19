@@ -72,7 +72,8 @@ export default function App() {
           {TABS.map(([id, label, icon]) => (
             <button key={id} aria-current={tab === id && !courses && !game ? 'page' : undefined} onClick={() => go(id)}>
               {icon}
-              <span>{label}</span>
+              {/* With no round going, the first tab starts one. */}
+              <span>{id === 'hole' && !inRound ? 'Play' : label}</span>
             </button>
           ))}
         </nav>
