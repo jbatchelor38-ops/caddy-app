@@ -516,3 +516,5 @@ button.tile:active { opacity: 0.6; }
 .chart-legend i.line { width: 16px; height: 2px; background: var(--green); }
 :root { --chart-dot: #8e8e93; }
 :root[data-theme='dark'] { --chart-dot: #8e8e93; }
+.sc td.over { color: var(--red-text); }
+.sc abbr { text-decoration: none; }

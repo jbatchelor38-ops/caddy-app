@@ -125,3 +125,78 @@ export function strokesTable(course: Course, index: number): StrokesRow[] {
     return { label, holes, strokes }
   })
 }
+
+export interface HoleAverage {
+  number: number
+  par: number
+  /** Stroke index from the card: 1 is the hardest. */
+  handicap?: number
+  played: number
+  average?: number
+  toPar?: number
+  best?: number
+  /** Share of times at par or better, 0-100. */
+  parOrBetter?: number
+  /** Share of times at double bogey or worse, 0-100. */
+  doubles?: number
+}
+
+export interface NineAverage {
+  index: number
+  name: string
+  par: number
+  /** Times all nine holes were scored. */
+  rounds: number
+  average?: number
+  best?: number
+  holes: HoleAverage[]
+}
+
+const tenth = (v: number) => Math.round(v * 10) / 10
+
+/**
+ * How each nine and each hole of a course has gone in rounds played in the
+ * app (imported rounds don't say which nines or holes they were).
+ */
+export function courseAverages(d: AppData, courseId: string): NineAverage[] {
+  const course = d.courses.find((c) => c.id === courseId)
+  if (!course) return []
+  const scores = course.nines.map((n) => n.holes.map(() => [] as number[]))
+  const totals = course.nines.map(() => [] as number[])
+  for (const r of d.rounds) {
+    if (!r.finishedAt || r.courseId !== courseId) continue
+    r.nineOrder.forEach((n, k) => {
+      const nine = course.nines[n]
+      if (!nine) return
+      const got = nine.holes.map((_, h) => r.scores[k * 9 + h]?.strokes)
+      got.forEach((s, h) => {
+        if (s && s > 0) scores[n][h].push(s)
+      })
+      if (got.every((s) => s && s > 0)) totals[n].push(got.reduce((a: number, s) => a + s!, 0))
+    })
+  }
+  return course.nines.map((nine, n) => ({
+    index: n,
+    name: nine.name,
+    par: nine.holes.reduce((a, h) => a + h.par, 0),
+    rounds: totals[n].length,
+    average: totals[n].length ? tenth(totals[n].reduce((a, v) => a + v, 0) / totals[n].length) : undefined,
+    best: totals[n].length ? Math.min(...totals[n]) : undefined,
+    holes: nine.holes.map((hole, h) => {
+      const s = scores[n][h]
+      const share = (f: (v: number) => boolean) => Math.round((s.filter(f).length / s.length) * 100)
+      const average = s.length ? tenth(s.reduce((a, v) => a + v, 0) / s.length) : undefined
+      return {
+        number: hole.number,
+        par: hole.par,
+        handicap: hole.handicap,
+        played: s.length,
+        average,
+        toPar: average !== undefined ? tenth(average - hole.par) : undefined,
+        best: s.length ? Math.min(...s) : undefined,
+        parOrBetter: s.length ? share((v) => v <= hole.par) : undefined,
+        doubles: s.length ? share((v) => v >= hole.par + 2) : undefined,
+      }
+    }),
+  }))
+}

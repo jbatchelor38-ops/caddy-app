@@ -3,7 +3,7 @@ import { starHillCourse } from '../data/starHill'
 import { byYear, niceTicks, recentChange, rollingAverage } from '../domain/trends'
 import type { PastRound } from '../domain/types'
 import { defaults } from '../state/data'
-import { allRounds, full18, ninePoints, puttPoints, scorePoints, strokesTable } from '../state/stats'
+import { allRounds, courseAverages, full18, ninePoints, puttPoints, scorePoints, strokesTable } from '../state/stats'
 
 const day = 86_400_000
 const pts = (vals: number[]) => vals.map((value, i) => ({ at: i * day, value }))
@@ -101,5 +101,28 @@ describe('strokes table', () => {
     expect(rows[0].holes).toBe(18)
     expect(rows[3].holes).toBe(9)
     expect(rows[3].strokes.White).toBeTypeOf('number')
+  })
+})
+
+describe('course averages', () => {
+  it('average each nine and hole from finished app rounds, by the nines actually played', () => {
+    const d = defaults()
+    const c = starHillCourse()
+    d.courses = [c]
+    const round = (id: string, nineOrder: number[], over: number, finished = true) => ({
+      id, courseId: c.id, courseName: 'Star Hill', nineOrder, tee: 'White', startedAt: 0, finishedAt: finished ? 1 : undefined, current: 0,
+      scores: nineOrder.flatMap((n) => c.nines[n].holes.map((h) => ({ strokes: h.par + over }))),
+    })
+    // Pines then Sands: Pines' holes are scores 0-8 of that round.
+    d.rounds = [round('a', [0, 1], 1), round('b', [1, 2], 0), round('c', [0, 1], 2, false)] as never
+    const [lakes, pines, sands] = courseAverages(d, c.id)
+    expect(lakes.rounds).toBe(1)
+    expect(lakes.average).toBe(lakes.par + 9)
+    expect(pines.rounds).toBe(2)
+    expect(pines.average).toBe(pines.par + 4.5)
+    expect(pines.best).toBe(pines.par)
+    expect(pines.holes[0]).toMatchObject({ played: 2, toPar: 0.5, parOrBetter: 50, doubles: 0 })
+    expect(sands.holes[0].toPar).toBe(0)
+    expect(courseAverages(d, 'nope')).toEqual([])
   })
 })

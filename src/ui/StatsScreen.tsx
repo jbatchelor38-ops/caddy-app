@@ -4,6 +4,7 @@ import { allRounds, fairwayPoints, full18, greenPoints, ninePoints, puttPoints, 
 import { useStore } from '../state/store'
 import { tracking } from '../state/tracking'
 import { ChevronLeft } from './icons'
+import { CourseAverages } from './CourseAverages'
 import { LineChart } from './LineChart'
 
 /** Golfers write a plus handicap with a plus sign: +1.2, not -1.2. */
@@ -132,6 +133,10 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
           </div>
         </>
       )}
+
+      {data.courses
+        .filter((c) => data.rounds.some((r) => r.finishedAt && r.courseId === c.id))
+        .map((c) => <CourseAverages key={c.id} data={data} courseId={c.id} name={c.name} />)}
 
       {hcp.index !== undefined &&
         rated.map((course) => {
