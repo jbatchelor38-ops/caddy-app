@@ -7,6 +7,19 @@ export interface GreenPoints {
   back?: LngLat
 }
 
+export type HazardKind = 'water' | 'bunker' | 'trees' | 'ob'
+
+/**
+ * Trouble on a hole, mapped with one or two taps: where it starts and where
+ * it ends, as you'd walk past it. One tap is a spot (a pot bunker, a tree).
+ */
+export interface Hazard {
+  id: string
+  kind: HazardKind
+  a: LngLat
+  b?: LngLat
+}
+
 export interface Hole {
   number: number
   par: number
@@ -15,6 +28,7 @@ export interface Hole {
   yards?: Record<string, number>
   tee?: LngLat
   green: GreenPoints
+  hazards?: Hazard[]
 }
 
 export interface Nine {
@@ -136,4 +150,6 @@ export interface PastRound {
   greens?: MissCounts
   putts?: number
   handicap?: number
+  /** When it was imported into the app. */
+  importedAt?: number
 }

@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import type { Hole, LngLat } from '../domain/types'
-import { greenMiddle, yardsBetween } from '../geo/geo'
+import type { Club, Hole, LngLat } from '../domain/types'
+import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import { elevationKey, elevations } from '../platform/elevation'
 import { useLive } from './live'
-import { clubStats, fairwayCounts, greenCounts, missDepth, missSide } from '../domain/learning'
+import { clubStats, fairwayCounts, greenCounts, missDepth, missSide, realLateral, statsForClub } from '../domain/learning'
+import { aimSide, playsLike } from '../domain/playsLike'
+import { hazardsInPlay, planShot } from '../domain/strategy'
+import type { HazardRead, ShotPlan } from '../domain/strategy'
 import { caddyAdvice, holeView } from './round'
 import { useStore } from './store'
 
@@ -68,7 +71,46 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   }, [data.shots, data.bag, data.history, data.rounds])
 
   const result = caddyAdvice(data, view, player, loc.quality, target, { weather, fromFt, toFt, preferLonger: learned.shortOfGreens })
-  return { ...result, learned }
+
+  // Trouble ahead, with what it takes to reach and clear it today.
+  const middle = greenMiddle(view.hole.green)
+  const ready = loc.quality === 'good' && !result.farAway && player && middle ? { player, middle } : undefined
+  const hazards: HazardRead[] = ready
+    ? hazardsInPlay(view.hole.hazards, ready.player, ready.middle).map((r) => {
+        if (!weather || (!s.useWind && !s.useTemperature)) return r
+        const shotBearingDeg = bearingBetween(ready.player, ready.middle)
+        const use = { wind: s.useWind, temperature: s.useTemperature, elevation: false }
+        const plays = (yards: number) => playsLike({ yards, shotBearingDeg, weather, use }).playsLike
+        const reachPlays = plays(r.reach)
+        const clearPlays = plays(r.clear)
+        return Math.abs(clearPlays - r.clear) >= 3 ? { ...r, reachPlays, clearPlays } : r
+      })
+    : []
+
+  /** Where to aim with this club, and why. None once you've tapped your own target, or near the green. */
+  const planFor = (club: Club | undefined): ShotPlan | undefined => {
+    const kind = result.advice?.kind
+    if (!ready || !club || target || kind === 'putt' || kind === 'pitch' || !kind) return undefined
+    const approach = kind !== 'driver' && kind !== 'layup'
+    const pl = result.playsLike
+    const side = pl ? aimSide(pl) : undefined
+    const windAim = side && pl?.driftYards ? (side === 'right' ? pl.driftYards : -pl.driftYards) : 0
+    return planShot({
+      from: ready.player,
+      green: ready.middle,
+      club,
+      carries: result.clubInWind?.club.id === club.id ? result.clubInWind.carries : undefined,
+      approach,
+      hazards,
+      bag: data.bag,
+      clubMiss: approach ? realLateral(statsForClub(learned.stats, club)) : undefined,
+      teeMiss: !approach && result.onTee ? learned.teeMiss : undefined,
+      windAim,
+      fmt: (y) => (s.units === 'yards' ? `${Math.round(y)} yd` : `${Math.round(y * 0.9144)} m`),
+    })
+  }
+
+  return { ...result, learned, hazards, planFor, plan: planFor(result.advice?.club) }
 }
 
 /** Looks up every tee and green on the round's holes, one at a time, so they're ready offline. */

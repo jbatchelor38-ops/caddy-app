@@ -1,6 +1,6 @@
 import { addMissingStarHillNines, starHillCourse } from '../data/starHill'
 import { defaultBag } from '../domain/bag'
-import type { Club, Course, LngLat, MissCounts, PastRound, Round, Settings, Shot } from '../domain/types'
+import type { Club, Course, Hazard, HazardKind, Hole, LngLat, MissCounts, PastRound, Round, Settings, Shot } from '../domain/types'
 
 export interface AppData {
   courses: Course[]
@@ -67,6 +67,28 @@ function validCourse(c: unknown): c is Course {
   )
 }
 
+const HAZARD_KINDS: HazardKind[] = ['water', 'bunker', 'trees', 'ob']
+/** More than any hole has; a file with more is damaged. */
+const MAX_HAZARDS = 40
+
+function cleanHazard(z: unknown): Hazard | undefined {
+  if (!isObj(z) || typeof z.id !== 'string' || z.id.length > 80 || !HAZARD_KINDS.includes(z.kind as HazardKind) || !isLngLat(z.a)) return undefined
+  const h: Hazard = { id: z.id, kind: z.kind as HazardKind, a: z.a as LngLat }
+  if (isLngLat(z.b)) h.b = z.b as LngLat
+  return h
+}
+
+/** Keeps a hole's good parts: a hole from before hazards existed has none. */
+function cleanHole(h: Hole): Hole {
+  const { hazards, ...rest } = h
+  const out: Hole = { ...rest, green: h.green ?? {} }
+  if (Array.isArray(hazards)) {
+    const ok = hazards.slice(0, MAX_HAZARDS).map(cleanHazard).filter((z): z is Hazard => Boolean(z))
+    if (ok.length) out.hazards = ok
+  }
+  return out
+}
+
 function validRound(r: unknown): r is Round {
   return (
     isObj(r) &&
@@ -124,6 +146,7 @@ function cleanPastRound(r: unknown): PastRound | undefined {
   if (putts !== undefined) p.putts = putts
   const handicap = optNum(r.handicap)
   if (handicap !== undefined) p.handicap = handicap
+  if (finite(r.importedAt)) p.importedAt = r.importedAt
   return p
 }
 
@@ -146,7 +169,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     if (ok.length < src.courses.length) dropped.push(`${src.courses.length - ok.length} course(s)`)
     if (ok.length)
       d.courses = ok.map((c) =>
-        addMissingStarHillNines({ ...c, nines: c.nines.map((n) => ({ ...n, holes: n.holes.map((h) => ({ ...h, green: h.green ?? {} })) })) }),
+        addMissingStarHillNines({ ...c, nines: c.nines.map((n) => ({ ...n, holes: n.holes.map(cleanHole) })) }),
       )
   }
   if (Array.isArray(src.rounds)) {

@@ -167,15 +167,30 @@ function Import18() {
   const year = (t?: number) => (t ? new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '')
   const tracked = pending?.history.filter((h) => h.fairways || h.greens || h.putts !== undefined).length ?? 0
 
+  // Already imported: say so, so it's clear the app remembers.
+  const imported = data.history.filter((h) => h.source === '18birdies')
+  const importedShots = data.shots.filter((s) => s.source === '18birdies').length
+  const lastImport = Math.max(0, ...imported.map((h) => h.importedAt ?? 0))
+  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+
   return (
     <>
       <span className="group-label">Import from 18Birdies</span>
-      <p className="footnote">
-        On 18birdies.com/download-account-data, sign in and tap Request My Data. Then pick the
-        18Birdies_archive.json file here. Only your rounds and shots are read, on this phone. Your
-        account details, friends and chats in that file are ignored.
-      </p>
-      <button className="btn-tinted" onClick={() => input.current?.click()}>Choose 18Birdies File</button>
+      {imported.length > 0 ? (
+        <p className="footnote">
+          <b>{imported.length} rounds and {importedShots} shots imported{lastImport ? ` on ${day(lastImport)}` : ''}.</b> They're
+          saved in this app on this device, so there's no need to import again unless you have new
+          rounds to add. Each device (and Safari versus the Home Screen app) keeps its own copy: use
+          Save Backup and Restore to move them.
+        </p>
+      ) : (
+        <p className="footnote">
+          On 18birdies.com/download-account-data, sign in and tap Request My Data. Then pick the
+          18Birdies_archive.json file here. Only your rounds and shots are read, on this phone. Your
+          account details, friends and chats in that file are ignored. You only need to do this once.
+        </p>
+      )}
+      <button className="btn-tinted" onClick={() => input.current?.click()}>{imported.length ? 'Import Newer Rounds' : 'Choose 18Birdies File'}</button>
       <input
         ref={input}
         type="file"

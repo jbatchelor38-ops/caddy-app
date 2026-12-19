@@ -280,6 +280,19 @@ input, select { font-size: 17px; }
 .marker-player { width: 18px; height: 18px; background: var(--blue); border-width: 3px; box-shadow: 0 0 0 8px rgba(10, 132, 255, 0.22); }
 .marker-player.stale { background: #8e8e93; box-shadow: none; }
 .marker-target { width: 24px; height: 24px; background: transparent; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); }
+/* The caddy's aim spot: a yellow ring with a dot, so it can't be mistaken for your own target. */
+.marker-aim { width: 26px; height: 26px; background: radial-gradient(circle, #ffd60a 0 3px, transparent 4px); border: 3px solid #ffd60a; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); }
+.hz { display: inline-block; width: 10px; height: 10px; border-radius: 5px; vertical-align: 1px; border: 1px solid rgba(0, 0, 0, 0.25); }
+.hz-water { background: #2f9bff; }
+.hz-bunker { background: #e8c879; }
+.hz-trees { background: #4caf50; }
+.hz-ob { background: #fff; border-color: #8e8e93; }
+.hazard-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 15px; }
+.hazard-line b { font-variant-numeric: tabular-nums; }
+.hazard-row b { font-family: var(--rounded); font-size: 20px; }
+.hazard-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.hazard-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 6px 4px 12px; border-radius: 18px; background: var(--fill); font-size: 15px; color: var(--label); }
+.hazard-chip button { width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; color: var(--secondary); }
 .line-label {
   background: #fff; color: #000; padding: 3px 10px; border-radius: 13px;
   font-family: var(--rounded); font-weight: 700; font-size: 15px; pointer-events: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);

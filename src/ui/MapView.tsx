@@ -2,7 +2,7 @@ import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef } from 'react'
-import type { GreenPoints, LngLat, Settings } from '../domain/types'
+import type { GreenPoints, Hazard, LngLat, Settings } from '../domain/types'
 import { bearingBetween, greenMiddle } from '../geo/geo'
 
 // MapLibre 6 loads its worker from a separate file; point it at the bundled copy.
@@ -21,7 +21,7 @@ const IMAGERY = {
   },
 } as const
 
-export type MarkerKind = 'tee' | 'front' | 'middle' | 'back' | 'player' | 'target'
+export type MarkerKind = 'tee' | 'front' | 'middle' | 'back' | 'player' | 'target' | 'aim'
 
 export interface MapViewProps {
   holeKey: string
@@ -32,6 +32,11 @@ export interface MapViewProps {
   /** Greys the player dot when the GPS fix is weak or old. */
   playerStale?: boolean
   target?: LngLat
+  /** The caddy's suggested aim spot, when you haven't tapped a target. */
+  aim?: LngLat
+  /** Mapped trouble, and a half-placed one while mapping. */
+  hazards?: Hazard[]
+  draftHazard?: Hazard
   imagery: Settings['imagery']
   /** Labels drawn at the middle of each line segment. */
   playerToTargetLabel?: string
@@ -47,6 +52,7 @@ export function MapView(props: MapViewProps) {
   const onTap = useRef(props.onTap)
   const loaded = useRef(false)
   const pendingLines = useRef<GeoJSON.FeatureCollection>(emptyLines())
+  const pendingHazards = useRef<GeoJSON.FeatureCollection>(emptyLines())
   useEffect(() => {
     onTap.current = props.onTap
   })
@@ -61,9 +67,34 @@ export function MapView(props: MapViewProps) {
         sources: {
           imagery: { type: 'raster', tiles: [...src.tiles], tileSize: 256, maxzoom: src.maxzoom, attribution: src.attribution },
           lines: { type: 'geojson', data: emptyLines() },
+          hazards: { type: 'geojson', data: emptyLines() },
         },
         layers: [
           { id: 'imagery', type: 'raster', source: 'imagery' },
+          // Trouble: a thick coloured band from one end to the other, a dot for a single spot.
+          {
+            id: 'hazard-casing',
+            type: 'line',
+            source: 'hazards',
+            filter: ['==', ['geometry-type'], 'LineString'],
+            layout: { 'line-cap': 'round' },
+            paint: { 'line-color': 'rgba(0,0,0,0.45)', 'line-width': 9 },
+          },
+          {
+            id: 'hazard-lines',
+            type: 'line',
+            source: 'hazards',
+            filter: ['==', ['geometry-type'], 'LineString'],
+            layout: { 'line-cap': 'round' },
+            paint: { 'line-color': HAZARD_COLOR, 'line-width': 6 },
+          },
+          {
+            id: 'hazard-points',
+            type: 'circle',
+            source: 'hazards',
+            filter: ['==', ['geometry-type'], 'Point'],
+            paint: { 'circle-color': HAZARD_COLOR, 'circle-radius': 6, 'circle-stroke-color': 'rgba(0,0,0,0.55)', 'circle-stroke-width': 2 },
+          },
           {
             id: 'lines',
             type: 'line',
@@ -84,6 +115,7 @@ export function MapView(props: MapViewProps) {
     m.on('load', () => {
       loaded.current = true
       ;(m.getSource('lines') as maplibregl.GeoJSONSource | undefined)?.setData(pendingLines.current)
+      ;(m.getSource('hazards') as maplibregl.GeoJSONSource | undefined)?.setData(pendingHazards.current)
     })
     map.current = m
     const placed = markers.current
@@ -137,6 +169,7 @@ export function MapView(props: MapViewProps) {
       ['back', props.green.back],
       ['player', props.player],
       ['target', props.target],
+      ['aim', props.target ? undefined : props.aim],
     ]
     for (const [kind, pos] of wanted) {
       const existing = markers.current.get(kind)
@@ -154,6 +187,24 @@ export function MapView(props: MapViewProps) {
     }
     markers.current.get('player')?.getElement().classList.toggle('stale', Boolean(props.playerStale))
   })
+
+  // Hazards.
+  useEffect(() => {
+    const all = [...(props.hazards ?? []), ...(props.draftHazard ? [props.draftHazard] : [])]
+    pendingHazards.current = {
+      type: 'FeatureCollection',
+      features: all.flatMap((h): GeoJSON.Feature[] => {
+        const props = { kind: h.kind }
+        if (!h.b) return [{ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: h.a } }]
+        return [
+          { type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: [h.a, h.b] } },
+          { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: h.a } },
+          { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: h.b } },
+        ]
+      }),
+    }
+    if (loaded.current) (map.current?.getSource('hazards') as maplibregl.GeoJSONSource | undefined)?.setData(pendingHazards.current)
+  }, [props.hazards, props.draftHazard])
 
   // Lines and labels: player -> target -> green, or player -> green.
   useEffect(() => {
@@ -203,6 +254,17 @@ export function MapView(props: MapViewProps) {
 
   return <div ref={el} className="map" />
 }
+
+/** Water blue, bunker sand, trees green, out of bounds white. */
+const HAZARD_COLOR: maplibregl.ExpressionSpecification = [
+  'match',
+  ['get', 'kind'],
+  'water', '#2f9bff',
+  'bunker', '#f3d99b',
+  'trees', '#7fd856',
+  'ob', '#ffffff',
+  '#ffffff',
+]
 
 function emptyLines(): GeoJSON.FeatureCollection {
   return { type: 'FeatureCollection', features: [] }
