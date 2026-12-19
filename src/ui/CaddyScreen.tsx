@@ -58,7 +58,7 @@ function planSentence(plan: ShotPlan, units: Units): string {
   }
   const lands = `Your ${plan.club} lands about ${d(plan.yards)} from you`
   // It may be a dogleg: say which side, not a spot on the straight line.
-  if (!plan.exact) return n < 3 ? `${lands}.` : `Favour the ${side} side${why}. ${lands}.`
+  if (!plan.exact) return n < 3 ? `${lands}.` : `Favor the ${side} side${why}. ${lands}.`
   const leaves = plan.leaves !== undefined ? `, leaving about ${d(plan.leaves)}` : ''
   const ref = plan.toFairway ? 'your fairway target' : 'the line to the green'
   if (n < 3) return `${lands}${leaves}. Aim at ${plan.toFairway ? 'your fairway target' : 'the green'}${why}.`

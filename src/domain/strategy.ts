@@ -293,7 +293,7 @@ export function planShot(p: PlanInput): ShotPlan {
       push -= Math.sign(p.clubMiss) * Math.min(MAX_MISS_ALLOWANCE, Math.round(Math.abs(p.clubMiss)))
       reasons.push(`your ${p.club.name} misses ${sideWord(p.clubMiss)}`)
     }
-    // Trouble beside the green: favour the other side.
+    // Trouble beside the green: favor the other side.
     const greenside = p.hazards.filter(
       (r) => r.side !== 'across' && r.farAlong >= toGreen - 30 && r.nearAlong <= toGreen + 15 && Math.abs(r.offLine) <= 30,
     )

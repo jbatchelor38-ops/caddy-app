@@ -377,7 +377,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                     {plan && Math.abs(plan.shift) >= 3
                       ? plan.exact
                         ? ` · aim ${units === 'yards' ? Math.abs(plan.shift) : Math.round(Math.abs(plan.shift) * 0.9144)} ${u} ${plan.shift > 0 ? 'right' : 'left'}`
-                        : ` · favour the ${plan.shift > 0 ? 'right' : 'left'}`
+                        : ` · favor the ${plan.shift > 0 ? 'right' : 'left'}`
                       : ''}
                   </span>
                 </p>
