@@ -34,3 +34,14 @@ describe('front and back from a green outline', () => {
     expect(m(g.back)).toBeCloseTo(365, 0)
   })
 })
+
+describe('far from the hole', () => {
+  it('says miles or kilometres instead of a huge yardage', async () => {
+    const { awayText } = await import('../ui/format')
+    const green: [number, number] = [-77.0585, 34.7035]
+    const home: [number, number] = [-77.0585, 34.745] // about 2.9 miles north
+    expect(awayText(home, green, 'yards')).toMatch(/^2\.\d mi away$/)
+    expect(awayText(home, green, 'meters')).toMatch(/^4\.\d km away$/)
+    expect(awayText([-77.0585, 34.9], green, 'yards')).toMatch(/^1\d mi away$/)
+  })
+})
