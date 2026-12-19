@@ -54,6 +54,18 @@ export function pendingShot(d: AppData, round: Round | undefined, hole: number, 
   return last && !last.to && last.hole === hole && now - last.at < PENDING_MS ? last : undefined
 }
 
+/**
+ * The last shot on this hole that has finished, so you can say it was a
+ * mishit right away. Gone once you move to another hole or it gets old.
+ */
+export function lastFinished(d: AppData, round: Round | undefined, hole: number, now = Date.now()): Shot | undefined {
+  if (!round) return undefined
+  const last = d.shots
+    .filter((s) => s.roundId === round.id && s.source === 'app' && s.hole === hole && s.to)
+    .sort((a, b) => b.at - a.at)[0]
+  return last && now - last.at < PENDING_MS ? last : undefined
+}
+
 /** Shots closer than this aren't a shot: you logged twice from the same spot. */
 const MIN_SHOT_YARDS = 5
 /** A shot left unmarked longer than this is given up on. */

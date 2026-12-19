@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { mergeImport, parse18Birdies } from '../data/import18birdies'
 import type { Import18Result } from '../data/import18birdies'
-import { measureShot, rollYards, statsForClub } from '../domain/learning'
+import { KEEP_NEW_SHOTS, measureShot, rollYards, statsForClub } from '../domain/learning'
 import type { ClubStats } from '../domain/learning'
 import type { Club } from '../domain/types'
 import { MIN_SG_HOLES, SG_CATEGORIES } from '../domain/strokesGained'
@@ -12,10 +12,10 @@ import { ChevronLeft } from './icons'
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 
 /** What the caddy has learned from your rounds and shots, shown as tiles under the bag. */
-export function GameTiles({ game }: { game: ReturnType<typeof gameSummary> }) {
+export function GameTiles({ game, onOpenClub }: { game: ReturnType<typeof gameSummary>; onOpenClub: (id: string) => void }) {
   const { data, update } = useStore()
-  // The last "Use N" tap, so it can be taken back.
-  const [changed, setChanged] = useState<{ id: string; name: string; from: number; to: number }>()
+  // The last "Use N" or "Keep N" tap, so it can be taken back.
+  const [changed, setChanged] = useState<{ id: string; name: string; from: number; to: number; kept?: boolean }>()
   const { scoring: sc, fairways, greens } = game
   const fwPct = fairways.tracked ? Math.round((fairways.hit / fairways.tracked) * 100) : undefined
   const girPct = greens.tracked ? Math.round((greens.hit / greens.tracked) * 100) : undefined
@@ -23,6 +23,15 @@ export function GameTiles({ game }: { game: ReturnType<typeof gameSummary> }) {
   const empty = data.shots.length === 0 && data.history.length === 0
   const setCarry = (id: string, carry: number) =>
     update((d) => ({ ...d, bag: d.bag.map((x) => (x.id === id ? { ...x, carry } : x)) }))
+  const setKept = (id: string, kept: Club['kept']) =>
+    update((d) => ({
+      ...d,
+      bag: d.bag.map((x) => {
+        if (x.id !== id) return x
+        const { kept: _old, ...rest } = x
+        return kept ? { ...rest, kept } : rest
+      }),
+    }))
   const suggestions = game.suggestions.filter((s) => s.club.enabled && s.club.id !== changed?.id)
 
   return (
@@ -52,20 +61,41 @@ export function GameTiles({ game }: { game: ReturnType<typeof gameSummary> }) {
 
       {changed && (
         <div className="group sugg-card">
-          <span className="small">Changed your {changed.name} from {changed.from} to {changed.to}.</span>
-          <button className="btn-small" onClick={() => { setCarry(changed.id, changed.from); setChanged(undefined) }}>Undo</button>
+          <span className="small">
+            {changed.kept
+              ? `Kept your ${changed.name} at ${changed.from}. The caddy won't ask again until you log ${KEEP_NEW_SHOTS} more good shots with it.`
+              : `Changed your ${changed.name} from ${changed.from} to ${changed.to}.`}
+          </span>
+          <button
+            className="btn-small"
+            onClick={() => {
+              if (changed.kept) setKept(changed.id, undefined)
+              else setCarry(changed.id, changed.from)
+              setChanged(undefined)
+            }}
+          >Undo</button>
         </div>
       )}
       {suggestions.map((sugg) => (
         <div key={sugg.club.id} className="group sugg-card">
           <span className="small">
-            <b>{sugg.club.name}: carries about {sugg.yards}, not {sugg.club.carry}.</b> From {sugg.stats.count} shots,
-            with {sugg.roll} yd taken off for roll. Were some partial swings? Tap the club above to switch those off first.
+            <b>{sugg.club.name}: carries about {sugg.yards}, not {sugg.club.carry}.</b> Based on the middle of {sugg.stats.count} shots,
+            less {sugg.roll} yd for roll. Bad swings in there? Tap Check Shots and switch off the mishits.
           </span>
-          <button
-            className="btn-small"
-            onClick={() => { setCarry(sugg.club.id, sugg.yards); setChanged({ id: sugg.club.id, name: sugg.club.name, from: sugg.club.carry, to: sugg.yards }) }}
-          >Use {sugg.yards}</button>
+          <span className="sugg-actions">
+            <button
+              className="btn-small"
+              onClick={() => { setCarry(sugg.club.id, sugg.yards); setChanged({ id: sugg.club.id, name: sugg.club.name, from: sugg.club.carry, to: sugg.yards }) }}
+            >Use {sugg.yards}</button>
+            <button
+              className="btn-small quiet"
+              onClick={() => {
+                setKept(sugg.club.id, { carry: sugg.club.carry, shots: sugg.stats.count })
+                setChanged({ id: sugg.club.id, name: sugg.club.name, from: sugg.club.carry, to: sugg.club.carry, kept: true })
+              }}
+            >Keep {sugg.club.carry}</button>
+            <button className="btn-small quiet" onClick={() => onOpenClub(sugg.club.id)}>Check Shots</button>
+          </span>
         </div>
       ))}
 

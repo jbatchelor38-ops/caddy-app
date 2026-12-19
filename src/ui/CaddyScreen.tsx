@@ -6,7 +6,7 @@ import type { ShotPlan } from '../domain/strategy'
 import type { PlaysLike } from '../domain/playsLike'
 import type { Club, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
-import { justLogged, logShot, pendingShot, undoShot } from '../state/game'
+import { justLogged, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
 import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
@@ -14,6 +14,7 @@ import { useCaddy } from '../state/useCaddy'
 import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight } from './icons'
 import { GamePlan, PlanBoundary } from './GamePlan'
+import { LastShot } from './LastShot'
 
 export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCourses: () => void }) {
   const { data } = useStore()
@@ -103,6 +104,8 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
   const middle = greenMiddle(hole.green)
   const show = (to?: [number, number]) => (player && to && !farAway ? `${displayDistance(player, to, units)} ${u}` : '–')
   const good = loc.quality === 'good'
+  // Your last shot here, once measured, so a chunk can be marked as a mishit.
+  const lastShot = lastFinished(data, round, idx + 1)
 
   // Three clubs to choose from: the pick, one shorter and one longer.
   const clubs = data.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => a.carry - b.carry)
@@ -225,6 +228,8 @@ function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
           )}
         </>
       )}
+
+      {lastShot && <LastShot shot={lastShot} units={units} />}
 
       {chosen && good && !farAway && player && !loc.fix?.simulated && pickYards !== undefined && pickYards >= LOG_MIN_YARDS && (
         <LogShot

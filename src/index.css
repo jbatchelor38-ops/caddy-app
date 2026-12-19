@@ -461,6 +461,11 @@ button.tile:active { opacity: 0.6; }
 .pending-shot { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--green-tint); border-radius: 12px; padding: 6px 6px 6px 12px; }
 .pending-shot .btn-small { min-height: 44px; padding: 8px 14px; font-size: 15px; white-space: nowrap; flex-shrink: 0; }
 .pending-shot .btn-small:disabled { opacity: 0.4; }
+.last-shot { background: var(--fill-light); }
+.last-shot .btn-small { background: var(--fill); color: var(--label); }
+.sugg-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.sugg-actions .btn-small { min-height: 44px; }
+.sugg-actions .btn-small.quiet { background: var(--fill); color: var(--label); }
 
 /* Game plan */
 .plan-hole { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 6px; }

@@ -9,12 +9,13 @@ import { useLive } from '../state/live'
 import { BackupNudge } from './Backup'
 import { FAR_AWAY_YARDS, holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
-import { markShot, pendingShot } from '../state/game'
+import { lastFinished, markShot, pendingShot } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { GamePlan, PlanBoundary } from './GamePlan'
+import { LastShot } from './LastShot'
 import { MapView } from './MapView'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
@@ -168,6 +169,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
   const { advice, farAway, playsLike, plan, hazards } = useCaddy(view)
   const pending = pendingShot(data, round, idx + 1)
+  const finished = pending ? undefined : lastFinished(data, round, idx + 1)
 
   // Look up the height of every tee and green in this round while there's
   // signal: once per round, and again when mapping moves a spot.
@@ -439,6 +441,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                   </div>
                 )
               })()}
+              {finished && <LastShot shot={finished} units={units} />}
               <button className="btn-filled" onClick={onAskCaddy}><SparkleIcon size={20} /> Ask Caddy</button>
             </>
           )}
