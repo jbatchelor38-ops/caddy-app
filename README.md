@@ -1,1 +1,50 @@
-# caddy-app
+# Caddy
+
+A personal golf caddy that runs in the phone's browser and installs to the home
+screen (PWA). Phase 1: GPS yardages to the front, middle and back of the green,
+a scorecard, and your club distances.
+
+## What's in phase 1
+
+- **Play**: start a round (pick the nines and tees), see live GPS distances to
+  the back, middle and front of the green, tap anywhere on the satellite map for
+  distance to that spot and from there to the green, and get a club suggestion
+  from your bag. Enter score, putts, fairway and penalties per hole.
+- **Map a hole**: OpenStreetMap only has the outline of Star Hill, so each hole is
+  mapped in the app. Press ✎, pick Tee / Front / Middle / Back, then tap the photo
+  or stand on the spot and press *Use GPS*. Middle is optional.
+- **Practice spot (📍)**: drop a pretend position on the map to try the app at home.
+- **Scorecard**: front/back nine card with score symbols, totals, to par, putts,
+  fairways and greens in regulation. Past rounds are kept.
+- **Bag**: carry distance per club, used for club advice.
+- **Courses**: edit pars and handicaps, rename nines, check OpenStreetMap for
+  hole data (fills only holes you haven't mapped), units, imagery, and
+  backup/restore to a file.
+
+Everything is stored on the phone (IndexedDB). Nothing is sent to a server.
+
+## Develop
+
+```sh
+npm install
+npm run dev      # local dev server
+npm test         # unit tests
+npm run build    # production build in dist/
+```
+
+## Structure
+
+- `src/platform/` adapters for GPS, storage and screen wake lock. A Capacitor
+  build swaps these for native plugins without touching the rest of the app.
+- `src/geo/` distance and green front/back math (Turf).
+- `src/domain/` types, scoring and club advice.
+- `src/data/` the Star Hill scorecard and the OpenStreetMap importer.
+- `src/ui/` screens.
+
+## Data sources
+
+- Satellite photos: Esri World Imagery (default) or USGS imagery (public domain,
+  US only). Esri's terms call for an ArcGIS account key for production use; to
+  be settled before release.
+- Course data: OpenStreetMap (ODbL) via the Overpass API, when available.
+- Star Hill scorecard: public Lakes/Pines listing; check against the club card.

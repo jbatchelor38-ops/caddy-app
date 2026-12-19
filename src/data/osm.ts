@@ -1,0 +1,94 @@
+import { frontBackFromPolygon, metersBetween, pointInRing, polygonCentroid } from '../geo/geo'
+import type { Course, GreenPoints, LngLat } from '../domain/types'
+
+// Public Overpass servers. They are busy at times, so try each in turn.
+const ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+]
+
+export interface OsmElement {
+  type: 'node' | 'way' | 'relation'
+  id: number
+  tags?: Record<string, string>
+  geometry?: { lat: number; lon: number }[]
+}
+
+export interface OsmHole {
+  ref: number
+  par?: number
+  tee: LngLat
+  green: GreenPoints
+}
+
+/** Fetches golf holes and greens within ~1.5 km of the course centre. */
+export async function fetchOsmHoles(course: Course, signal?: AbortSignal): Promise<OsmHole[]> {
+  const [lon, lat] = course.center
+  const d = 0.015
+  const bbox = `${lat - d},${lon - d},${lat + d},${lon + d}`
+  const query = `[out:json][timeout:25];(way["golf"="hole"](${bbox});way["golf"="green"](${bbox}););out geom;`
+  let lastError: unknown
+  for (const url of ENDPOINTS) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        body: new URLSearchParams({ data: query }),
+        signal,
+      })
+      if (!res.ok) throw new Error(`${res.status}`)
+      const json = (await res.json()) as { elements: OsmElement[] }
+      return parseOsm(json.elements)
+    } catch (e) {
+      if (signal?.aborted) throw e
+      lastError = e
+    }
+  }
+  throw new Error(`OpenStreetMap lookup failed (${String(lastError)})`)
+}
+
+export function parseOsm(elements: OsmElement[]): OsmHole[] {
+  const line = (e: OsmElement): LngLat[] => (e.geometry ?? []).map((g) => [g.lon, g.lat])
+  const greens = elements.filter((e) => e.tags?.golf === 'green').map(line)
+  const holes: OsmHole[] = []
+  for (const e of elements) {
+    if (e.tags?.golf !== 'hole') continue
+    const ref = parseInt(e.tags.ref ?? '', 10)
+    const pts = line(e)
+    if (!ref || pts.length < 2) continue
+    const end = pts[pts.length - 1]
+    const approachFrom = pts[pts.length - 2]
+    const ring =
+      greens.find((g) => pointInRing(end, g)) ??
+      greens
+        .map((g) => ({ g, d: metersBetween(end, polygonCentroid(g)) }))
+        .filter((x) => x.d < 60)
+        .sort((a, b) => a.d - b.d)[0]?.g
+    holes.push({
+      ref,
+      par: e.tags.par ? parseInt(e.tags.par, 10) : undefined,
+      tee: pts[0],
+      green: ring ? frontBackFromPolygon(ring, approachFrom) : { middle: end },
+    })
+  }
+  return holes.sort((a, b) => a.ref - b.ref)
+}
+
+/**
+ * Copies OSM positions onto holes that have not been mapped by hand.
+ * Hole refs 1-9 go to the first nine, 10-18 to the second.
+ */
+export function applyOsmHoles(course: Course, osm: OsmHole[]): { course: Course; filled: number } {
+  let filled = 0
+  const nines = course.nines.map((nine, n) => ({
+    ...nine,
+    holes: nine.holes.map((h) => {
+      const match = osm.find((o) => o.ref === n * 9 + h.number) ??
+        (course.nines.length === 1 ? osm.find((o) => o.ref === h.number) : undefined)
+      if (!match || h.tee || h.green.front || h.green.middle || h.green.back) return h
+      filled++
+      return { ...h, tee: match.tee, green: match.green }
+    }),
+  }))
+  return { course: { ...course, nines, updatedAt: Date.now() }, filled }
+}
