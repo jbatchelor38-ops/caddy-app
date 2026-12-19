@@ -28,7 +28,7 @@ export interface Debrief {
   strokes: number
   par: number
   played: number
-  /** Par plus your handicap strokes on these holes, when known. */
+  /** Net par: par plus your handicap strokes on these holes, when known. A good day; most rounds land a few over it. */
   target?: number
   counts: {
     birdies: number
@@ -45,8 +45,8 @@ export interface Debrief {
   leaks: Leak[]
   /** Strokes gained against golfers at your handicap, where enough holes had the details. */
   sg: SGLine[]
-  /** Your best hole against par, hardest first when tied. */
-  best?: { index: number; hole: Hole; strokes: number }
+  /** Your best hole against your par there (par plus your strokes), hardest first when tied. */
+  best?: { index: number; hole: Hole; strokes: number; given: number }
   /** One thing to work on before next time. */
   practice?: string
 }
@@ -59,14 +59,24 @@ export const SG_NAMES: Record<SGCategory, string> = {
 }
 
 const PRACTICE: Record<string, string> = {
-  putting: 'Lag putting: from 30 to 40 feet, try to stop 10 balls in a row within 3 feet. Fewer three-putts is the quickest way to lower scores.',
-  shortGame: 'Chipping: from just off the green, land 20 balls on the fringe and let them roll out. Getting it close saves the most strokes around the green.',
-  approach: 'Approach shots: hit 7 and 8 irons at the middle of a green, not the flag. More greens and fewer big misses follow.',
+  putting: 'Lag putting: from 30 to 40 feet, try to stop every putt inside 3 feet. Fewer three-putts are easy strokes saved.',
+  shortGame: 'Chipping: from just off the green, land 20 balls a yard onto the green and let them roll out. Use the least loft that carries the fringe.',
+  approach: 'Approach shots: take one more club than you think and aim at the middle of the green, not the flag. Most amateur misses come up short.',
   offTee: 'Tee shots: pick a club you keep in play, like your 3 Wood or Hybrid, and practice hitting it at a target.',
   penalties: 'Keeping it in play: on holes with water or out of bounds, take the club in your game plan that stays short or away from it.',
   big: 'After a bad shot, get back in play first: punch out to the fairway instead of the hero shot. That turns triples into bogeys.',
 }
 
+
+/** Your handicap strokes on each hole, hardest holes first (Course Handicap for exactly these holes). */
+function strokesGiven(holes: Hole[], total: number): number[] {
+  const n = holes.length
+  if (!n || total <= 0) return holes.map(() => 0)
+  const order = holes.map((h, i) => ({ i, hcp: h.handicap ?? 99 })).sort((a, b) => a.hcp - b.hcp || a.i - b.i)
+  const rank = new Array<number>(n)
+  order.forEach((o, r) => (rank[o.i] = r))
+  return holes.map((_, i) => Math.floor(total / n) + (rank[i] < total % n ? 1 : 0))
+}
 
 export function debriefRound(p: {
   holes: Hole[]
@@ -97,6 +107,7 @@ export function debriefRound(p: {
   let bigExtra = 0
   let bigHoles = 0
   let best: Debrief['best']
+  const given = strokesGiven(p.holes, p.courseStrokes ?? 0)
   p.holes.forEach((hole, i) => {
     const s = p.scores[i]
     if (!s?.strokes) return
@@ -109,10 +120,12 @@ export function debriefRound(p: {
     else if (d === 0) c.pars++
     else if (d === 1) c.bogeys++
     else c.doubles++
-    // Past double bogey, the extra shots are the ones a better decision saves.
-    if (d >= 3) {
+    // Past net double bogey (the most that counts for a handicap), the extra
+    // shots are the ones a better decision saves.
+    const net = d - given[i]
+    if (net >= 3) {
       bigHoles++
-      bigExtra += d - 2
+      bigExtra += net - 2
     }
     c.penalties += s.penalties ?? 0
     if (s.putts !== undefined && s.putts <= s.strokes) {
@@ -133,15 +146,16 @@ export function debriefRound(p: {
       if (ud) c.upDown.made++
     }
     const hard = (h: Hole) => h.handicap ?? 99
-    if (!best || d < best.strokes - best.hole.par || (d === best.strokes - best.hole.par && hard(hole) < hard(best.hole)))
-      best = { index: i, hole, strokes: s.strokes }
+    const bestNet = best && best.strokes - best.hole.par - best.given
+    if (!best || net < bestNet! || (net === bestNet && hard(hole) < hard(best.hole)))
+      best = { index: i, hole, strokes: s.strokes, given: given[i] }
   })
 
   const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
   const leaks: Leak[] = []
-  if (c.penalties) leaks.push({ title: 'Penalties', strokes: c.penalties, detail: `${plural(c.penalties, 'penalty', 'penalties')}: ${plural(c.penalties, 'stroke')}` })
-  if (extraPutts) leaks.push({ title: 'Three-putts', strokes: extraPutts, detail: `${plural(c.threePutts, 'three-putt')}: ${plural(extraPutts, 'extra stroke')}` })
-  if (bigExtra) leaks.push({ title: 'Big numbers', strokes: bigExtra, detail: `${plural(bigHoles, 'hole')} worse than double bogey: ${plural(bigExtra, 'stroke')} past double` })
+  if (c.penalties) leaks.push({ title: 'Penalties', strokes: c.penalties, detail: 'Water, out of bounds and drops' })
+  if (extraPutts) leaks.push({ title: 'Three-putts', strokes: extraPutts, detail: plural(c.threePutts, 'three-putt') })
+  if (bigExtra) leaks.push({ title: 'Big numbers', strokes: bigExtra, detail: `${plural(bigHoles, 'hole')} past ${p.courseStrokes ? 'net ' : ''}double bogey` })
   leaks.sort((a, b) => b.strokes - a.strokes)
 
   // Strokes gained against golfers at your level, scaled to the holes that had the details.

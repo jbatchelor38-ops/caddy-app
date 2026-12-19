@@ -19,7 +19,7 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
 
   return (
     <>
-      <span className="group-label">Round debrief</span>
+      <h2 className="group-label">Round debrief</h2>
       <div className="group debrief">
         <div className="debrief-head">
           <b>{d.strokes}</b>
@@ -28,7 +28,7 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
             {vsTarget !== undefined && (
               <>
                 <br />
-                {vsTarget < 0 ? `${-vsTarget} better than` : vsTarget === 0 ? 'Right on' : `${vsTarget} over`} your target of {d.target}
+                {vsTarget < 0 ? `${-vsTarget} better than` : vsTarget === 0 ? 'Right on' : `${vsTarget} over`} your net par of {d.target}
               </>
             )}
           </span>
@@ -45,12 +45,12 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
 
       {d.leaks.length > 0 && (
         <>
-          <span className="group-label">Where the strokes went</span>
+          <h2 className="group-label">Where the strokes went</h2>
           <div className="group">
             {d.leaks.map((l) => (
               <div key={l.title} className="row-item">
                 <span className="stack"><span>{l.title}</span><span className="secondary small">{l.detail}</span></span>
-                <b>{l.strokes}</b>
+                <b aria-label={`${l.strokes} ${l.strokes === 1 ? 'stroke' : 'strokes'}`}>+{l.strokes}</b>
               </div>
             ))}
           </div>
@@ -59,7 +59,7 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
 
       {d.sg.length > 0 && (
         <>
-          <span className="group-label">Against a typical {Math.round(d.index ?? 0)} handicap</span>
+          <h2 className="group-label">Against a typical {Math.round(d.index ?? 0)} handicap</h2>
           <div className="group">
             {d.sg.map((l) => (
               <div key={l.category} className="row-item">
@@ -77,6 +77,7 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
           {best && (
             <p>
               <b>Best hole:</b> {nineName(best.index)} {best.hole.number}, {best.strokes} on a par {best.hole.par}
+              {best.given ? ` where you get ${best.given === 1 ? 'a stroke' : `${best.given} strokes`}` : ''}
               {best.hole.handicap && best.hole.handicap <= 6 ? ', one of the hardest holes' : ''}.
             </p>
           )}

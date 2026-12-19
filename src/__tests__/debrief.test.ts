@@ -24,8 +24,15 @@ describe('round debrief', () => {
       ['Three-putts', 3],
       ['Big numbers', 2],
     ])
-    expect(d.leaks[0].detail).toBe('3 penalties: 3 strokes')
+    expect(d.leaks[1].detail).toBe('3 three-putts')
     expect(d.practice).toMatch(/^Keeping it in play/)
+  })
+  it('judges big numbers and the best hole against your net par', () => {
+    // 12 strokes on 9 holes: one on each, two on the 3 hardest.
+    const d = debriefRound({ holes, scores, courseStrokes: 12 })
+    // Hole 4 (9 on a par 5, two strokes) is a net double: it counts as nothing past it.
+    expect(d.leaks.find((l) => l.title === 'Big numbers')).toBeUndefined()
+    expect(d.best?.given).toBeGreaterThan(0)
   })
   it('picks the best hole, the hardest when tied', () => {
     const d = debriefRound({ holes, scores })

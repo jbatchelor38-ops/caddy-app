@@ -394,6 +394,7 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
   }
   .tabbar button { width: 56px; height: 56px; margin: 0 5px; border-radius: 28px; }
   .page { padding-left: calc(100px + env(safe-area-inset-left)); max-width: 760px; }
+  .ask-box { bottom: calc(12px + env(safe-area-inset-bottom)); }
   .hole-bar { left: auto; right: calc(24px + env(safe-area-inset-right)); width: 356px; top: calc(20px + env(safe-area-inset-top)); }
   .sheet {
     left: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); bottom: calc(12px + env(safe-area-inset-bottom));
@@ -495,21 +496,30 @@ button.tile:active { opacity: 0.6; }
 
 /* Caddy tab off the course */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; background: var(--card); color: var(--green-text); font-size: 15px; font-weight: 600; text-align: left; }
+.chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; background: var(--card); color: var(--attack-text, var(--green-text)); font-size: 15px; font-weight: 600; text-align: left; }
+.chips.scroller { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+.chips.scroller .chip { white-space: nowrap; flex: none; }
 .ask-answer .chip { background: var(--green-tint); }
-.ask-box { display: flex; gap: 8px; align-items: center; background: var(--card); border-radius: 24px; padding: 4px 4px 4px 16px; }
+/* Stays just above the tab bar while answers scroll, like a message box. */
+.ask-box {
+  display: flex; gap: 8px; align-items: center; background: var(--card); border-radius: 24px; padding: 4px;
+  position: sticky; bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 8px + env(safe-area-inset-bottom)); z-index: 2;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+}
+.ask-field { flex: 1; min-width: 0; display: flex; padding-left: 12px; cursor: text; }
 .ask-box input { flex: 1; min-width: 0; border: 0; background: none; color: var(--label); min-height: 40px; padding: 0; }
 .ask-box input:focus { outline: none; }
 .ask-box:focus-within { box-shadow: 0 0 0 2px var(--green); }
 .ask-box .btn-small { min-height: 44px; min-width: 64px; border-radius: 22px; }
 .ask-box .btn-small:disabled { opacity: 0.4; }
-.ask-answer { gap: 8px; }
+.ask-answer { gap: 8px; scroll-margin-top: calc(12px + env(safe-area-inset-top)); }
+h2.group-label { margin-top: 6px; margin-bottom: -4px; }
 .ask-q { align-self: flex-end; background: var(--fill-light); border-radius: 14px; padding: 6px 12px; font-size: 15px; color: var(--secondary); max-width: 85%; }
 .ask-text { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
 .ask-lines, .drills { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.4; }
 .practice-card { gap: 8px; }
 .practice-card .card-title { margin: 0; font-size: 18px; }
-.practice-min { font-size: 13px; font-weight: 700; color: var(--green-text); background: var(--green-tint); border-radius: 12px; padding: 4px 10px; white-space: nowrap; }
+.practice-min { font-size: 13px; font-weight: 700; color: var(--attack-text, var(--green-text)); background: var(--green-tint); border-radius: 12px; padding: 4px 10px; white-space: nowrap; }
 .practice-why { margin: 0; font-size: 15px; line-height: 1.4; }
 
 /* Round debrief */

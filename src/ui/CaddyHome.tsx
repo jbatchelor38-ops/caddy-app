@@ -6,13 +6,20 @@ import { caddyContext, practiceInput } from '../state/caddyContext'
 import { useStore } from '../state/store'
 import { SpeakButton } from './Speak'
 
+type Entry = CaddyAnswer & { id: number }
+// Kept while the app is open, so a look at the Bag tab doesn't lose the answer.
+let kept: Entry[] = []
+let nextId = 1
+
 /** The Caddy tab when you're not in a round: ask about your game, and what to practice. */
 export function CaddyHome() {
   const { data } = useStore()
   const ctx = useMemo(() => caddyContext(data), [data])
   const plan = useMemo(() => practicePlan(practiceInput(ctx)), [ctx])
   const suggestions = useMemo(() => suggestedQuestions(data), [data])
-  const [chat, setChat] = useState<CaddyAnswer[]>([])
+  const [chat, setChatState] = useState<Entry[]>(kept)
+  const setChat = (f: (c: Entry[]) => Entry[]) => setChatState((c) => (kept = f(c)))
+  const input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const last = useRef<HTMLDivElement>(null)
 
@@ -26,12 +33,18 @@ export function CaddyHome() {
       a = { question, text: 'I couldn\u2019t answer that one. Try one of the suggestions.' }
     }
     // Keep the last few: it's a quick look-up, not a saved conversation.
-    setChat((c) => [...c, a].slice(-5))
+    setChat((c) => [...c, { ...a, id: nextId++ }].slice(-5))
     setText('')
+    // Put the keyboard away so the answer isn't hidden behind it.
+    input.current?.blur()
+    asked.current = true
   }
+  const asked = useRef(false)
   useEffect(() => {
-    last.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    if (asked.current) last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    asked.current = false
   }, [chat])
+  const latest = chat[chat.length - 1]
 
   return (
     <div className="page">
@@ -42,9 +55,10 @@ export function CaddyHome() {
         </p>
       </header>
 
-      <span className="group-label">Ask your caddy</span>
+      <h2 className="group-label">Ask your caddy</h2>
+      <div className="visually-hidden" role="status">{latest ? [latest.text, ...(latest.lines ?? [])].join(' ') : ''}</div>
       {chat.map((a, i) => (
-        <div key={i} className="card ask-answer" ref={i === chat.length - 1 ? last : undefined} aria-live={i === chat.length - 1 ? 'polite' : undefined}>
+        <div key={a.id} className="card ask-answer" ref={i === chat.length - 1 ? last : undefined}>
           <span className="ask-q">{a.question}</span>
           <p className="ask-text">{a.text}</p>
           {a.lines && a.lines.length > 0 && (
@@ -67,7 +81,9 @@ export function CaddyHome() {
           ask(text)
         }}
       >
+        <label className="ask-field">
         <input
+          ref={input}
           aria-label="Ask about your game"
           placeholder="Ask about your game"
           value={text}
@@ -75,16 +91,15 @@ export function CaddyHome() {
           maxLength={200}
           onChange={(e) => setText(e.target.value)}
         />
+        </label>
         <button className="btn-small" type="submit" disabled={!text.trim()}>Ask</button>
       </form>
-      {chat.length === 0 && (
-        <div className="chips">
-          {suggestions.map((s) => <button key={s} className="chip" onClick={() => ask(s)}>{s}</button>)}
-        </div>
-      )}
+      <div className={chat.length ? 'chips scroller' : 'chips'}>
+        {suggestions.map((s) => <button key={s} className="chip" onClick={() => ask(s)}>{s}</button>)}
+      </div>
       <p className="footnote">Answers come from your own rounds, shots and bag, worked out on this phone.</p>
 
-      <span className="group-label">Practice plan</span>
+      <h2 className="group-label">Practice plan</h2>
       {plan.focus.length === 0 ? (
         <p className="footnote">{plan.basis}</p>
       ) : (
@@ -92,7 +107,7 @@ export function CaddyHome() {
           {plan.focus.map((f, i) => (
             <section key={f.area} className="card practice-card">
               <div className="card-head">
-                <h2 className="card-title">{i + 1}. {f.title}</h2>
+                <h3 className="card-title">{i + 1}. {f.title}</h3>
                 <span className="practice-min">{f.minutes} min</span>
               </div>
               <p className="practice-why">{f.why}</p>
