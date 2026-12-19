@@ -9,6 +9,8 @@ const base = process.env.BASE ?? '/caddy-app/'
 
 const IMAGERY_HOSTS = 'https://server.arcgisonline.com https://basemap.nationalmap.gov'
 const OSM_HOSTS = 'https://overpass-api.de https://overpass.private.coffee'
+// Weather (Open-Meteo) and ground height (USGS) for plays-like distances.
+const CONDITIONS_HOSTS = 'https://api.open-meteo.com https://epqs.nationalmap.gov'
 
 /** Adds a content security policy to the built page (not in dev, where Vite injects inline scripts). */
 function contentSecurityPolicy(): Plugin {
@@ -17,7 +19,7 @@ function contentSecurityPolicy(): Plugin {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${IMAGERY_HOSTS}`,
-    `connect-src 'self' ${IMAGERY_HOSTS} ${OSM_HOSTS}`,
+    `connect-src 'self' ${IMAGERY_HOSTS} ${OSM_HOSTS} ${CONDITIONS_HOSTS}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

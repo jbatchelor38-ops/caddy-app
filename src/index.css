@@ -304,3 +304,4 @@ input, select { font-size: 17px; }
 /* Backup reminder */
 .nudge { margin-bottom: 16px; }
 .nudge p { margin: 0; font-size: 15px; line-height: 1.35; }
+.row-item b.accent { color: var(--green); }

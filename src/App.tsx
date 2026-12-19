@@ -27,7 +27,8 @@ export default function App() {
   useEffect(() => onUpdateReady(setUpdateReady), [])
   if (!ready) return <div className="page">Loading…</div>
 
-  const inRound = Boolean(activeRound(data))
+  const live = activeRound(data)
+  const inRound = Boolean(live)
   const go = (t: Tab) => {
     setCourses(false)
     setTab(t)
@@ -35,7 +36,7 @@ export default function App() {
   const onMap = tab === 'hole' && inRound && !courses
 
   return (
-    <LiveProvider active={inRound}>
+    <LiveProvider active={inRound} center={live?.course.center}>
       <div className={onMap ? 'app on-map' : 'app'}>
         {storageError && <div className="banner warn" role="alert">{storageError}</div>}
         {updateReady && (

@@ -10,7 +10,14 @@ export interface AppData {
   activeRoundId?: string
 }
 
-export const DEFAULT_SETTINGS: Settings = { units: 'yards', keepScreenOn: true, imagery: 'esri' }
+export const DEFAULT_SETTINGS: Settings = {
+  units: 'yards',
+  keepScreenOn: true,
+  imagery: 'esri',
+  useWind: true,
+  useElevation: true,
+  useTemperature: true,
+}
 
 export function defaults(): AppData {
   return {
@@ -95,6 +102,10 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
       units: s.units === 'meters' ? 'meters' : 'yards',
       keepScreenOn: s.keepScreenOn !== false,
       imagery: s.imagery === 'usgs' ? 'usgs' : 'esri',
+      // Added in phase 2: missing from older saves, so default to on.
+      useWind: s.useWind !== false,
+      useElevation: s.useElevation !== false,
+      useTemperature: s.useTemperature !== false,
     }
     if (typeof s.lastBackupAt === 'number' && Number.isFinite(s.lastBackupAt)) d.settings.lastBackupAt = s.lastBackupAt
     if (typeof s.lastBackupSig === 'string') d.settings.lastBackupSig = s.lastBackupSig

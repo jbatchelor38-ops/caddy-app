@@ -1,0 +1,49 @@
+import { useEffect, useSyncExternalStore } from 'react'
+import type { Hole, LngLat } from '../domain/types'
+import { greenMiddle } from '../geo/geo'
+import { elevationKey, elevations } from '../platform/elevation'
+import { useLive } from './live'
+import { caddyAdvice, holeView } from './round'
+import { useStore } from './store'
+
+/**
+ * Ground height at a spot, from the cache, looked up when missing. A spot
+ * has to stay put for `waitMs` first, so a moving GPS dot doesn't fire a
+ * lookup with every step.
+ */
+export function useElevation(p: LngLat | undefined, decimals: 4 | 5, waitMs = 0): number | undefined {
+  const key = p ? elevationKey(p, decimals) : undefined
+  const ft = useSyncExternalStore(
+    elevations.subscribe,
+    () => (key ? elevations.peek(key) : undefined),
+  )
+  useEffect(() => {
+    if (!p || ft !== undefined) return
+    const timer = setTimeout(() => void elevations.get(p, decimals), waitMs)
+    return () => clearTimeout(timer)
+    // The key captures the spot; p itself is a new array on every GPS fix.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ft, decimals, waitMs])
+  return ft
+}
+
+/** The caddy's advice for the hole on screen, with live wind, height and temperature. */
+export function useCaddy(view: ReturnType<typeof holeView>) {
+  const { data } = useStore()
+  const { loc, target, weather } = useLive()
+  const player = loc.fix?.position
+  const aim = target ?? greenMiddle(view.hole.green)
+  const s = data.settings
+  const fromFt = useElevation(s.useElevation && loc.quality === 'good' ? player : undefined, 4, 1500)
+  const toFt = useElevation(s.useElevation ? aim : undefined, 5)
+  return caddyAdvice(data, view, player, loc.quality, target, { weather, fromFt, toFt })
+}
+
+/** Looks up every tee and green on the round's holes, one at a time, so they're ready offline. */
+export async function prefetchHoleHeights(holes: Hole[], signal: AbortSignal): Promise<void> {
+  const spots = holes.flatMap((h) => [h.tee, h.green.front, greenMiddle(h.green), h.green.back]).filter((p): p is LngLat => Boolean(p))
+  for (const p of spots) {
+    if (signal.aborted) return
+    await elevations.get(p, 5)
+  }
+}

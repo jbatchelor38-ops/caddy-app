@@ -64,6 +64,26 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
       </label>
       </div>
 
+      <span className="group-label">Plays-like distance</span>
+      <div className="group">
+        {([
+          ['useWind', 'Wind'],
+          ['useElevation', 'Uphill and downhill'],
+          ['useTemperature', 'Temperature'],
+        ] as const).map(([key, label]) => (
+          <label key={key} className="row-item">
+            <span>{label}</span>
+            <span className="switch">
+              <input type="checkbox" checked={data.settings[key]} onChange={(e) => setSettings({ [key]: e.target.checked })} />
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="footnote">
+        The caddy adjusts its club pick for these. Wind and temperature come from Open-Meteo using the
+        course's location; heights come from the US Geological Survey.
+      </p>
+
       <span className="group-label">Backup</span>
       <p className="footnote">
         Your hole maps, clubs and rounds are saved on this phone only. Save a backup to

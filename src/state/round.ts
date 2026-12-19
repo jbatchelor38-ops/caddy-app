@@ -1,7 +1,9 @@
 import { suggestClub } from '../domain/bag'
+import { playsLike } from '../domain/playsLike'
+import type { PlaysLike, Weather } from '../domain/playsLike'
 import { roundHoles } from '../domain/scoring'
 import type { Course, LngLat, Round } from '../domain/types'
-import { greenMiddle, yardsBetween } from '../geo/geo'
+import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import type { AppData } from './data'
 import type { GpsQuality } from './useLocation'
 
@@ -19,24 +21,55 @@ export function holeView(round: Round, course: Course) {
   return { holes, idx, hole: holes[idx], nineIdx, nine: course.nines[nineIdx] }
 }
 
-/** The caddy's pick for the target, or else the middle of the green. */
+/** Live conditions for plays-like: weather, and ground height at each end of the shot. */
+export interface Conditions {
+  weather?: Weather
+  fromFt?: number
+  toFt?: number
+}
+
+/** Plays-like only matters for a real shot, not a putt or chip. */
+export const PLAYS_LIKE_MIN_YARDS = 30
+
+/**
+ * The caddy's pick for the target, or else the middle of the green. The
+ * club is picked for the plays-like distance when wind, height or
+ * temperature are known; the straight distance is still shown.
+ */
 export function caddyAdvice(
   d: AppData,
   view: ReturnType<typeof holeView>,
   player: LngLat | undefined,
   quality: GpsQuality,
   target: LngLat | undefined,
+  cond: Conditions = {},
 ) {
   const middle = greenMiddle(view.hole.green)
   const toMiddle = player && middle ? yardsBetween(player, middle) : undefined
   const farAway = toMiddle !== undefined && toMiddle > 700
   const onTee = Boolean(player && view.hole.tee && yardsBetween(player, view.hole.tee) < 30)
+  const aim = target ?? middle
   const yards = player && target ? yardsBetween(player, target) : toMiddle
+  const s = d.settings
+  let pl: PlaysLike | undefined
+  if (player && aim && yards !== undefined && yards >= PLAYS_LIKE_MIN_YARDS && !farAway) {
+    pl = playsLike({
+      yards,
+      shotBearingDeg: bearingBetween(player, aim),
+      weather: cond.weather,
+      fromFt: cond.fromFt,
+      toFt: cond.toFt,
+      use: { wind: s.useWind, elevation: s.useElevation, temperature: s.useTemperature },
+    })
+    // Nothing to adjust for (all off, or nothing known yet): no plays-like.
+    if (pl.wind === undefined && pl.elevation === undefined && pl.temperature === undefined) pl = undefined
+  }
+  const pickYards = pl ? pl.playsLike : yards
   const advice =
-    quality === 'good' && !farAway && yards !== undefined
-      ? suggestClub(d.bag, yards, { onTee: onTee && !target })
+    quality === 'good' && !farAway && pickYards !== undefined
+      ? suggestClub(d.bag, pickYards, { onTee: onTee && !target })
       : undefined
-  return { advice, yards, toTarget: Boolean(target), farAway, onTee }
+  return { advice, yards, playsLike: pl, toTarget: Boolean(target), farAway, onTee }
 }
 
 export interface NineChoice {

@@ -84,3 +84,53 @@ describe('backup reminder', () => {
     expect(d.settings.lastBackupSig).toBe('abc')
   })
 })
+
+/**
+ * Everything the live app (before plays-like) can have saved on a phone,
+ * written out the way it sits in storage. An update must keep all of it.
+ */
+function savedBeforePhase2() {
+  const course = oldSavedCourse()
+  return {
+    courses: [{ ...course, nines: [...course.nines, { ...starHillCourse().nines[2] }] }],
+    rounds: [
+      { id: 'r-done', courseId: STAR_HILL_ID, courseName: 'Star Hill', nineOrder: [0, 1], tee: 'White', startedAt: 1, finishedAt: 2, current: 17,
+        scores: [{ strokes: 5, putts: 2, fairway: 'left', penalties: 0 }, { strokes: 3, putts: 1 }] },
+      { id: 'r-live', courseId: STAR_HILL_ID, courseName: 'Star Hill', nineOrder: [2, 0], tee: 'Blue', startedAt: 3, current: 4, scores: [{ strokes: 4 }] },
+    ],
+    bag: [
+      { id: 'club-0', name: 'Driver', carry: 245, enabled: true },
+      { id: 'c-x', name: '4 Hybrid', carry: 192, enabled: false },
+    ],
+    settings: { units: 'yards', keepScreenOn: false, imagery: 'usgs', lastBackupAt: 99, lastBackupSig: 'sig' },
+    activeRoundId: 'r-live',
+  }
+}
+
+describe('updating to plays-like', () => {
+  it('keeps every saved course, round, club and setting', () => {
+    const saved = savedBeforePhase2()
+    const { data, dropped } = sanitize(structuredClone(saved))
+    expect(dropped).toEqual([])
+    expect(data.courses).toEqual(saved.courses)
+    expect(data.rounds).toEqual(saved.rounds)
+    expect(data.bag).toEqual(saved.bag)
+    expect(data.activeRoundId).toBe('r-live')
+    expect(data.settings).toEqual({ ...saved.settings, useWind: true, useElevation: true, useTemperature: true })
+  })
+
+  it('remembers plays-like switches turned off', () => {
+    const saved = { ...savedBeforePhase2(), settings: { ...savedBeforePhase2().settings, useWind: false, useTemperature: false } }
+    const s = sanitize(saved).data.settings
+    expect([s.useWind, s.useElevation, s.useTemperature]).toEqual([false, true, false])
+    // And a second load changes nothing.
+    expect(sanitize(sanitize(saved).data).data).toEqual(sanitize(saved).data)
+  })
+
+  it('reads a backup file saved by the old version', () => {
+    const file = JSON.parse(JSON.stringify({ app: 'caddy', version: 1, savedAt: '2026-12-19T00:00:00Z', data: savedBeforePhase2() }))
+    const { data } = sanitize(file.data)
+    expect(data.courses[0].nines[0].holes[0].tee).toEqual([-77.06, 34.7])
+    expect(data.bag).toHaveLength(2)
+  })
+})
