@@ -172,8 +172,10 @@ export function ClubShots({ club, stats, onBack }: { club: Club; stats: ClubStat
   const s = statsForClub(stats, club)
   return (
     <div className="page">
-      <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Bag</button></div>
-      <h1 className="large-title">{club.name}</h1>
+      <header className="page-head">
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Bag</button></div>
+        <h1 className="large-title">{club.name}</h1>
+      </header>
       {s && s.count > 0 && (
         <div className="tiles">
           <div className="tile"><span>In your bag</span><b>{club.carry || '–'}</b></div>

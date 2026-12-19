@@ -19,8 +19,10 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="page">
-      <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Back</button></div>
-      <h1 className="large-title">Courses</h1>
+      <header className="page-head">
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Back</button></div>
+        <h1 className="large-title">Courses</h1>
+      </header>
       <div className="group">
         {data.courses.map((c) => {
           const all = c.nines.flatMap((n) => n.holes)
@@ -164,8 +166,10 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
 
   return (
     <div className="page">
-      <div className="nav-row"><button className="text-btn" onClick={onClose}><ChevronLeft size={22} /> Courses</button></div>
-      <h1 className="large-title">{course.name}</h1>
+      <header className="page-head">
+        <div className="nav-row"><button className="text-btn" onClick={onClose}><ChevronLeft size={22} /> Courses</button></div>
+        <h1 className="large-title">{course.name}</h1>
+      </header>
       {course.note && <p className="footnote">{course.note}</p>}
       <button className="btn-tinted" onClick={() => void checkOsm()}>Check OpenStreetMap for Hole Maps</button>
       <p className="footnote">Only fills holes you haven't mapped. Map data © OpenStreetMap contributors (ODbL).</p>

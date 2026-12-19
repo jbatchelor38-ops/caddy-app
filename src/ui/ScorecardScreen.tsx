@@ -20,8 +20,10 @@ export function ScorecardScreen() {
   if (!shown) {
     return (
       <div className="page">
-        <h1 className="large-title">Scorecard</h1>
-        <p className="secondary">Start a round on the Hole tab.</p>
+        <header className="page-head">
+          <h1 className="large-title">Scorecard</h1>
+          <p className="secondary">Start a round on the Play tab.</p>
+        </header>
         <PastRounds past={past} courseOf={courseOf} onOpen={setViewId} />
       </div>
     )
@@ -36,21 +38,23 @@ export function ScorecardScreen() {
 
   return (
     <div className="page">
-      {!isActive && (
-        <div className="nav-row"><button className="text-btn" onClick={() => setViewId(undefined)}><ChevronLeft size={22} /> Back</button></div>
-      )}
-      <div className="title-row">
-        <div className="stack">
-          <h1 className="large-title">Scorecard</h1>
-          <span className="secondary">
-            {shown.courseName}, {isActive ? `${shown.tee} tees` : new Date(shown.startedAt).toLocaleDateString()}
-          </span>
+      <header className="page-head">
+        {!isActive && (
+          <div className="nav-row"><button className="text-btn" onClick={() => setViewId(undefined)}><ChevronLeft size={22} /> Back</button></div>
+        )}
+        <div className="title-row">
+          <div className="stack">
+            <h1 className="large-title">Scorecard</h1>
+            <span className="secondary">
+              {shown.courseName}, {isActive ? `${shown.tee} tees` : new Date(shown.startedAt).toLocaleDateString()}
+            </span>
+          </div>
+          <div className="stack end">
+            <span className="to-par">{all.holesPlayed ? toParLabel(all.strokes, all.parPlayed) : '–'}</span>
+            <span className="secondary small">{all.holesPlayed ? `thru ${all.holesPlayed}` : 'no scores yet'}</span>
+          </div>
         </div>
-        <div className="stack end">
-          <span className="to-par">{all.holesPlayed ? toParLabel(all.strokes, all.parPlayed) : '–'}</span>
-          <span className="secondary small">{all.holesPlayed ? `thru ${all.holesPlayed}` : 'no scores yet'}</span>
-        </div>
-      </div>
+      </header>
 
       {isActive && course && <CurrentHole round={shown} course={course} />}
 
