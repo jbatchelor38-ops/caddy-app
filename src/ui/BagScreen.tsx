@@ -1,17 +1,25 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { statsForClub } from '../domain/learning'
 import type { Club } from '../domain/types'
+import { gameSummary } from '../state/game'
 import { newId } from '../state/helpers'
 import { useStore } from '../state/store'
 import { BackupNudge } from './Backup'
 import { ChevronRight } from './icons'
+import { ClubShots, GameTiles } from './MyGame'
+
+/** Fewer good shots than this and a club's tracked average isn't shown. */
+const MIN_FOR_AVERAGE = 3
 
 const AXIS_MIN = 30
 const AXIS_MAX = 280
 const pct = (y: number) => `${(Math.min(Math.max(y, AXIS_MIN), AXIS_MAX) - AXIS_MIN) / (AXIS_MAX - AXIS_MIN) * 100}%`
 
-export function BagScreen({ onCourses, onGame }: { onCourses: () => void; onGame: () => void }) {
+export function BagScreen({ onCourses }: { onCourses: () => void }) {
   const { data, update } = useStore()
   const [editing, setEditing] = useState(false)
+  const [openClub, setOpenClub] = useState<string | undefined>()
+  const game = useMemo(() => gameSummary(data), [data])
   const clubs = data.bag
   const setClubs = (bag: Club[]) => update((d) => ({ ...d, bag }))
   const change = (id: string, patch: Partial<Club>) => setClubs(clubs.map((c) => (c.id === id ? { ...c, ...patch } : c)))
@@ -22,6 +30,15 @@ export function BagScreen({ onCourses, onGame }: { onCourses: () => void; onGame
     ...order.map((id) => clubs.find((c) => c.id === id)).filter((c): c is Club => Boolean(c)),
     ...clubs.filter((c) => !order.includes(c.id)),
   ]
+
+  const shown = sorted.filter((c) => c.enabled)
+  const mine = (c: Club) => {
+    const st = statsForClub(game.stats, c)
+    return st && st.count >= MIN_FOR_AVERAGE ? st : undefined
+  }
+  const anyMine = shown.some((c) => mine(c))
+  const open = data.bag.find((c) => c.id === openClub)
+  if (open) return <ClubShots club={open} stats={game.stats} onBack={() => setOpenClub(undefined)} />
 
   return (
     <div className="page">
@@ -76,27 +93,40 @@ export function BagScreen({ onCourses, onGame }: { onCourses: () => void; onGame
             </span>
             <span className="carry">Yards</span>
           </div>
-          {sorted.filter((c) => c.enabled).map((c) => (
-            <div key={c.id} className="bag-row">
-              <span className="club-name">{c.name}</span>
-              <span className="axis-track bar" aria-hidden="true">
-                <span className="bar-fill" style={{ width: pct(c.carry) }} />
-                <span className="bar-dot" style={{ left: pct(c.carry) }} />
-              </span>
-              <span className="carry">{c.carry || '–'}</span>
+          {shown.map((c) => {
+            const m = mine(c)
+            return (
+              <button
+                key={c.id}
+                className="bag-row"
+                onClick={() => setOpenClub(c.id)}
+                aria-label={`${c.name}: ${c.carry || 'no'} yards in your bag${m ? `, your tracked average ${Math.round(m.average)} from ${m.count} shots` : ''}. Show shots.`}
+              >
+                <span className="club-name">{c.name}</span>
+                <span className="axis-track bar" aria-hidden="true">
+                  <span className="bar-fill" style={{ width: pct(c.carry) }} />
+                  <span className="bar-dot" style={{ left: pct(c.carry) }} />
+                  {m && <span className="bar-mine" style={{ left: pct(m.average) }} />}
+                </span>
+                <span className="carry-stack" aria-hidden="true">
+                  <span className="carry">{c.carry || '–'}</span>
+                  {m && <span className="mine">{Math.round(m.average)}</span>}
+                </span>
+              </button>
+            )
+          })}
+          {anyMine && (
+            <div className="bag-legend">
+              <span><i /> In your bag (carry)</span>
+              <span><i className="mine" /> Your tracked average (with roll)</span>
             </div>
-          ))}
+          )}
         </div>
       )}
 
+      {!editing && <GameTiles game={game} />}
+
       <div className="group spaced">
-        <button className="row-item link" onClick={onGame}>
-          <span className="stack">
-            <span>My Game</span>
-            <span className="secondary small">Your real distances, misses, and 18Birdies import</span>
-          </span>
-          <ChevronRight size={16} />
-        </button>
         <button className="row-item link" onClick={onCourses}>
           <span>Courses &amp; Settings</span>
           <ChevronRight size={16} />
