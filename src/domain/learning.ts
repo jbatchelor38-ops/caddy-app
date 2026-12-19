@@ -64,7 +64,7 @@ export function matchClub(name: string, bag: Club[]): Club | undefined {
   return undefined
 }
 
-const isWedge = (name: string) => /^(pw|gw|sw|lw)$/.test(clubCode(name))
+export const isWedge = (name: string) => /^(pw|gw|sw|lw)$/.test(clubCode(name))
 
 /**
  * Roughly how far a club rolls after it lands, for a mid handicap on firm

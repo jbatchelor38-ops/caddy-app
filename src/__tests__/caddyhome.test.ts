@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest'
+import { defaultBag } from '../domain/bag'
+import { practicePlan, typicalStat } from '../domain/practice'
+import type { PracticeInput } from '../domain/practice'
+import type { Course, MissCounts, PastRound } from '../domain/types'
+import { askCaddy, parseQuestion, suggestedQuestions } from '../state/ask'
+import { caddyContext } from '../state/caddyContext'
+import { defaults } from '../state/data'
+import type { AppData } from '../state/data'
+
+// Made-up data only.
+const miss = (hit: number, left: number, right: number, short: number, long: number, tracked: number): MissCounts => ({ hit, left, right, short, long, tracked })
+
+function pastRound(i: number, over: Partial<PastRound> = {}): PastRound {
+  return {
+    id: `fake:${i}`,
+    source: '18birdies',
+    at: 1_700_000_000_000 + i * 86_400_000,
+    courseName: 'Made-up Links',
+    holeStrokes: Array(18).fill(5),
+    strokes: 96,
+    putts: 36,
+    fairways: miss(6, 2, 6, 0, 0, 14),
+    greens: miss(2, 2, 2, 9, 3, 18),
+    handicap: 24,
+    ...over,
+  }
+}
+
+const course: Course = {
+  id: 'c1',
+  name: 'Made-up Links',
+  center: [-100, 40],
+  tees: ['Blue', 'White'],
+  updatedAt: 1,
+  nines: [
+    { name: 'Oaks', holes: Array.from({ length: 9 }, (_, i) => ({ number: i + 1, par: 4, handicap: i + 1, yards: { White: 350 }, green: {} })) },
+    { name: 'Elms', holes: Array.from({ length: 9 }, (_, i) => ({ number: i + 1, par: 4, handicap: i + 1, green: {} })) },
+  ],
+}
+
+function data(over: Partial<AppData> = {}): AppData {
+  return { ...defaults(), courses: [course], history: Array.from({ length: 25 }, (_, i) => pastRound(i)), ...over }
+}
+
+const base: PracticeInput = { index: 24, rounds: 20, upDownChances: 0, bag: defaultBag(), clubs: [] }
+
+describe('typical stats by handicap', () => {
+  it('reads the published levels and flattens past 20', () => {
+    expect(typicalStat('puttsPerRound', 10)).toBeCloseTo(31.2)
+    expect(typicalStat('girPct', 15)).toBeCloseTo(23)
+    expect(typicalStat('girPct', 30)).toBeCloseTo(5)
+    expect(typicalStat('fairwayPct', 25)).toBeCloseTo(44.25)
+  })
+})
+
+describe('practice plan', () => {
+  it('puts the biggest loss first and splits an hour by it', () => {
+    const p = practicePlan({ ...base, puttsPerRound: 37, girPct: 10, fairwayPct: 44 })
+    expect(p.focus[0].area).toBe('putting')
+    expect(p.focus[0].why).toContain('37 putts')
+    expect(p.focus.reduce((a, f) => a + f.minutes, 0)).toBeGreaterThanOrEqual(55)
+    expect(p.focus.every((f) => f.drills.length >= 2)).toBe(true)
+  })
+  it('prefers strokes gained when there is enough of it', () => {
+    const p = practicePlan({ ...base, puttsPerRound: 40, sgVsLevel: { putting: 0.5, approach: -2.1 } })
+    expect(p.focus[0].area).toBe('approach')
+    expect(p.focus[0].strokes).toBe(2.1)
+    expect(p.basis).toContain('strokes gained')
+  })
+  it('adds a carry check when greens are missed short, and wedge gaps', () => {
+    const bag = defaultBag().map((c) => (c.name === 'LW' ? { ...c, enabled: false } : c.name === 'SW' ? { ...c, carry: 75 } : c))
+    const p = practicePlan({ ...base, puttsPerRound: 33, girPct: 30, fairwayPct: 60, greenDepth: 'short', bag })
+    expect(p.focus.map((f) => f.area)).toEqual(['distance', 'wedges', 'offTee'])
+  })
+  it('asks for rounds when there is no handicap', () => {
+    const p = practicePlan({ ...base, index: undefined })
+    expect(p.focus.map((f) => f.area)).toEqual([])
+    expect(p.basis).toContain('Import')
+  })
+})
+
+describe('ask your caddy', () => {
+  it('works out what is being asked', () => {
+    const d = data()
+    expect(parseQuestion('What club for 150?', d)).toEqual({ kind: 'club', yards: 150 })
+    expect(parseQuestion('how do i play oaks 5', d)).toEqual({ kind: 'hole', courseId: 'c1', nine: 0, hole: 5 })
+    expect(parseQuestion('Elms hole 2?', d)).toEqual({ kind: 'hole', courseId: 'c1', nine: 1, hole: 2 })
+    expect(parseQuestion('how do I play hole 3', d)).toEqual({ kind: 'whichHole', hole: 3 })
+    expect(parseQuestion('What’s my weakest area?', d).kind).toBe('weakest')
+    expect(parseQuestion('what should I practice', d).kind).toBe('practice')
+    expect(parseQuestion('Where do I miss?', d).kind).toBe('misses')
+    expect(parseQuestion('How did my last round go?', d).kind).toBe('lastRound')
+    expect(parseQuestion('my distances', d).kind).toBe('distances')
+    expect(parseQuestion('banana', d).kind).toBe('help')
+  })
+  it('picks a club from the bag', () => {
+    const a = askCaddy('What club for 145?', data())
+    expect(a.text).toBe('8 Iron for 145 yd.')
+    expect(a.lines?.[0]).toContain('8 Iron carries 145')
+  })
+  it('answers in meters when the app is in meters', () => {
+    const d = data({ settings: { ...defaults().settings, units: 'meters' } })
+    expect(askCaddy('club for 133', d).text).toBe('8 Iron for 133 m.')
+  })
+  it('names the weakest area from your rounds', () => {
+    const a = askCaddy('weakest?', data())
+    expect(a.text).toMatch(/^Putting\. You average 36 putts/)
+  })
+  it('says when a hole is not mapped, with your par there', () => {
+    const a = askCaddy('how do I play Oaks 1', data())
+    expect(a.text).toContain('Oaks 1: par 4, 350 yd from the White tees.')
+    expect(a.text).toContain('isn’t mapped yet')
+  })
+  it('falls back to the last imported round', () => {
+    const a = askCaddy('how did my last round go', data())
+    expect(a.text).toMatch(/^96 at Made-up Links/)
+    expect(a.lines?.[0]).toBe('36 putts, 6 of 14 fairways, 2 of 18 greens.')
+  })
+  it('finds your miss pattern from recent rounds only', () => {
+    const ctx = caddyContext(data())
+    expect(ctx.recentRounds).toBe(20)
+    expect(ctx.fairways.tracked).toBe(20 * 14)
+    expect(askCaddy('where do I miss', data()).lines?.[0]).toContain('Off the tee you miss right')
+  })
+  it('offers a hole from your course among the suggestions', () => {
+    expect(suggestedQuestions(data())).toContain('How do I play Oaks 1?')
+  })
+})

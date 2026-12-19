@@ -1,21 +1,14 @@
 import { useMemo } from 'react'
-import { debriefRound, SG_NAMES } from '../domain/debrief'
-import { courseHandicap, roundRating } from '../domain/handicap'
-import { roundHoles, toParLabel } from '../domain/scoring'
+import { SG_NAMES } from '../domain/debrief'
+import { toParLabel } from '../domain/scoring'
 import type { Course, Round } from '../domain/types'
 import { useStore } from '../state/store'
-import { roundSG, tracking } from '../state/tracking'
+import { roundDebrief } from '../state/plan'
 
 /** The caddy's look back at a finished round. */
 export function Debrief({ round, course }: { round: Round; course: Course | undefined }) {
   const { data } = useStore()
-  const d = useMemo(() => {
-    const holes = roundHoles(round, course)
-    const index = tracking(data).handicap.index
-    const rating = roundRating(course, round)
-    const courseStrokes = rating && index !== undefined ? courseHandicap(index, rating, round.nineOrder.length === 1 ? 9 : 18) : undefined
-    return { ...debriefRound({ holes, scores: round.scores, sg: roundSG(data, round), courseStrokes, index }), index }
-  }, [data, round, course])
+  const d = useMemo(() => roundDebrief(data, round, course), [data, round, course])
 
   if (!d.played) return null
   const c = d.counts

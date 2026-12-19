@@ -489,6 +489,25 @@ button.tile:active { opacity: 0.6; }
 .mode-chip.mode-steady { background: rgba(10, 132, 255, 0.14); }
 .mode-chip.mode-safe { background: rgba(255, 149, 0, 0.18); }
 
+/* Caddy tab off the course */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; background: var(--card); color: var(--green-text); font-size: 15px; font-weight: 600; text-align: left; }
+.ask-answer .chip { background: var(--green-tint); }
+.ask-box { display: flex; gap: 8px; align-items: center; background: var(--card); border-radius: 24px; padding: 4px 4px 4px 16px; }
+.ask-box input { flex: 1; min-width: 0; border: 0; background: none; color: var(--label); min-height: 40px; padding: 0; }
+.ask-box input:focus { outline: none; }
+.ask-box:focus-within { box-shadow: 0 0 0 2px var(--green); }
+.ask-box .btn-small { min-height: 44px; min-width: 64px; border-radius: 22px; }
+.ask-box .btn-small:disabled { opacity: 0.4; }
+.ask-answer { gap: 8px; }
+.ask-q { align-self: flex-end; background: var(--fill-light); border-radius: 14px; padding: 6px 12px; font-size: 15px; color: var(--secondary); max-width: 85%; }
+.ask-text { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.ask-lines, .drills { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.4; }
+.practice-card { gap: 8px; }
+.practice-card .card-title { margin: 0; font-size: 18px; }
+.practice-min { font-size: 13px; font-weight: 700; color: var(--green-text); background: var(--green-tint); border-radius: 12px; padding: 4px 10px; white-space: nowrap; }
+.practice-why { margin: 0; font-size: 15px; line-height: 1.4; }
+
 /* Round debrief */
 .debrief-head { display: flex; align-items: center; gap: 14px; padding: 14px 16px 4px; }
 .debrief-head b { font-family: var(--rounded); font-size: 48px; font-weight: 700; line-height: 1; }

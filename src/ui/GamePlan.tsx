@@ -1,13 +1,9 @@
 import { Component, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { knownHandicap, planRound } from '../domain/gameplan'
 import type { HoleMode } from '../domain/gameplan'
-import { courseHandicap, roundRating } from '../domain/handicap'
-import { clubStats, fairwayCounts, missSide, realLateral, statsForClub } from '../domain/learning'
-import { roundHoles } from '../domain/scoring'
-import type { Club, Course } from '../domain/types'
+import type { Course } from '../domain/types'
+import { planForCourse, planIndex, planMisses } from '../state/plan'
 import { useStore } from '../state/store'
-import { tracking } from '../state/tracking'
 import { unitShort } from './format'
 import { ChevronLeft } from './icons'
 
@@ -35,52 +31,19 @@ export function GamePlan({ course, nineOrder, tee, current, onBack, backLabel }:
     else document.querySelector('.app main')?.scrollTo(0, 0)
   }, [])
 
-  // Your index as the app works it out, else the newest one from 18Birdies.
-  const index = useMemo(
-    () => tracking(data).handicap.index ?? knownHandicap(data.history),
-    // Only what the handicap is worked out from.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.rounds, data.courses, data.history],
-  )
-  // Your misses, as the Caddy tab uses them.
-  const misses = useMemo(() => {
-    const stats = clubStats(data.shots, data.bag)
-    return {
-      teeMiss: missSide(fairwayCounts(data.rounds.map((r) => r.scores), data.history)),
-      clubMiss: (c: Club) => realLateral(statsForClub(stats, c)),
-    }
-  }, [data.shots, data.bag, data.rounds, data.history])
+  // Only what the handicap is worked out from.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const index = useMemo(() => planIndex(data), [data.rounds, data.courses, data.history])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const misses = useMemo(() => planMisses(data), [data.shots, data.bag, data.rounds, data.history])
 
   const orderKey = nineOrder.join(',')
-  const plan = useMemo(() => {
-    const order = orderKey.split(',').map(Number)
-    const holes = order.flatMap((n) => (course.nines[n]?.holes ?? []).map((hole) => ({ hole, nineName: course.nines[n].name, nineIdx: n })))
-    // Your scores on each hole in finished rounds here.
-    const past = new Map<string, number[]>()
-    for (const r of data.rounds) {
-      if (!r.finishedAt || r.courseId !== course.id) continue
-      const played = r.nineOrder.flatMap((n) => (course.nines[n]?.holes ?? []).map((h) => `${n}-${h.number}`))
-      roundHoles(r, course).forEach((_, i) => {
-        const st = r.scores[i]?.strokes
-        if (!st || !played[i]) return
-        past.set(played[i], [...(past.get(played[i]) ?? []), st])
-      })
-    }
-    const rating = roundRating(course, { nineOrder: order, tee })
-    return planRound({
-      holes,
-      tee,
-      bag: data.bag,
-      handicap: index,
-      courseStrokes: rating && index !== undefined ? courseHandicap(index, rating, order.length === 1 ? 9 : 18) : undefined,
-      history: holes.map((x) => past.get(`${x.nineIdx}-${x.hole.number}`) ?? []),
-      teeMiss: misses.teeMiss,
-      clubMiss: misses.clubMiss,
-      fmt: (y) => `${inUnits(y)} ${u}`,
-    })
-    // inUnits and u follow units.
+  const plan = useMemo(
+    () => planForCourse(data, course, orderKey.split(',').map(Number), tee, (y) => `${inUnits(y)} ${u}`, index, misses),
+    // inUnits and u follow units; the plan reads only these parts of data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [course, orderKey, tee, data.bag, data.rounds, index, misses, units])
+    [course, orderKey, tee, data.bag, data.rounds, index, misses, units],
+  )
 
   const counts = { attack: 0, steady: 0, safe: 0 }
   for (const h of plan.holes) if (h.mapped) counts[h.mode]++

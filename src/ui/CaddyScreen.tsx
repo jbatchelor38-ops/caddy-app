@@ -13,6 +13,7 @@ import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
 import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight } from './icons'
+import { CaddyHome } from './CaddyHome'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
 
@@ -22,16 +23,7 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
   const [showPlan, setShowPlan] = useState(false)
   const active = activeRound(data)
 
-  if (!active) {
-    return (
-      <div className="page">
-        <header className="page-head">
-          <h1 className="large-title">Caddy</h1>
-          <p className="secondary">Start a round on the Play tab and your caddy will pick clubs for every shot.</p>
-        </header>
-      </div>
-    )
-  }
+  if (!active) return <CaddyHome />
 
   if (showPlan) {
     return (
