@@ -127,6 +127,6 @@ export function nineChoices(names: string[]): NineChoice[] {
       if (i !== j) eighteens.push({ v: `${i},${j}`, label: `${a} → ${b}`, group: 18 })
     }),
   )
-  const nines: NineChoice[] = names.map((a, i) => ({ v: `${i}`, label: `${a} only`, group: 9 }))
+  const nines: NineChoice[] = names.map((a, i) => ({ v: `${i}`, label: a, group: 9 }))
   return [...eighteens, ...nines]
 }

@@ -38,6 +38,20 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
 
       <span className="group-label">Settings</span>
       <div className="group">
+      <div className="row-item">
+        <span>Appearance</span>
+        <div className="segmented compact" role="group" aria-label="Appearance">
+          {([
+            ['light', 'Light'],
+            ['dark', 'Dark'],
+            ['auto', 'Auto'],
+          ] as const).map(([v, label]) => (
+            <button key={v} type="button" aria-pressed={data.settings.appearance === v} onClick={() => setSettings({ appearance: v })}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="row-item">
         <span>Distances in</span>
         <select value={data.settings.units} onChange={(e) => setSettings({ units: e.target.value as Settings['units'] })}>
@@ -63,6 +77,7 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
         </span>
       </label>
       </div>
+      <p className="footnote">Auto matches your iPhone's light or dark setting. Light is easiest to read in bright sun.</p>
 
       <span className="group-label">Plays-like distance</span>
       <div className="group">
