@@ -1,0 +1,118 @@
+import { courseHandicap, handicapIndex, roundRating } from '../domain/handicap'
+import type { HandicapResult, ScoreRecord } from '../domain/handicap'
+import { isGreenInRegulation, roundHoles, upDownResult } from '../domain/scoring'
+import { holeStrokesGained, shotsOnHole, summarizeSG } from '../domain/strokesGained'
+import type { HoleSG, SGSummary } from '../domain/strokesGained'
+import { greenMiddle, yardsBetween } from '../geo/geo'
+import type { Shot } from '../domain/types'
+import type { AppData } from './data'
+
+export interface ShortGame {
+  upDowns: number
+  upDownChances: number
+  /** Missed the green and still made par or better. */
+  scrambles: number
+  scrambleChances: number
+  threePutts: number
+  /** Holes with putts entered. */
+  puttHoles: number
+}
+
+export interface Tracking {
+  handicap: HandicapResult
+  /** Finished app rounds left out because their tees have no rating. */
+  unrated: number
+  /** Strokes you'd get next time on the tees and nines you played last. */
+  nextCourseHandicap?: { strokes: number; where: string }
+  sg: SGSummary
+  short: ShortGame
+}
+
+/** Handicap, strokes gained and short game from everything saved on the phone. */
+export function tracking(d: AppData): Tracking {
+  const finished = d.rounds.filter((r) => r.finishedAt).sort((a, b) => a.startedAt - b.startedAt)
+  const courseOf = (id: string) => d.courses.find((c) => c.id === id)
+
+  // ---- Handicap
+  const records: ScoreRecord[] = []
+  let unrated = 0
+  for (const r of finished) {
+    const course = courseOf(r.courseId)
+    const rating = roundRating(course, r)
+    if (!rating) {
+      unrated++
+      continue
+    }
+    records.push({
+      id: r.id,
+      at: r.startedAt,
+      source: 'app',
+      label: `${r.courseName}, ${r.nineOrder.map((n) => course?.nines[n]?.name).join(' / ')} (${r.tee})`,
+      round: { holes: roundHoles(r, course), scores: r.scores, rating },
+    })
+  }
+  // 18Birdies works out a differential for each round it scores. It's only
+  // trusted for full 18-hole rounds; how it treats nine holes isn't known.
+  // A round kept in both apps counts once: the app's own copy.
+  const dayKey = (t: number) => new Date(t).toDateString()
+  const appDays = new Set(finished.map((r) => dayKey(r.startedAt)))
+  for (const h of d.history) {
+    if (h.handicap === undefined || h.holeStrokes.length !== 18 || h.holeStrokes.some((x) => !x)) continue
+    if (appDays.has(dayKey(h.at))) continue
+    records.push({ id: h.id, at: h.at, source: '18birdies', label: h.courseName, differential: h.handicap })
+  }
+  const handicap = handicapIndex(records)
+
+  let nextCourseHandicap: Tracking['nextCourseHandicap']
+  const last = finished.filter((r) => roundRating(courseOf(r.courseId), r)).slice(-1)[0]
+  if (handicap.index !== undefined && last) {
+    const course = courseOf(last.courseId)
+    const rating = roundRating(course, last)!
+    const holes = last.nineOrder.length === 1 ? 9 : 18
+    nextCourseHandicap = {
+      strokes: courseHandicap(handicap.index, rating, holes),
+      where: `${last.nineOrder.map((n) => course?.nines[n]?.name).join(' / ')} from the ${last.tee} tees`,
+    }
+  }
+
+  // ---- Strokes gained and short game, from rounds played in the app
+  const sgHoles: HoleSG[] = []
+  // Group the logged shots once, by round and hole.
+  const byHole = new Map<string, Shot[]>()
+  for (const x of d.shots) {
+    if (x.source !== 'app' || !x.roundId || x.hole === undefined) continue
+    const key = `${x.roundId}#${x.hole}`
+    const list = byHole.get(key)
+    if (list) list.push(x)
+    else byHole.set(key, [x])
+  }
+  const short: ShortGame = { upDowns: 0, upDownChances: 0, scrambles: 0, scrambleChances: 0, threePutts: 0, puttHoles: 0 }
+  for (const r of finished) {
+    const course = courseOf(r.courseId)
+    const holes = roundHoles(r, course)
+    holes.forEach((hole, i) => {
+      const s = r.scores[i]
+      if (!s?.strokes) return
+      if (s.putts !== undefined && s.putts <= s.strokes) {
+        short.puttHoles++
+        if (s.putts >= 3) short.threePutts++
+        if (!isGreenInRegulation(hole, s)) {
+          short.scrambleChances++
+          if (s.strokes <= hole.par) short.scrambles++
+        }
+      }
+      const ud = upDownResult(hole, s)
+      if (ud !== undefined) {
+        short.upDownChances++
+        if (ud) short.upDowns++
+      }
+      const shots = byHole.get(`${r.id}#${i + 1}`) ?? []
+      const cardYards = hole.yards && Object.hasOwn(hole.yards, r.tee) ? hole.yards[r.tee] : undefined
+      const logged = shotsOnHole(hole, shots, greenMiddle(hole.green), yardsBetween, cardYards)
+      const sg = holeStrokesGained(hole, s, { ...logged, teeYards: logged.teeYards ?? cardYards })
+      if (sg) sgHoles.push(sg)
+    })
+  }
+
+  return { handicap, unrated, nextCourseHandicap, sg: summarizeSG(sgHoles, handicap.index), short }
+}

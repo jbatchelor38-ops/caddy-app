@@ -4,6 +4,7 @@ import type { Import18Result } from '../data/import18birdies'
 import { measureShot, rollYards, statsForClub } from '../domain/learning'
 import type { ClubStats } from '../domain/learning'
 import type { Club } from '../domain/types'
+import { MIN_SG_HOLES, SG_CATEGORIES } from '../domain/strokesGained'
 import { gameSummary, setShotExcluded, shotsForClub } from '../state/game'
 import { useStore } from '../state/store'
 import { ChevronLeft } from './icons'
@@ -47,6 +48,8 @@ export function GameTiles({ game }: { game: ReturnType<typeof gameSummary> }) {
         </>
       )}
 
+      <TrackingTiles t={game.tracking} />
+
       {changed && (
         <div className="group sugg-card">
           <span className="small">Changed your {changed.name} from {changed.from} to {changed.to}.</span>
@@ -78,6 +81,87 @@ export function GameTiles({ game }: { game: ReturnType<typeof gameSummary> }) {
       )}
 
       <Import18 />
+    </>
+  )
+}
+
+const SG_NAMES = { offTee: 'Off the tee', approach: 'Approach', shortGame: 'Short game', putting: 'Putting' } as const
+// A true minus sign: a hyphen sits too short and far from the number.
+const signed = (n: number) => (n > 0 ? `+${n.toFixed(1)}` : n < 0 ? `\u2212${Math.abs(n).toFixed(1)}` : '0.0')
+const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–')
+
+/** Handicap, strokes gained and short game, under My Game. */
+function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] }) {
+  const [showScores, setShowScores] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const { handicap: h, sg, short } = t
+  const imported = h.recent.filter((l) => l.source === '18birdies').length
+  const waiting = SG_CATEGORIES.filter((k) => sg.perRound[k] === undefined)
+  return (
+    <>
+      <span className="group-label">Handicap &amp; Short Game</span>
+      <div className="tiles">
+        <button className="tile mine" onClick={() => setShowScores(!showScores)} aria-expanded={showScores} aria-label={h.index !== undefined ? `Handicap estimate ${h.index}. ${showScores ? 'Hide' : 'Show'} the scores behind it.` : 'Handicap: not enough scores yet'}>
+          <span>Handicap ›</span><b>{h.index !== undefined ? h.index.toFixed(1) : '–'}</b>
+        </button>
+        <div className="tile"><span>Up &amp; down</span><b>{pct(short.upDowns, short.upDownChances)}</b></div>
+        <div className="tile"><span>Scrambling</span><b>{pct(short.scrambles, short.scrambleChances)}</b></div>
+        <div className="tile"><span>3-putts/rd</span><b>{short.puttHoles >= 9 ? ((short.threePutts / short.puttHoles) * 18).toFixed(1) : '–'}</b></div>
+      </div>
+      <p className="footnote">
+        {h.index !== undefined
+          ? `Worked out the World Handicap System way from your last ${h.recent.length} score${h.recent.length === 1 ? '' : 's'}${imported ? ` (${imported} from 18Birdies)` : ''}: the best ${h.recent.filter((l) => l.counts).length} count. An estimate, not an official index.`
+          : 'Three scores are needed for a handicap. Finish rounds on rated tees, or import your 18Birdies rounds.'}
+        {t.nextCourseHandicap ? ` On ${t.nextCourseHandicap.where} you get ${t.nextCourseHandicap.strokes} strokes.` : ''}
+        {t.unrated ? ` ${t.unrated} round${t.unrated === 1 ? ' is' : 's are'} left out because those tees have no rating; add it on the course page.` : ''}
+        {h.ninesWaiting ? ' One nine-hole round is waiting for another nine to make an 18.' : ''}
+        {' '}Tap Handicap for the scores behind it. Up and down: on in one from off the green, then one putt (or holed it).
+        Scrambling: par or better after missing the green.
+      </p>
+      {showScores && h.recent.length > 0 && (
+        <div className="group">
+          {(showAll ? h.recent : h.recent.filter((l) => l.counts)).map((l) => (
+            <div key={l.id} className={l.counts ? 'row-item' : 'row-item off'}>
+              <span className="stack">
+                <span>{l.label}</span>
+                <span className="secondary small">
+                  {new Date(l.at).toLocaleDateString()}
+                  {l.ags !== undefined ? ` · adjusted score ${l.ags}${l.holes === 9 ? ' for 9' : ''}` : ''}
+                  {l.source === '18birdies' ? ' · from 18Birdies' : ''}
+                  {l.counts ? ' · counts' : ''}
+                </span>
+              </span>
+              <b>{l.differential.toFixed(1)}</b>
+            </div>
+          ))}
+          {!showAll && h.recent.length > h.recent.filter((l) => l.counts).length && (
+            <button className="row-item link" onClick={() => setShowAll(true)}>
+              <span>Show all {h.recent.length} recent scores</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      <span className="group-label">Strokes Gained</span>
+      <div className="tiles">
+        {SG_CATEGORIES.map((k) => {
+          const v = sg.level !== undefined ? sg.vsLevel[k] : sg.perRound[k]
+          return (
+            <div key={k} className={k === sg.weakest ? 'tile weakest' : 'tile'}>
+              <span>{SG_NAMES[k]}</span>
+              <b>{v !== undefined ? signed(v) : '–'}</b>
+            </div>
+          )
+        })}
+      </div>
+      <p className="footnote">
+        {sg.level !== undefined
+          ? `Strokes a round better (+) or worse (\u2212) than a typical ${Math.round(sg.level)} handicap. `
+          : 'Strokes a round gained or lost against a tour pro, until you have a handicap to compare with. '}
+        {sg.weakest ? `${SG_NAMES[sg.weakest]} is where you lose the most for your level: the part to practice. ` : ''}
+        {waiting.length > 0 &&
+          `Still to come: ${waiting.map((k) => `${SG_NAMES[k].toLowerCase()} (${sg.holes[k]} of ${MIN_SG_HOLES[k]} ${k === 'offTee' || k === 'approach' ? 'par 4s and 5s' : 'holes'})`).join(', ')}. It needs putts and the first putt on each hole. For the tee and approach on par 4s and 5s, also log your drive with the Caddy tab's shot logging and mark Tee shot on the card.`}
+      </p>
     </>
   )
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { applyOsmHoles, fetchOsmHoles } from '../data/osm'
-import type { Course, Settings } from '../domain/types'
+import type { Course, Settings, TeeRating } from '../domain/types'
 import { greenMiddle } from '../geo/geo'
+import { validTeeRating } from '../state/data'
 import { useStore } from '../state/store'
 import { withCourse } from '../state/helpers'
 import { Backup } from './Backup'
@@ -150,6 +151,19 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
       ),
     })
 
+  const setRating = (n: number, tee: string, field: keyof TeeRating, v: number) =>
+    save({
+      ...course,
+      nines: course.nines.map((nine, i) => {
+        if (i !== n) return nine
+        const ratings = { ...nine.ratings }
+        const r: TeeRating = { ...{ rating: 0, slope: 0 }, ...ratings[tee], [field]: v }
+        if (!r.rating && !r.slope) delete ratings[tee]
+        else ratings[tee] = r
+        return { ...nine, ratings }
+      }),
+    })
+
   return (
     <div className="page">
       <header className="page-head">
@@ -202,8 +216,41 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
               </tr>
             </tbody>
           </table></div>
+          <div className="group table-wrap"><table className="sc edit ratings">
+            <caption>{nine.name}: 9-hole ratings</caption>
+            <thead><tr><th scope="col">Tee</th><th scope="col">Course Rating</th><th scope="col">Slope</th></tr></thead>
+            <tbody>
+              {course.tees.map((tee) => (
+                <tr key={tee}>
+                  <th scope="row">{tee}</th>
+                  {(['rating', 'slope'] as const).map((field) => (
+                    <td key={field}>
+                      <input
+                        aria-label={`${nine.name} ${tee} tees ${field === 'rating' ? 'course rating' : 'slope'}`}
+                        type="number"
+                        inputMode={field === 'rating' ? 'decimal' : 'numeric'}
+                        step={field === 'rating' ? 0.1 : 1}
+                        value={nine.ratings?.[tee]?.[field] || ''}
+                        onChange={(e) => setRating(n, tee, field, Number(e.target.value) || 0)}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          {Object.entries(nine.ratings ?? {}).some(([, r]) => !validTeeRating(r)) && (
+            <p className="footnote warn">
+              Some {nine.name} ratings won't be used yet: enter this nine's own values, a Course Rating from 25 to 45
+              (about half the 18-hole number) and a Slope from 55 to 155, both boxes filled.
+            </p>
+          )}
         </div>
       ))}
+      <p className="footnote">
+        Ratings are for this nine alone, men's tees, from a public listing. Two nines add up to the 18-hole
+        Course Rating, and their Slopes average to the 18-hole Slope. The handicap uses them.
+      </p>
     </div>
   )
 }

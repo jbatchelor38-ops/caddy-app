@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { roundHoles, scoreName, toParLabel, totals } from '../domain/scoring'
+import { roundHoles, scoreName, toParLabel, totals, upDownResult } from '../domain/scoring'
 import type { Course, HoleScore, Round } from '../domain/types'
 import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
@@ -33,6 +33,8 @@ export function ScorecardScreen() {
   const holes = roundHoles(shown, course)
   const all = totals(holes, shown.scores)
   const isActive = shown === active
+  const ud = holes.map((h, i) => upDownResult(h, shown.scores[i] ?? {})).filter((v) => v !== undefined)
+  const upDown = { made: ud.filter(Boolean).length, chances: ud.length }
 
   return (
     <div className="page">
@@ -63,6 +65,7 @@ export function ScorecardScreen() {
         <div><span>Putts</span><b>{all.putts || '–'}</b></div>
         <div><span>Fairways</span><b>{all.fairwayChances ? `${all.fairwaysHit}/${all.fairwayChances}` : '–'}</b></div>
         <div><span>Greens</span><b>{all.girChances ? `${all.greensInReg}/${all.girChances}` : '–'}</b></div>
+        <div><span>Up &amp; down</span><b>{upDown.chances ? `${upDown.made}/${upDown.chances}` : '–'}</b></div>
         <div><span>Penalties</span><b>{all.penalties || '–'}</b></div>
       </div>
 
