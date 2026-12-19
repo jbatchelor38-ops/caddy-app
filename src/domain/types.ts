@@ -65,6 +65,7 @@ export interface Club {
 }
 
 export type Units = 'yards' | 'meters'
+export type Appearance = 'auto' | 'light' | 'dark'
 
 export interface Settings {
   units: Units
@@ -74,6 +75,8 @@ export interface Settings {
   useWind: boolean
   useElevation: boolean
   useTemperature: boolean
+  /** Light, Dark, or Auto (follow the phone). */
+  appearance: Appearance
   /** When a backup file was last saved or shared. */
   lastBackupAt?: number
   /** Fingerprint of the user's own data at that backup. */

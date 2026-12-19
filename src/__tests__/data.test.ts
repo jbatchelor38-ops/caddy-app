@@ -4,6 +4,7 @@ import type { Course } from '../domain/types'
 import { backupNudge, NUDGE_AFTER_MS, userDataSignature } from '../state/backup'
 import { defaults, sanitize } from '../state/data'
 import { nineChoices } from '../state/round'
+import { resolveTheme } from '../platform/theme'
 
 /** A saved course from before Sands was added, with two holes mapped. */
 function oldSavedCourse(): Course {
@@ -60,7 +61,7 @@ describe('nine choices', () => {
   it('offers every pair of nines both ways, then each nine', () => {
     const c = nineChoices(['Lakes', 'Pines', 'Sands'])
     expect(c.filter((x) => x.group === 18).map((x) => x.v)).toEqual(['0,1', '0,2', '1,0', '1,2', '2,0', '2,1'])
-    expect(c.filter((x) => x.group === 9).map((x) => x.label)).toEqual(['Lakes only', 'Pines only', 'Sands only'])
+    expect(c.filter((x) => x.group === 9).map((x) => x.label)).toEqual(['Lakes', 'Pines', 'Sands'])
   })
 })
 
@@ -116,7 +117,7 @@ describe('updating to plays-like', () => {
     expect(data.rounds).toEqual(saved.rounds)
     expect(data.bag).toEqual(saved.bag)
     expect(data.activeRoundId).toBe('r-live')
-    expect(data.settings).toEqual({ ...saved.settings, useWind: true, useElevation: true, useTemperature: true })
+    expect(data.settings).toEqual({ ...saved.settings, useWind: true, useElevation: true, useTemperature: true, appearance: 'auto' })
   })
 
   it('remembers plays-like switches turned off', () => {
@@ -138,5 +139,27 @@ describe('updating to plays-like', () => {
 describe('nine pairing labels', () => {
   it('shows the order with an arrow', () => {
     expect(nineChoices(['Lakes', 'Pines'])[0].label).toBe('Lakes → Pines')
+  })
+})
+
+describe('appearance setting', () => {
+  it('defaults old saves to Auto and keeps the rest of their settings', () => {
+    const { data } = sanitize({ settings: { units: 'meters', keepScreenOn: false } })
+    expect(data.settings.appearance).toBe('auto')
+    expect(data.settings.units).toBe('meters')
+    expect(data.settings.keepScreenOn).toBe(false)
+  })
+
+  it('keeps Light or Dark and rejects anything else', () => {
+    expect(sanitize({ settings: { appearance: 'dark' } }).data.settings.appearance).toBe('dark')
+    expect(sanitize({ settings: { appearance: 'light' } }).data.settings.appearance).toBe('light')
+    expect(sanitize({ settings: { appearance: 'purple' } }).data.settings.appearance).toBe('auto')
+  })
+
+  it('Auto follows the phone, Light and Dark ignore it', () => {
+    expect(resolveTheme('auto', true)).toBe('dark')
+    expect(resolveTheme('auto', false)).toBe('light')
+    expect(resolveTheme('light', true)).toBe('light')
+    expect(resolveTheme('dark', false)).toBe('dark')
   })
 })
