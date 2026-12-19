@@ -1,13 +1,13 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { applyOsmHoles, fetchOsmHoles } from '../data/osm'
 import type { Course, Settings } from '../domain/types'
 import { greenMiddle } from '../geo/geo'
-import type { AppData } from '../state/data'
-import { sanitize } from '../state/data'
 import { useStore } from '../state/store'
 import { withCourse } from '../state/helpers'
+import { Backup } from './Backup'
+import { ChevronLeft, ChevronRight } from './icons'
 
-export function CoursesScreen() {
+export function CoursesScreen({ onBack }: { onBack: () => void }) {
   const { data, update } = useStore()
   const [openId, setOpenId] = useState<string | undefined>()
   const open = data.courses.find((c) => c.id === openId)
@@ -18,125 +18,60 @@ export function CoursesScreen() {
 
   return (
     <div className="page">
-      <h1>Courses</h1>
-      <ul className="list">
+      <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Back</button></div>
+      <h1 className="large-title">Courses</h1>
+      <div className="group">
         {data.courses.map((c) => {
           const all = c.nines.flatMap((n) => n.holes)
           const mapped = all.filter((h) => greenMiddle(h.green)).length
           return (
-            <li key={c.id}>
-              <button className="list-item" onClick={() => setOpenId(c.id)}>
-                <span>
-                  {c.name}
-                  <small> {c.nines.map((n) => n.name).join(' / ')}</small>
-                </span>
-                <small>{mapped}/{all.length} greens mapped</small>
-              </button>
-            </li>
+            <button key={c.id} className="row-item link" onClick={() => setOpenId(c.id)}>
+              <span className="stack">
+                <span>{c.name}</span>
+                <span className="secondary small">{c.nines.map((n) => n.name).join(' / ')} · {mapped}/{all.length} greens mapped</span>
+              </span>
+              <ChevronRight size={16} />
+            </button>
           )
         })}
-      </ul>
+      </div>
 
-      <h2>Settings</h2>
-      <label className="field">
-        Distances in
+      <span className="group-label">Settings</span>
+      <div className="group">
+      <label className="row-item">
+        <span>Distances in</span>
         <select value={data.settings.units} onChange={(e) => setSettings({ units: e.target.value as Settings['units'] })}>
           <option value="yards">Yards</option>
           <option value="meters">Meters</option>
         </select>
       </label>
-      <label className="field">
-        Satellite photos
+      <label className="row-item">
+        <span>Satellite photos</span>
         <select value={data.settings.imagery} onChange={(e) => setSettings({ imagery: e.target.value as Settings['imagery'] })}>
           <option value="esri">Esri (sharper)</option>
           <option value="usgs">USGS (public domain, US only)</option>
         </select>
       </label>
-      <label className="field check">
-        <input
-          type="checkbox"
-          checked={data.settings.keepScreenOn}
-          onChange={(e) => setSettings({ keepScreenOn: e.target.checked })}
-        />
-        Keep the screen on during a round
+      <label className="row-item">
+        <span>Keep screen on during a round</span>
+        <span className="switch">
+          <input
+            type="checkbox"
+            checked={data.settings.keepScreenOn}
+            onChange={(e) => setSettings({ keepScreenOn: e.target.checked })}
+          />
+        </span>
       </label>
+      </div>
 
-      <h2>Backup</h2>
-      <p className="hint">
-        Everything is saved on this phone only. Save a backup file now and then, so a
-        cleared browser or a new phone doesn't lose your rounds and maps.
+      <span className="group-label">Backup</span>
+      <p className="footnote">
+        Your hole maps, clubs and rounds are saved on this phone only. Save a backup to
+        Files, iCloud Drive or email now and then, so a cleared browser or a new phone
+        doesn't lose them.
       </p>
       <Backup />
     </div>
-  )
-}
-
-function Backup() {
-  const { data, update } = useStore()
-  const file = useRef<HTMLInputElement>(null)
-  const [msg, setMsg] = useState('')
-  const [pending, setPending] = useState<{ data: AppData; summary: string } | undefined>()
-  const save = () => {
-    const blob = new Blob([JSON.stringify({ app: 'caddy', version: 1, data }, null, 1)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `caddy-backup-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
-  const load = async (f: File) => {
-    setMsg('')
-    try {
-      const parsed = JSON.parse(await f.text()) as { app?: string; data?: unknown }
-      if (parsed.app !== 'caddy' || typeof parsed.data !== 'object') throw new Error('not a caddy backup')
-      const { data: clean, dropped } = sanitize(parsed.data)
-      const finished = clean.rounds.filter((r) => r.finishedAt).length
-      setPending({
-        data: clean,
-        summary:
-          `This backup has ${clean.courses.length} course(s), ${finished} finished round(s) and ${clean.bag.length} clubs.` +
-          (dropped.length ? ` Skipping damaged parts: ${dropped.join(', ')}.` : ''),
-      })
-    } catch (e) {
-      setMsg(`Couldn't read that file: ${(e as Error).message}`)
-    }
-  }
-  return (
-    <>
-      <div className="row">
-        <button onClick={save}>Save backup</button>
-        <button onClick={() => file.current?.click()}>Restore backup</button>
-      </div>
-      <input
-        ref={file}
-        type="file"
-        accept="application/json,.json"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          // Reset so picking the same file again still fires a change.
-          e.target.value = ''
-          if (f) void load(f)
-        }}
-      />
-      {pending && (
-        <div className="confirm">
-          <p>{pending.summary} Restoring replaces everything on this phone now.</p>
-          <div className="row">
-            <button
-              className="danger"
-              onClick={() => {
-                update(() => pending.data)
-                setPending(undefined)
-                setMsg('Backup restored.')
-              }}
-            >Replace my data</button>
-            <button onClick={() => setPending(undefined)}>Cancel</button>
-          </div>
-        </div>
-      )}
-      {msg && <p className="hint">{msg}</p>}
-    </>
   )
 }
 
@@ -177,17 +112,17 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
 
   return (
     <div className="page">
-      <button onClick={onClose}>‹ Courses</button>
-      <h1>{course.name}</h1>
-      {course.note && <p className="hint">{course.note}</p>}
-      <button onClick={() => void checkOsm()}>Check OpenStreetMap for hole maps</button>
-      <p className="hint">Only fills holes you haven't mapped. Map data © OpenStreetMap contributors (ODbL).</p>
-      {status && <p className="hint">{status}</p>}
+      <div className="nav-row"><button className="text-btn" onClick={onClose}><ChevronLeft size={22} /> Courses</button></div>
+      <h1 className="large-title">{course.name}</h1>
+      {course.note && <p className="footnote">{course.note}</p>}
+      <button className="btn-tinted" onClick={() => void checkOsm()}>Check OpenStreetMap for Hole Maps</button>
+      <p className="footnote">Only fills holes you haven't mapped. Map data © OpenStreetMap contributors (ODbL).</p>
+      {status && <p className="footnote">{status}</p>}
 
       {course.nines.map((nine, n) => (
         <div key={n}>
-          <label className="field">
-            Nine {n + 1} name
+          <label className="row-item group single">
+            <span>Nine {n + 1}</span>
             <input
               value={nine.name}
               onChange={(e) =>
@@ -195,7 +130,7 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
               }
             />
           </label>
-          <table className="sc edit">
+          <div className="group table-wrap"><table className="sc edit">
             <tbody>
               <tr className="head">
                 <th>Hole</th>
@@ -224,7 +159,7 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
                 ))}
               </tr>
             </tbody>
-          </table>
+          </table></div>
         </div>
       ))}
     </div>

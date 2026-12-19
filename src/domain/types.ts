@@ -70,4 +70,8 @@ export interface Settings {
   units: Units
   keepScreenOn: boolean
   imagery: 'esri' | 'usgs'
+  /** When a backup file was last saved or shared. */
+  lastBackupAt?: number
+  /** Fingerprint of the user's own data at that backup. */
+  lastBackupSig?: string
 }

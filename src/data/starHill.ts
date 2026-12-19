@@ -1,27 +1,66 @@
-import type { Course, Hole } from '../domain/types'
+import type { Course, Hole, Nine } from '../domain/types'
 
-// Scorecard from the public Lakes/Pines listing on GolfPass (checked Dec 2026).
-// Pars, handicaps and yardages should be checked against the club's own card.
+// Scorecards from the public GolfPass listings for Pines/Sands and Sands/Lakes
+// (checked Dec 2026). Both listings agree on par and yardage for every nine.
+// Handicaps change with the pairing at a 27-hole club; these follow the
+// Lakes-Pines and Pines-Sands cards. Check them against the club's own card.
 // OpenStreetMap only has the course outline, no holes or greens, so tee and
 // green positions start empty and are mapped in the app.
 const TEES = ['Blue', 'White', 'Gold', 'Red'] as const
-const PAR = [4, 3, 4, 5, 3, 4, 5, 4, 4, 4, 5, 4, 3, 4, 4, 5, 4, 3]
-const HCP = [7, 15, 1, 5, 11, 3, 13, 9, 17, 14, 6, 16, 4, 12, 18, 8, 2, 10]
-const YARDS: Record<(typeof TEES)[number], number[]> = {
-  Blue: [413, 186, 429, 487, 196, 410, 526, 382, 352, 338, 520, 294, 207, 415, 348, 491, 440, 217],
-  White: [347, 174, 417, 476, 181, 385, 500, 365, 342, 325, 481, 283, 180, 392, 323, 467, 404, 193],
-  Gold: [327, 150, 374, 419, 158, 331, 426, 309, 300, 300, 417, 271, 155, 323, 258, 415, 355, 173],
-  Red: [285, 107, 338, 376, 150, 298, 400, 273, 254, 282, 352, 227, 137, 259, 217, 355, 275, 131],
+type Tee = (typeof TEES)[number]
+
+interface NineCard {
+  name: string
+  par: number[]
+  hcp: number[]
+  yards: Record<Tee, number[]>
 }
 
-function hole(i: number): Hole {
-  return {
-    number: (i % 9) + 1,
-    par: PAR[i],
-    handicap: HCP[i],
-    yards: Object.fromEntries(TEES.map((t) => [t, YARDS[t][i]])),
+const LAKES: NineCard = {
+  name: 'Lakes',
+  par: [4, 3, 4, 5, 3, 4, 5, 4, 4],
+  hcp: [7, 15, 1, 5, 11, 3, 13, 9, 17],
+  yards: {
+    Blue: [413, 186, 429, 487, 196, 410, 526, 382, 352],
+    White: [347, 174, 417, 476, 181, 385, 500, 365, 342],
+    Gold: [327, 150, 374, 419, 158, 331, 426, 309, 300],
+    Red: [285, 107, 338, 376, 150, 298, 400, 273, 254],
+  },
+}
+
+const PINES: NineCard = {
+  name: 'Pines',
+  par: [4, 5, 4, 3, 4, 4, 5, 4, 3],
+  hcp: [14, 6, 16, 4, 12, 18, 8, 2, 10],
+  yards: {
+    Blue: [338, 520, 294, 207, 415, 348, 491, 440, 217],
+    White: [325, 481, 283, 180, 392, 323, 467, 404, 193],
+    Gold: [300, 417, 271, 155, 323, 258, 415, 355, 173],
+    Red: [282, 352, 227, 137, 259, 217, 355, 275, 131],
+  },
+}
+
+const SANDS: NineCard = {
+  name: 'Sands',
+  par: [5, 4, 4, 3, 4, 4, 3, 4, 5],
+  hcp: [7, 15, 5, 17, 13, 3, 11, 1, 9],
+  yards: {
+    Blue: [515, 326, 414, 164, 316, 410, 167, 441, 491],
+    White: [495, 318, 393, 144, 286, 397, 150, 404, 470],
+    Gold: [427, 285, 348, 135, 225, 335, 135, 362, 450],
+    Red: [331, 201, 310, 91, 190, 265, 127, 355, 422],
+  },
+}
+
+function nine(card: NineCard): Nine {
+  const holes: Hole[] = card.par.map((par, i) => ({
+    number: i + 1,
+    par,
+    handicap: card.hcp[i],
+    yards: Object.fromEntries(TEES.map((t) => [t, card.yards[t][i]])),
     green: {},
-  }
+  }))
+  return { name: card.name, holes }
 }
 
 export const STAR_HILL_ID = 'star-hill-cape-carteret'
@@ -32,11 +71,23 @@ export function starHillCourse(): Course {
     name: 'Star Hill Golf Club',
     center: [-77.0585, 34.7035],
     tees: [...TEES],
-    nines: [
-      { name: 'Lakes', holes: Array.from({ length: 9 }, (_, i) => hole(i)) },
-      { name: 'Pines', holes: Array.from({ length: 9 }, (_, i) => hole(i + 9)) },
-    ],
+    nines: [nine(LAKES), nine(PINES), nine(SANDS)],
     note: 'Scorecard from a public listing. Check pars and yardages against the club card.',
     updatedAt: Date.now(),
   }
+}
+
+/**
+ * Earlier versions only had Lakes and Pines. Adds the Sands nine to a saved
+ * Star Hill course that doesn't have it yet, at the end so the existing nines
+ * keep their positions (rounds refer to nines by position). Nothing that is
+ * already there is changed, so mapped holes stay as they are.
+ */
+export function addMissingStarHillNines(course: Course): Course {
+  if (course.id !== STAR_HILL_ID) return course
+  const has = (name: string) => course.nines.some((n) => n.name.trim().toLowerCase() === name.toLowerCase())
+  // Only the original two-nine layout gets the new nine, so a course the user
+  // reshaped (renamed nines, added their own) is left alone.
+  if (course.nines.length !== 2 || has(SANDS.name)) return course
+  return { ...course, nines: [...course.nines, nine(SANDS)] }
 }

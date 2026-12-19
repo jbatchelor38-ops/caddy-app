@@ -1,4 +1,4 @@
-import { starHillCourse } from '../data/starHill'
+import { addMissingStarHillNines, starHillCourse } from '../data/starHill'
 import { defaultBag } from '../domain/bag'
 import type { Club, Course, Round, Settings } from '../domain/types'
 
@@ -72,7 +72,10 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
   if (Array.isArray(src.courses)) {
     const ok = src.courses.filter(validCourse)
     if (ok.length < src.courses.length) dropped.push(`${src.courses.length - ok.length} course(s)`)
-    if (ok.length) d.courses = ok.map((c) => ({ ...c, nines: c.nines.map((n) => ({ ...n, holes: n.holes.map((h) => ({ ...h, green: h.green ?? {} })) })) }))
+    if (ok.length)
+      d.courses = ok.map((c) =>
+        addMissingStarHillNines({ ...c, nines: c.nines.map((n) => ({ ...n, holes: n.holes.map((h) => ({ ...h, green: h.green ?? {} })) })) }),
+      )
   }
   if (Array.isArray(src.rounds)) {
     const ok = src.rounds.filter(validRound)
@@ -93,6 +96,8 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
       keepScreenOn: s.keepScreenOn !== false,
       imagery: s.imagery === 'usgs' ? 'usgs' : 'esri',
     }
+    if (typeof s.lastBackupAt === 'number' && Number.isFinite(s.lastBackupAt)) d.settings.lastBackupAt = s.lastBackupAt
+    if (typeof s.lastBackupSig === 'string') d.settings.lastBackupSig = s.lastBackupSig
   }
   if (typeof src.activeRoundId === 'string' && d.rounds.some((r) => r.id === src.activeRoundId && !r.finishedAt)) {
     d.activeRoundId = src.activeRoundId
