@@ -6,7 +6,7 @@ import type { LngLat, Shot } from '../domain/types'
 import { offset } from '../geo/geo'
 import { userDataSignature } from '../state/backup'
 import { defaults, sanitize } from '../state/data'
-import { justLogged, logShot, markShot, pendingShot, undoShot } from '../state/game'
+import { justLogged, lastFinished, logShot, markShot, pendingShot, setShotExcluded, undoShot } from '../state/game'
 import { yardsBetween } from '../geo/geo'
 
 // Made-up data only: a field in the middle of nowhere, invented ids.
@@ -110,6 +110,32 @@ describe('club stats', () => {
     // GPS says where it stopped: 5 yards come off for roll.
     expect(s.map((x) => [x.club.name, x.yards])).toEqual([['7 Iron', 136]])
     expect(distanceSuggestions(bag, clubStats(irons.slice(0, 4)))).toEqual([])
+  })
+  it('goes by the middle shot, so a couple of chunks barely move it', () => {
+    const bag = defaultBag()
+    const seven = bag.find((c) => c.name === '7 Iron')!
+    const good = [seven.carry + 5, seven.carry + 6, seven.carry + 4, seven.carry + 5, seven.carry + 7].map((y) => shot({ yards: y }))
+    const chunks = [seven.carry * 0.8, seven.carry * 0.78].map((y) => shot({ yards: y }))
+    // Mean would say about 7 short; the middle shot says the bag is right.
+    expect(distanceSuggestions(bag, clubStats([...good, ...chunks], bag))).toEqual([])
+  })
+  it('stays quiet after Keep until five more good shots, or the number changes', () => {
+    const bag = defaultBag()
+    const i = bag.findIndex((c) => c.name === '7 Iron')
+    const carry = bag[i].carry
+    const short = (n: number) => Array.from({ length: n }, (_, k) => shot({ yards: carry - 15 + (k % 3) }))
+    const kept = bag.map((c, j) => (j === i ? { ...c, kept: { carry, shots: 5 } } : c))
+    expect(distanceSuggestions(kept, clubStats(short(5), kept))).toEqual([])
+    expect(distanceSuggestions(kept, clubStats(short(9), kept))).toEqual([])
+    expect(distanceSuggestions(kept, clubStats(short(10), kept)).map((x) => x.club.name)).toEqual(['7 Iron'])
+    // Typing a new number into the bag ends the Keep.
+    const retyped = kept.map((c, j) => (j === i ? { ...c, carry: carry + 1 } : c))
+    expect(distanceSuggestions(retyped, clubStats(short(5), retyped)).map((x) => x.club.name)).toEqual(['7 Iron'])
+  })
+  it('keeps a sound Keep from storage and drops a broken one', () => {
+    const club = { id: 'c1', name: '8 Iron', carry: 150, enabled: true }
+    const { data } = sanitize({ bag: [{ ...club, kept: { carry: 150, shots: 7 } }, { ...club, id: 'c2', kept: { carry: 'x', shots: 7 } }, { ...club, id: 'c3', kept: 'yes' }] })
+    expect(data.bag.map((c) => c.kept)).toEqual([{ carry: 150, shots: 7 }, undefined, undefined])
   })
 })
 
@@ -293,6 +319,16 @@ describe('logging shots in a round', () => {
     expect(d.shots).toHaveLength(1)
     expect(d.shots[0].to).toBeUndefined()
     expect(pendingShot(d, round, 0)?.id).toBe(d.shots[0].id)
+  })
+  it('offers the last finished shot on this hole for a quick Mishit', () => {
+    let d = logShot(defaults(), round, { club, from: ORIGIN, hole: 4 }, yardsBetween)
+    expect(lastFinished(d, round, 4)).toBeUndefined()
+    d = markShot(d, d.shots[0].id, offset(ORIGIN, yd(120), 0))
+    expect(lastFinished(d, round, 4)?.id).toBe(d.shots[0].id)
+    expect(lastFinished(d, round, 5)).toBeUndefined()
+    expect(lastFinished(d, round, 4, Date.now() + 60 * 60 * 1000)).toBeUndefined()
+    d = setShotExcluded(d, d.shots[0].id, true)
+    expect(clubStats(d.shots)[0].count).toBe(0)
   })
 })
 

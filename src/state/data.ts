@@ -199,6 +199,15 @@ function validClub(c: unknown): c is Club {
   return isObj(c) && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.carry === 'number'
 }
 
+function cleanClub(c: Club): Club {
+  const { kept, ...rest } = c
+  const club: Club = { ...rest, enabled: c.enabled !== false }
+  if (isObj(kept) && inRange(kept.carry, 0, 400) && inRange(kept.shots, 0, 10000)) {
+    club.kept = { carry: kept.carry, shots: kept.shots }
+  }
+  return club
+}
+
 /**
  * Builds app data from anything (storage or a backup file), keeping only the
  * parts that look right and filling the rest with defaults, so a damaged or
@@ -235,7 +244,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
       }))
   }
   if (Array.isArray(src.bag)) {
-    const ok = src.bag.filter(validClub).map((c) => ({ ...c, enabled: c.enabled !== false }))
+    const ok = src.bag.filter(validClub).map(cleanClub)
     if (ok.length < src.bag.length) dropped.push(`${src.bag.length - ok.length} club(s)`)
     if (ok.length) d.bag = ok
   }

@@ -6,17 +6,20 @@ import type { ShotPlan } from '../domain/strategy'
 import type { PlaysLike } from '../domain/playsLike'
 import type { Club, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
-import { justLogged, logShot, pendingShot, undoShot } from '../state/game'
+import { justLogged, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
 import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
 import { awayText, unitShort } from './format'
-import { ChevronLeft } from './icons'
+import { ChevronLeft, ChevronRight } from './icons'
+import { GamePlan, PlanBoundary } from './GamePlan'
+import { LastShot } from './LastShot'
 
 export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCourses: () => void }) {
   const { data } = useStore()
   const [picked, setPicked] = useState<string | undefined>()
+  const [showPlan, setShowPlan] = useState(false)
   const active = activeRound(data)
 
   if (!active) {
@@ -30,7 +33,14 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
     )
   }
 
-  return <CaddyView view={holeView(active.round, active.course)} onHole={onHole} onCourses={onCourses} picked={picked} setPicked={setPicked} />
+  if (showPlan) {
+    return (
+      <PlanBoundary onBack={() => setShowPlan(false)}>
+        <GamePlan course={active.course} nineOrder={active.round.nineOrder} tee={active.round.tee} current={active.round.current} onBack={() => setShowPlan(false)} backLabel="Caddy" />
+      </PlanBoundary>
+    )
+  }
+  return <CaddyView view={holeView(active.round, active.course)} onHole={onHole} onCourses={onCourses} onPlan={() => setShowPlan(true)} picked={picked} setPicked={setPicked} />
 }
 
 /** Yards in the user's units, rounded. */
@@ -74,10 +84,11 @@ function aimText(yards: number, units: Units): string | undefined {
   return `Aim ${inUnits(Math.abs(r), units)} ${unitShort(units)} ${side}`
 }
 
-function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
+function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
   view: ReturnType<typeof holeView>
   onHole: () => void
   onCourses: () => void
+  onPlan: () => void
   picked?: string
   setPicked: (id: string) => void
 }) {
@@ -93,6 +104,8 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
   const middle = greenMiddle(hole.green)
   const show = (to?: [number, number]) => (player && to && !farAway ? `${displayDistance(player, to, units)} ${u}` : '–')
   const good = loc.quality === 'good'
+  // Your last shot here, once measured, so a chunk can be marked as a mishit.
+  const lastShot = lastFinished(data, round, idx + 1)
 
   // Three clubs to choose from: the pick, one shorter and one longer.
   const clubs = data.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => a.carry - b.carry)
@@ -190,6 +203,7 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
           </div>
         )}
       </div>
+      <button className="text-btn plan-link" onClick={onPlan}>Game Plan for every hole <ChevronRight size={14} /></button>
 
       {choices.length > 1 && (
         <>
@@ -214,6 +228,8 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
           )}
         </>
       )}
+
+      {lastShot && <LastShot shot={lastShot} units={units} />}
 
       {chosen && good && !farAway && player && !loc.fix?.simulated && pickYards !== undefined && pickYards >= LOG_MIN_YARDS && (
         <LogShot

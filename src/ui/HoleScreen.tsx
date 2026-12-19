@@ -9,11 +9,13 @@ import { useLive } from '../state/live'
 import { BackupNudge } from './Backup'
 import { FAR_AWAY_YARDS, holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
-import { markShot, pendingShot } from '../state/game'
+import { lastFinished, markShot, pendingShot } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
+import { GamePlan, PlanBoundary } from './GamePlan'
+import { LastShot } from './LastShot'
 import { MapView } from './MapView'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
@@ -37,6 +39,7 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   const [length, setLength] = useState<9 | 18>(data.rounds[0]?.nineOrder.length === 1 ? 9 : 18)
   const [order, setOrder] = useState('0,1')
   const [tee, setTee] = useState(course?.tees[1] ?? course?.tees[0] ?? '')
+  const [showPlan, setShowPlan] = useState(false)
 
   const orders = useMemo(() => {
     if (!course) return []
@@ -50,6 +53,14 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   const holesCount = has18 ? length : 9
   const shown = orders.filter((o) => o.group === holesCount)
   const orderValue = shown.some((o) => o.v === order) ? order : (shown[0]?.v ?? '0')
+
+  if (showPlan) {
+    return (
+      <PlanBoundary onBack={() => setShowPlan(false)}>
+        <GamePlan course={course} nineOrder={orderValue.split(',').map(Number)} tee={tee} onBack={() => setShowPlan(false)} backLabel="New Round" />
+      </PlanBoundary>
+    )
+  }
 
   const start = () => {
     const nineOrder = orderValue.split(',').map(Number)
@@ -101,6 +112,10 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
             {course.tees.map((t) => <option key={t}>{t}</option>)}
           </select>
         </label>
+        <button className="row-item link" onClick={() => setShowPlan(true)}>
+          <span>Preview Game Plan</span>
+          <ChevronRight size={16} />
+        </button>
       </div>
       <button className="btn-filled" onClick={start}>Start Round</button>
       <p className="footnote">
@@ -154,6 +169,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
   const { advice, farAway, playsLike, plan, hazards } = useCaddy(view)
   const pending = pendingShot(data, round, idx + 1)
+  const finished = pending ? undefined : lastFinished(data, round, idx + 1)
 
   // Look up the height of every tee and green in this round while there's
   // signal: once per round, and again when mapping moves a spot.
@@ -393,13 +409,13 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                       <span key={r.hazard.id}>
                         <i className={`hz hz-${r.hazard.kind}`} aria-hidden="true" /> {hazardLabel(r)}{' '}
                         {r.side === 'across' ? (
-                          <><b>{reach}–{clear}</b> {u}<span className="sr-only"> to reach, then to clear</span></>
+                          <><b>{reach}–{clear}</b> {u}<span className="visually-hidden"> to reach, then to clear</span></>
                         ) : r.spot ? (
                           <><b>{reach}</b> {u}</>
                         ) : r.alongside ? (
                           <>to <b>{n(r.clear)}</b> {u}</>
                         ) : (
-                          <><b>{reach}–{n(r.clear)}</b> {u}<span className="sr-only"> where it starts and ends</span></>
+                          <><b>{reach}–{n(r.clear)}</b> {u}<span className="visually-hidden"> where it starts and ends</span></>
                         )}
                       </span>
                     )
@@ -425,6 +441,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                   </div>
                 )
               })()}
+              {finished && <LastShot shot={finished} units={units} />}
               <button className="btn-filled" onClick={onAskCaddy}><SparkleIcon size={20} /> Ask Caddy</button>
             </>
           )}
