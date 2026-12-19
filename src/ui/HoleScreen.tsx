@@ -167,7 +167,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const player = fix?.position
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
-  const { advice, farAway, playsLike, plan, hazards } = useCaddy(view)
+  const { advice, farAway, playsLike, plan, hazards, chosen, picked } = useCaddy(view)
   const pending = pendingShot(data, round, idx + 1)
   const finished = pending ? undefined : lastFinished(data, round, idx + 1)
 
@@ -385,7 +385,8 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
               )}
               {advice && (
                 <p className="advice-line">
-                  <SparkleIcon size={18} /> <b>{advice.label}</b>
+                  <SparkleIcon size={18} /> <b>{picked && chosen ? chosen.name : advice.label}</b>
+                  {picked && <span className="secondary"> (your pick)</span>}
                   <span className="secondary">
                     {playsLike && !makesNoDifference(playsLike)
                       ? ` · plays like ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)} ${u}`

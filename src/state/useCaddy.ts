@@ -37,7 +37,7 @@ const KEEP_HEIGHT_YARDS = 35
 /** The caddy's advice for the hole on screen, with live wind, height and temperature. */
 export function useCaddy(view: ReturnType<typeof holeView>) {
   const { data } = useStore()
-  const { loc, target, weather } = useLive()
+  const { loc, target, weather, pick, setPick } = useLive()
   const player = loc.fix?.position
   const aim = target ?? greenMiddle(view.hole.green)
   const s = data.settings
@@ -151,7 +151,17 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     })
   }
 
-  return { ...result, learned, hazards, planFor, plan: planFor(result.advice?.club) }
+  // Three clubs to choose from: the caddy's pick, one shorter and one longer.
+  // The one you choose is shared with the Hole tab's aim ring.
+  const pickKey = `${data.activeRoundId ?? ''}:${view.idx}:${result.advice?.club?.id ?? ''}`
+  const clubs = data.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => a.carry - b.carry)
+  const pickIdx = result.advice?.club ? clubs.findIndex((c) => c.id === result.advice!.club!.id) : -1
+  const choices: Club[] = pickIdx >= 0 ? clubs.slice(Math.max(0, pickIdx - 1), pickIdx + 2) : []
+  const mine = pick?.key === pickKey ? choices.find((c) => c.id === pick.clubId) : undefined
+  const chosen = mine ?? result.advice?.club
+  const choose = (id: string) => setPick(id === result.advice?.club?.id ? undefined : { clubId: id, key: pickKey })
+
+  return { ...result, learned, hazards, planFor, choices, chosen, picked: Boolean(mine), choose, plan: planFor(chosen) }
 }
 
 /** Looks up every tee and green on the round's holes, one at a time, so they're ready offline. */
