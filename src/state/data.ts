@@ -1,11 +1,15 @@
 import { addMissingStarHillNines, starHillCourse } from '../data/starHill'
 import { defaultBag } from '../domain/bag'
-import type { Club, Course, Round, Settings } from '../domain/types'
+import type { Club, Course, LngLat, MissCounts, PastRound, Round, Settings, Shot } from '../domain/types'
 
 export interface AppData {
   courses: Course[]
   rounds: Round[]
   bag: Club[]
+  /** Shots logged on the course or imported (phase 3). */
+  shots: Shot[]
+  /** Past rounds imported from another app. */
+  history: PastRound[]
   settings: Settings
   activeRoundId?: string
 }
@@ -25,13 +29,24 @@ export function defaults(): AppData {
     courses: [starHillCourse()],
     rounds: [],
     bag: defaultBag(),
+    shots: [],
+    history: [],
     settings: DEFAULT_SETTINGS,
   }
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const isLngLat = (v: unknown) =>
-  Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+  Array.isArray(v) &&
+  v.length === 2 &&
+  v.every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+  Math.abs(v[0] as number) <= 180 &&
+  Math.abs(v[1] as number) <= 90
+
+/** Bigger than any real golfer's history: a file with more is damaged. */
+const MAX_SHOTS = 50000
+const MAX_HISTORY = 5000
+const inRange = (v: unknown, lo: number, hi: number): v is number => finite(v) && v >= lo && v <= hi
 
 function validCourse(c: unknown): c is Course {
   return (
@@ -61,6 +76,55 @@ function validRound(r: unknown): r is Round {
     Array.isArray(r.scores) &&
     typeof r.startedAt === 'number'
   )
+}
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const optNum = (v: unknown) => (finite(v) ? v : undefined)
+
+function cleanShot(s: unknown): Shot | undefined {
+  if (!isObj(s) || typeof s.id !== 'string' || s.id.length > 80 || typeof s.clubName !== 'string' || !isLngLat(s.from) || !finite(s.at)) return undefined
+  if (s.source !== 'app' && s.source !== '18birdies') return undefined
+  const shot: Shot = { id: s.id, source: s.source, at: s.at, clubName: s.clubName.slice(0, 40), from: s.from as LngLat }
+  if (typeof s.roundId === 'string' && s.roundId.length <= 80) shot.roundId = s.roundId
+  if (inRange(s.hole, 0, 27)) shot.hole = s.hole
+  if (typeof s.clubId === 'string' && s.clubId.length <= 80) shot.clubId = s.clubId
+  if (isLngLat(s.to)) shot.to = s.to as LngLat
+  if (isLngLat(s.aim)) shot.aim = s.aim as LngLat
+  if (inRange(s.aimYards, 1, 600)) shot.aimYards = s.aimYards
+  if (inRange(s.playsLike, 1, 600)) shot.playsLike = s.playsLike
+  if (s.excluded === true) shot.excluded = true
+  return shot
+}
+
+function cleanMiss(m: unknown): MissCounts | undefined {
+  if (!isObj(m)) return undefined
+  const keys = ['hit', 'left', 'right', 'short', 'long', 'tracked'] as const
+  if (!keys.every((k) => inRange(m[k], 0, 27))) return undefined
+  return Object.fromEntries(keys.map((k) => [k, m[k]])) as unknown as MissCounts
+}
+
+function cleanPastRound(r: unknown): PastRound | undefined {
+  if (!isObj(r) || typeof r.id !== 'string' || r.id.length > 80 || r.source !== '18birdies' || !finite(r.at) || !inRange(r.strokes, 0, 300)) return undefined
+  if (!Array.isArray(r.holeStrokes) || r.holeStrokes.length > 27 || !r.holeStrokes.every((h) => h === null || inRange(h, 0, 30))) return undefined
+  const p: PastRound = {
+    id: r.id,
+    source: '18birdies',
+    at: r.at,
+    courseName: typeof r.courseName === 'string' ? r.courseName.slice(0, 80) : '',
+    holeStrokes: r.holeStrokes as (number | null)[],
+    strokes: r.strokes,
+  }
+  const toPar = optNum(r.toPar)
+  if (toPar !== undefined) p.toPar = toPar
+  const fairways = cleanMiss(r.fairways)
+  if (fairways) p.fairways = fairways
+  const greens = cleanMiss(r.greens)
+  if (greens) p.greens = greens
+  const putts = optNum(r.putts)
+  if (putts !== undefined) p.putts = putts
+  const handicap = optNum(r.handicap)
+  if (handicap !== undefined) p.handicap = handicap
+  return p
 }
 
 function validClub(c: unknown): c is Club {
@@ -96,6 +160,16 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     const ok = src.bag.filter(validClub).map((c) => ({ ...c, enabled: c.enabled !== false }))
     if (ok.length < src.bag.length) dropped.push(`${src.bag.length - ok.length} club(s)`)
     if (ok.length) d.bag = ok
+  }
+  if (Array.isArray(src.shots)) {
+    const ok = src.shots.slice(0, MAX_SHOTS).map(cleanShot).filter((s): s is Shot => Boolean(s))
+    if (ok.length < src.shots.length) dropped.push(`${src.shots.length - ok.length} shot(s)`)
+    d.shots = ok
+  }
+  if (Array.isArray(src.history)) {
+    const ok = src.history.slice(0, MAX_HISTORY).map(cleanPastRound).filter((r): r is PastRound => Boolean(r))
+    if (ok.length < src.history.length) dropped.push(`${src.history.length - ok.length} past round(s)`)
+    d.history = ok
   }
   if (isObj(src.settings)) {
     const s = src.settings

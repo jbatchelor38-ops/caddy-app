@@ -1,8 +1,9 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { Hole, LngLat } from '../domain/types'
 import { greenMiddle, yardsBetween } from '../geo/geo'
 import { elevationKey, elevations } from '../platform/elevation'
 import { useLive } from './live'
+import { clubStats, fairwayCounts, greenCounts, missDepth, missSide } from '../domain/learning'
 import { caddyAdvice, holeView } from './round'
 import { useStore } from './store'
 
@@ -58,7 +59,16 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   const prev = last.current
   if (fromFt === undefined && prev && trusted && yardsBetween(prev.at, trusted) <= KEEP_HEIGHT_YARDS) fromFt = prev.ft
 
-  return caddyAdvice(data, view, player, loc.quality, target, { weather, fromFt, toFt })
+  // What your own shots and rounds say: computed only when they change.
+  const learned = useMemo(() => {
+    const stats = clubStats(data.shots, data.bag)
+    const greens = greenCounts(data.history)
+    const teeMiss = missSide(fairwayCounts(data.rounds.map((r) => r.scores), data.history))
+    return { stats, greens, teeMiss, shortOfGreens: missDepth(greens) === 'short' }
+  }, [data.shots, data.bag, data.history, data.rounds])
+
+  const result = caddyAdvice(data, view, player, loc.quality, target, { weather, fromFt, toFt, preferLonger: learned.shortOfGreens })
+  return { ...result, learned }
 }
 
 /** Looks up every tee and green on the round's holes, one at a time, so they're ready offline. */

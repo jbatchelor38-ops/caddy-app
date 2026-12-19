@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Course, GreenPoints, Hole, LngLat, Round } from '../domain/types'
-import { displayDistance, greenMiddle } from '../geo/geo'
+import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { useLive } from '../state/live'
 import { BackupNudge } from './Backup'
 import { FAR_AWAY_YARDS, holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
+import { markShot, pendingShot } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { awayText, unitShort } from './format'
@@ -143,6 +144,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
   const { advice, farAway, playsLike } = useCaddy(view)
+  const pending = pendingShot(data, round, idx + 1)
 
   // Look up the height of every tee and green in this round while there's
   // signal: once per round, and again when mapping moves a spot.
@@ -326,6 +328,22 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                   </span>
                 </p>
               )}
+              {pending && (() => {
+                const canMark = Boolean(player && trusted && !fix?.simulated && yardsBetween(pending.from, player) >= 5)
+                return (
+                  <div className="pending-shot">
+                    <span className="small">
+                      Your {pending.clubName}
+                      {player && trusted && !fix?.simulated ? `: ${dist(pending.from) ?? '–'} ${u} from where you hit` : ''}
+                    </span>
+                    <button
+                      className="btn-small"
+                      disabled={!canMark}
+                      onClick={() => player && canMark && update((d) => markShot(d, pending.id, player))}
+                    >{canMark ? "Ball's Here" : fix?.simulated ? 'Needs GPS' : 'Walk to your ball'}</button>
+                  </div>
+                )
+              })()}
               <button className="btn-filled" onClick={onAskCaddy}><SparkleIcon size={20} /> Ask Caddy</button>
             </>
           )}
