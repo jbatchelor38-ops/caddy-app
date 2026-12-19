@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { applyOsmHoles, fetchOsmHoles } from '../data/osm'
 import type { Course, Settings, TeeRating } from '../domain/types'
 import { greenMiddle } from '../geo/geo'
 import { validTeeRating } from '../state/data'
 import { useStore } from '../state/store'
 import { withCourse } from '../state/helpers'
+import { lastSaved, saveCourseMaps } from '../platform/offlineMaps'
+import { prefetchHoleHeights } from '../state/useCaddy'
 import { Backup } from './Backup'
 import { ChevronLeft, ChevronRight } from './icons'
 
@@ -17,11 +19,21 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
   const setSettings = (patch: Partial<Settings>) =>
     update((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
 
+  const nines = data.courses.flatMap((c) => c.nines)
+
   return (
     <div className="page">
       <header className="page-head">
         <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Back</button></div>
         <h1 className="large-title">Courses</h1>
+        <div className="head-row">
+          <div className="chips">
+            <span className="chip">{data.courses.length} {data.courses.length === 1 ? 'course' : 'courses'}</span>
+            <span className="chip">
+              {nines.filter((n) => n.holes.length > 0 && n.holes.every((h) => greenMiddle(h.green))).length} of {nines.length} nines ready to play
+            </span>
+          </div>
+        </div>
       </header>
       <div className="group">
         {data.courses.map((c) => {
@@ -119,6 +131,10 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
 function CourseEditor({ course, onClose }: { course: Course; onClose: () => void }) {
   const { update } = useStore()
   const [status, setStatus] = useState('')
+  const [offline, setOffline] = useState('')
+  const [saving, setSaving] = useState(false)
+  const abort = useRef<AbortController | undefined>(undefined)
+  useEffect(() => () => abort.current?.abort(), [])
   const save = (c: Course) => update((d) => withCourse(d, { ...c, updatedAt: Date.now() }))
 
   const checkOsm = async () => {
@@ -140,6 +156,48 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
       setStatus(`Found ${holes.length} holes. Filled in ${filled} that weren't mapped yet. Map data © OpenStreetMap contributors.`)
     } catch (e) {
       setStatus((e as Error).message)
+    }
+  }
+
+  const saveForNoSignal = async () => {
+    if (saving) return
+    const ctl = new AbortController()
+    abort.current = ctl
+    setSaving(true)
+    setOffline('Saving map photos… Keep this screen open.')
+    try {
+      const maps = await saveCourseMaps(course, (done, all) => setOffline(`Saving map photos… ${Math.round((done / all) * 100)}%. Keep this screen open.`), ctl.signal)
+      if (ctl.signal.aborted) return
+      if (maps.tooBig) {
+        setOffline(`That's ${maps.total} photos, far more than one course needs. A tee or green may be mapped in the wrong place.`)
+        return
+      }
+      if (maps.noCache) {
+        setOffline("This browser can't store map photos. Open the app from your Home Screen and try again.")
+        return
+      }
+      const heights = await prefetchHoleHeights(course.nines.flatMap((n) => n.holes), ctl.signal, (done, all) =>
+        setOffline(`Saving tee and green heights… ${done} of ${all}. Keep this screen open.`),
+      )
+      if (ctl.signal.aborted) return
+      const mapped = course.nines.some((n) => n.holes.some((h) => greenMiddle(h.green)))
+      const parts: string[] = []
+      if (maps.saved === 0) parts.push("Couldn't reach the map server, so no photos were saved. Try again on Wi-Fi.")
+      else if (maps.saved < maps.total) parts.push(`Saved ${maps.saved} of ${maps.total} map photos. Some spots may be blank, so try again on Wi-Fi.`)
+      else parts.push(`Saved all ${maps.total} map photos.`)
+      if (heights.total > 0) {
+        parts.push(
+          heights.known === heights.total
+            ? 'Slope from the tees and to the greens works with no signal. Slope from mid-fairway still needs signal.'
+            : `Saved ${heights.known} of ${heights.total} tee and green heights.`,
+        )
+      }
+      if (!mapped && maps.saved > 0) parts.push('Only the area around the clubhouse is covered. Map the greens, then save again to cover every hole.')
+      setOffline(parts.join(' '))
+    } catch (e) {
+      if (!ctl.signal.aborted) setOffline((e as Error).message)
+    } finally {
+      if (!ctl.signal.aborted) setSaving(false)
     }
   }
 
@@ -169,11 +227,22 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
       <header className="page-head">
         <div className="nav-row"><button className="text-btn" onClick={onClose}><ChevronLeft size={22} /> Courses</button></div>
         <h1 className="large-title">{course.name}</h1>
+        <div className="head-row">
+          <div className="chips">
+            <span className="chip">{course.nines.reduce((n, x) => n + x.holes.length, 0)} holes</span>
+            <span className="chip">{course.nines.flatMap((n) => n.holes).filter((h) => greenMiddle(h.green)).length} greens mapped</span>
+            {lastSaved(course.id) && <span className="chip">Saved for no signal</span>}
+          </div>
+        </div>
       </header>
       {course.note && <p className="footnote">{course.note}</p>}
       <button className="btn-tinted" onClick={() => void checkOsm()}>Check OpenStreetMap for Hole Maps</button>
       <p className="footnote">Only fills holes you haven't mapped. Map data © OpenStreetMap contributors (ODbL).</p>
       {status && <p className="footnote">{status}</p>}
+      <button className={saving ? 'btn-tinted busy' : 'btn-tinted'} disabled={saving} onClick={() => void saveForNoSignal()}>
+        {saving ? 'Saving…' : lastSaved(course.id) ? 'Save Again for No Signal' : 'Save for No Signal'}
+      </button>
+      <p className="footnote" role="status" aria-live="polite">{offline || savedNote(course.id)}</p>
 
       {course.nines.map((nine, n) => (
         <div key={n}>
@@ -253,4 +322,12 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
       </p>
     </div>
   )
+}
+
+function savedNote(courseId: string): string {
+  const s = lastSaved(courseId)
+  const base = 'Stores map photos and tee and green heights on this phone for when there is no signal. Best on Wi-Fi, a few MB.'
+  if (!s) return base
+  const when = new Date(s.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return `Last saved ${when} (${s.saved} of ${s.total} photos). Save again after mapping more holes.`
 }

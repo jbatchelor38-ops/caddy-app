@@ -38,13 +38,47 @@ export function LiveProvider({ active, center, children }: { active: boolean; ce
   )
 }
 
+const READING_KEY = 'caddy-weather'
+
+function loadReading(): { w: Weather; key: string } | undefined {
+  try {
+    const r = JSON.parse(localStorage.getItem(READING_KEY) ?? 'null') as { w?: Weather; key?: unknown } | null
+    const w = r?.w
+    const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+    if (r && typeof r.key === 'string' && w && fin(w.at) && w.at <= Date.now() + 60 * 60 * 1000 && fin(w.windMph) && w.windMph >= 0 && w.windMph <= 120 && fin(w.windFromDeg)) {
+      return {
+        key: r.key,
+        w: {
+          at: w.at,
+          windMph: w.windMph,
+          windFromDeg: ((w.windFromDeg % 360) + 360) % 360,
+          gustMph: fin(w.gustMph) && w.gustMph >= 0 && w.gustMph <= 150 ? w.gustMph : undefined,
+          tempF: fin(w.tempF) && w.tempF > -40 && w.tempF < 130 ? w.tempF : undefined,
+        },
+      }
+    }
+  } catch {
+    // Unreadable or blocked: start without one.
+  }
+  return undefined
+}
+
+function saveReading(r: { w: Weather; key: string }) {
+  try {
+    localStorage.setItem(READING_KEY, JSON.stringify(r))
+  } catch {
+    // Storage full or blocked: the reading still works until the app closes.
+  }
+}
+
 /**
  * Fetches the weather for a spot every 10 minutes while the app is open.
  * A reading is only handed out while it's fresh, and only for the spot it
  * was fetched for, so yesterday's wind at another course is never used.
  */
 function useWeather(at: LngLat | undefined) {
-  const [reading, setReading] = useState<{ w: Weather; key: string }>()
+  // The last reading is kept on the phone, so reopening the app with no signal still has it.
+  const [reading, setReading] = useState<{ w: Weather; key: string } | undefined>(loadReading)
   const [status, setStatus] = useState<WeatherStatus>('off')
   const [attempt, setAttempt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
@@ -66,6 +100,7 @@ function useWeather(at: LngLat | undefined) {
         .then((w) => {
           if (!w) throw new Error('no reading')
           setReading({ w, key })
+          saveReading({ w, key })
           setStatus('ok')
         })
         .catch(() => {

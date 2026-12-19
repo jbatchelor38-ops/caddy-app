@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { roundHoles, scoreName, toParLabel, totals, upDownResult } from '../domain/scoring'
+import { progressLabel, roundHoles, scoreName, toParLabel, totals, upDownResult } from '../domain/scoring'
 import type { Course, HoleScore, Round } from '../domain/types'
 import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
 import { useStore } from '../state/store'
-import { ChevronLeft, ChevronRight } from './icons'
+import { EmptyState } from './EmptyState'
+import { CardIcon, ChevronLeft, ChevronRight } from './icons'
 import { PastRoundCard, RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
 
-export function ScorecardScreen() {
+export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
   const { data, update } = useStore()
   const [viewId, setViewId] = useState<string | undefined>()
   const [confirmDelete, setConfirmDelete] = useState<string | undefined>()
@@ -27,8 +28,10 @@ export function ScorecardScreen() {
       <div className="page">
         <header className="page-head">
           <h1 className="large-title">Scorecard</h1>
-          <p className="secondary">Start a round on the Play tab.</p>
         </header>
+        <EmptyState icon={<CardIcon />} title="No round going" action={onPlay ? 'Set Up a Round' : undefined} onAction={onPlay}>
+          <p>Scores, putts, fairways and greens fill in here as you play.</p>
+        </EmptyState>
         {history}
       </div>
     )
@@ -47,16 +50,23 @@ export function ScorecardScreen() {
         {!isActive && (
           <div className="nav-row"><button className="text-btn" onClick={() => setViewId(undefined)}><ChevronLeft size={22} /> Back</button></div>
         )}
-        <div className="title-row">
-          <div className="stack">
-            <h1 className="large-title">Scorecard</h1>
-            <span className="secondary">
-              {shown.courseName}, {isActive ? `${shown.tee} tees` : new Date(shown.startedAt).toLocaleDateString()}
-            </span>
-          </div>
-          <div className="stack end">
-            <span className="to-par">{all.holesPlayed ? toParLabel(all.strokes, all.parPlayed) : '–'}</span>
-            <span className="secondary small">{all.holesPlayed ? `thru ${all.holesPlayed}` : 'no scores yet'}</span>
+        <div className="stack">
+          <h1 className="large-title">Scorecard</h1>
+          <span className="secondary">
+            {shown.courseName}, {isActive ? `${shown.tee} tees` : new Date(shown.startedAt).toLocaleDateString()}
+          </span>
+        </div>
+        <div className="head-row">
+          <div className="chips">
+            {all.holesPlayed ? (
+              <>
+                <span className="chip accent">{toParLabel(all.strokes, all.parPlayed)}</span>
+                <span className="chip">{all.strokes} strokes</span>
+                <span className="chip">{progressLabel(holes, shown.scores, !isActive)}</span>
+              </>
+            ) : (
+              <span className="chip">No scores yet</span>
+            )}
           </div>
         </div>
       </header>

@@ -97,3 +97,21 @@ export function scoreName(strokes: number, par: number): ScoreName {
   if (d === 2) return 'double'
   return 'triple'
 }
+
+/**
+ * "thru 7", "thru 7 · 1 missing", "Final" or "17 of 18 holes". "thru" counts
+ * to the last hole scored, so a forgotten hole shows up rather than hiding.
+ */
+export function progressLabel(holes: Hole[], scores: HoleScore[], finished: boolean): string {
+  let last = -1
+  let played = 0
+  for (let i = 0; i < holes.length; i++) {
+    if (scores[i]?.strokes) {
+      last = i
+      played++
+    }
+  }
+  if (finished) return played === holes.length ? 'Final' : `${played} of ${holes.length} holes`
+  const missing = last + 1 - played
+  return `thru ${last + 1}${missing ? ` · ${missing} missing` : ''}`
+}
