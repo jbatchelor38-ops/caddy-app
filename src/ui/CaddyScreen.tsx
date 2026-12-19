@@ -12,11 +12,13 @@ import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
 import { awayText, unitShort } from './format'
-import { ChevronLeft } from './icons'
+import { ChevronLeft, ChevronRight } from './icons'
+import { GamePlan } from './GamePlan'
 
 export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCourses: () => void }) {
   const { data } = useStore()
   const [picked, setPicked] = useState<string | undefined>()
+  const [showPlan, setShowPlan] = useState(false)
   const active = activeRound(data)
 
   if (!active) {
@@ -30,7 +32,10 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
     )
   }
 
-  return <CaddyView view={holeView(active.round, active.course)} onHole={onHole} onCourses={onCourses} picked={picked} setPicked={setPicked} />
+  if (showPlan) {
+    return <GamePlan course={active.course} nineOrder={active.round.nineOrder} tee={active.round.tee} onBack={() => setShowPlan(false)} backLabel="Caddy" />
+  }
+  return <CaddyView view={holeView(active.round, active.course)} onHole={onHole} onCourses={onCourses} onPlan={() => setShowPlan(true)} picked={picked} setPicked={setPicked} />
 }
 
 /** Yards in the user's units, rounded. */
@@ -74,10 +79,11 @@ function aimText(yards: number, units: Units): string | undefined {
   return `Aim ${inUnits(Math.abs(r), units)} ${unitShort(units)} ${side}`
 }
 
-function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
+function CaddyView({ view, onHole, onCourses, onPlan, picked, setPicked }: {
   view: ReturnType<typeof holeView>
   onHole: () => void
   onCourses: () => void
+  onPlan: () => void
   picked?: string
   setPicked: (id: string) => void
 }) {
@@ -329,6 +335,15 @@ function CaddyView({ view, onHole, onCourses, picked, setPicked }: {
           wind can differ under the trees, so check the treetops and the flag too.
         </p>
       )}
+      <div className="group spaced">
+        <button className="row-item link" onClick={onPlan}>
+          <span className="stack">
+            <span>Game Plan</span>
+            <span className="secondary small">Every hole: club off the tee, trouble, when to attack</span>
+          </span>
+          <ChevronRight size={16} />
+        </button>
+      </div>
     </div>
   )
 }

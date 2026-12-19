@@ -14,6 +14,7 @@ import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { awayText, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
+import { GamePlan } from './GamePlan'
 import { MapView } from './MapView'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
@@ -37,6 +38,7 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   const [length, setLength] = useState<9 | 18>(data.rounds[0]?.nineOrder.length === 1 ? 9 : 18)
   const [order, setOrder] = useState('0,1')
   const [tee, setTee] = useState(course?.tees[1] ?? course?.tees[0] ?? '')
+  const [showPlan, setShowPlan] = useState(false)
 
   const orders = useMemo(() => {
     if (!course) return []
@@ -50,6 +52,10 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
   const holesCount = has18 ? length : 9
   const shown = orders.filter((o) => o.group === holesCount)
   const orderValue = shown.some((o) => o.v === order) ? order : (shown[0]?.v ?? '0')
+
+  if (showPlan) {
+    return <GamePlan course={course} nineOrder={orderValue.split(',').map(Number)} tee={tee} onBack={() => setShowPlan(false)} backLabel="New Round" />
+  }
 
   const start = () => {
     const nineOrder = orderValue.split(',').map(Number)
@@ -103,6 +109,7 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
         </label>
       </div>
       <button className="btn-filled" onClick={start}>Start Round</button>
+      <button className="btn-tinted" onClick={() => setShowPlan(true)}>Preview Game Plan</button>
       <p className="footnote">
         A hole that isn't mapped yet shows a button to map it. Map it from home by tapping the
         satellite photo, or on the course by standing on the spot.

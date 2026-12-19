@@ -29,6 +29,7 @@
   --blue-text: #0062cc;
   --red: #d70015;
   --orange: #c93400;
+  --orange-text: #c93400;
   --glass: rgba(255, 255, 255, 0.82);
   --glass-strong: rgba(255, 255, 255, 0.92);
   --glass-border: rgba(255, 255, 255, 0.75);
@@ -80,6 +81,7 @@ input, select { font-size: 17px; }
   --green-text: #30d158;
   --blue: #0a84ff;
   --blue-text: #409cff;
+  --orange-text: #ff9f0a;
   --red: #d70015;
   --red-text: #ff6961;
   --warn-bg: #3a2a12;
@@ -458,3 +460,18 @@ button.tile:active { opacity: 0.6; }
 .pending-shot { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--green-tint); border-radius: 12px; padding: 6px 6px 6px 12px; }
 .pending-shot .btn-small { min-height: 44px; padding: 8px 14px; font-size: 15px; white-space: nowrap; flex-shrink: 0; }
 .pending-shot .btn-small:disabled { opacity: 0.4; }
+
+/* Game plan */
+.plan-hole { padding: 10px 14px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.plan-head { display: flex; align-items: center; gap: 12px; }
+.plan-head .stack { flex: 1; min-width: 0; }
+.plan-num { width: 34px; height: 34px; border-radius: 17px; background: var(--fill); display: grid; place-items: center; font-family: var(--rounded); font-weight: 700; font-size: 17px; flex: none; }
+.plan-club, .plan-note { margin: 0; font-size: 15px; line-height: 1.35; }
+.plan-note { color: var(--secondary); }
+.mode-chip { flex: none; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 12px; white-space: nowrap; }
+.mode-attack { color: var(--green-text); }
+.mode-steady { color: var(--blue-text); }
+.mode-safe { color: var(--orange-text); }
+.mode-chip.mode-attack { background: var(--green-tint); }
+.mode-chip.mode-steady { background: rgba(10, 132, 255, 0.14); }
+.mode-chip.mode-safe { background: rgba(255, 149, 0, 0.18); }
