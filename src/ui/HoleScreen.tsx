@@ -400,13 +400,13 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                       <span key={r.hazard.id}>
                         <i className={`hz hz-${r.hazard.kind}`} aria-hidden="true" /> {hazardLabel(r)}{' '}
                         {r.side === 'across' ? (
-                          <><b>{reach}–{clear}</b> {u}<span className="sr-only"> to reach, then to clear</span></>
+                          <><b>{reach}–{clear}</b> {u}<span className="visually-hidden"> to reach, then to clear</span></>
                         ) : r.spot ? (
                           <><b>{reach}</b> {u}</>
                         ) : r.alongside ? (
                           <>to <b>{n(r.clear)}</b> {u}</>
                         ) : (
-                          <><b>{reach}–{n(r.clear)}</b> {u}<span className="sr-only"> where it starts and ends</span></>
+                          <><b>{reach}–{n(r.clear)}</b> {u}<span className="visually-hidden"> where it starts and ends</span></>
                         )}
                       </span>
                     )

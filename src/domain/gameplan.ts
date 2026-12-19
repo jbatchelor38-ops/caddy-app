@@ -1,5 +1,6 @@
 import { suggestClub } from './bag'
 import { hazardsInPlay, HAZARD_NAMES, planShot } from './strategy'
+import { strokesPerHole as courseStrokesPerHole } from './handicap'
 import type { ShotPlan } from './strategy'
 import type { Club, Hole } from './types'
 import { greenMiddle, yardsBetween } from '../geo/geo'
@@ -45,7 +46,10 @@ export interface PlanRoundInput {
   holes: { hole: Hole; nineName: string }[]
   tee: string
   bag: Club[]
+  /** Your handicap index. */
   handicap?: number
+  /** Course Handicap for these holes and tees, from the ratings, when known: it beats working from the index. */
+  courseStrokes?: number
   /** Your scores on each of these holes in past rounds, same order. */
   history?: number[][]
   fmt?: (yards: number) => string
@@ -75,7 +79,7 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
 export function planRound(p: PlanRoundInput): GamePlan {
   const fmt = p.fmt ?? ((y: number) => `${Math.round(y)} yd`)
   const holes = p.holes.map((x) => x.hole)
-  const strokes = strokesPerHole(holes, p.handicap)
+  const strokes = p.courseStrokes !== undefined ? courseStrokesPerHole(holes, p.courseStrokes) : strokesPerHole(holes, p.handicap)
   const n = holes.length
   const hardRank = holes
     .map((h, i) => ({ i, hcp: h.handicap ?? 99 }))

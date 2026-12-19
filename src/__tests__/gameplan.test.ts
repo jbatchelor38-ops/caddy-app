@@ -65,4 +65,10 @@ describe('game plan', () => {
     expect(p.holes[0].mapped).toBe(false)
     expect(p.holes[0].notes[0]).toMatch(/^Not mapped yet/)
   })
+  it('uses the Course Handicap from the ratings when it has one', () => {
+    const holes = [hole(1, 4, 360, 1), hole(2, 3, 150, 9), hole(3, 5, 480, 5)]
+    const p = planRound({ tee: 'White', bag, handicap: 24, courseStrokes: 2, holes: holes.map((h) => ({ hole: h, nineName: 'F' })) })
+    expect(p.target).toBe(14)
+    expect(p.holes.map((h) => h.strokes)).toEqual([1, 0, 1])
+  })
 })
