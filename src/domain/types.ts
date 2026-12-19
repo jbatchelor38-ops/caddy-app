@@ -70,6 +70,10 @@ export interface Settings {
   units: Units
   keepScreenOn: boolean
   imagery: 'esri' | 'usgs'
+  /** What the caddy counts in "plays like" distances. */
+  useWind: boolean
+  useElevation: boolean
+  useTemperature: boolean
   /** When a backup file was last saved or shared. */
   lastBackupAt?: number
   /** Fingerprint of the user's own data at that backup. */

@@ -5,7 +5,9 @@ import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { useLive } from '../state/live'
 import { BackupNudge } from './Backup'
-import { caddyAdvice, holeView, nineChoices } from '../state/round'
+import { holeView, nineChoices } from '../state/round'
+import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
+import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
@@ -132,7 +134,19 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const player = fix?.position
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
-  const { advice, farAway } = caddyAdvice(data, view, player, quality, target)
+  const { advice, farAway, playsLike } = useCaddy(view)
+
+  // Look up the height of every tee and green in this round while there's
+  // signal: once per round, and again when mapping moves a spot.
+  const spotsKey = JSON.stringify(holes.map((h) => [h.tee, h.green]))
+  useEffect(() => {
+    if (!data.settings.useElevation) return
+    const ctl = new AbortController()
+    void prefetchHoleHeights(holes, ctl.signal)
+    return () => ctl.abort()
+    // spotsKey stands for holes, which is a new array every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spotsKey, data.settings.useElevation])
   const mapped = Boolean(middle)
   const u = unitShort(units)
   const cardYards = hole.yards?.[round.tee]
@@ -289,7 +303,12 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
               {advice && (
                 <p className="advice-line">
                   <SparkleIcon size={18} /> <b>{advice.label}</b>
-                  <span className="secondary">{target ? ' to your target' : ' to the middle'}</span>
+                  <span className="secondary">
+                    {playsLike && !makesNoDifference(playsLike)
+                      ? ` · plays like ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)} ${u}`
+                      : ''}
+                    {target ? ' to your target' : ' to the middle'}
+                  </span>
                 </p>
               )}
               <button className="btn-filled" onClick={onAskCaddy}><SparkleIcon size={20} /> Ask Caddy</button>

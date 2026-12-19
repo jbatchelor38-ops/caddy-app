@@ -1,24 +1,105 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import type { Weather } from '../domain/playsLike'
 import type { LngLat } from '../domain/types'
+import { fetchWeather } from '../platform/weather'
 import { useLocation } from './useLocation'
 
 type Location = ReturnType<typeof useLocation>
+
+/** Weather older than this isn't used for plays-like. */
+export const WEATHER_MAX_AGE_MS = 45 * 60 * 1000
+const WEATHER_REFRESH_MS = 10 * 60 * 1000
+
+export type WeatherStatus = 'off' | 'loading' | 'ok' | 'error'
 
 interface Live {
   loc: Location
   /** The spot tapped on the map, shared by the Hole and Caddy tabs. */
   target?: LngLat
   setTarget: (p: LngLat | undefined) => void
+  weather?: Weather
+  weatherStatus: WeatherStatus
+  refreshWeather: () => void
 }
 
 const LiveContext = createContext<Live | null>(null)
 
-/** GPS and the tapped target, kept while you switch tabs during a round. */
-export function LiveProvider({ active, children }: { active: boolean; children: ReactNode }) {
+/** GPS, weather and the tapped target, kept while you switch tabs during a round. */
+export function LiveProvider({ active, center, children }: { active: boolean; center?: LngLat; children: ReactNode }) {
+  // center is only passed while wind or temperature is switched on.
   const loc = useLocation(active)
   const [target, setTarget] = useState<LngLat | undefined>()
-  return <LiveContext.Provider value={{ loc, target, setTarget }}>{children}</LiveContext.Provider>
+  const { weather, status, refresh } = useWeather(active ? center : undefined)
+  return (
+    <LiveContext.Provider value={{ loc, target, setTarget, weather, weatherStatus: status, refreshWeather: refresh }}>
+      {children}
+    </LiveContext.Provider>
+  )
+}
+
+/**
+ * Fetches the weather for a spot every 10 minutes while the app is open.
+ * A reading is only handed out while it's fresh, and only for the spot it
+ * was fetched for, so yesterday's wind at another course is never used.
+ */
+function useWeather(at: LngLat | undefined) {
+  const [reading, setReading] = useState<{ w: Weather; key: string }>()
+  const [status, setStatus] = useState<WeatherStatus>('off')
+  const [attempt, setAttempt] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+  const lastFetch = useRef(0)
+  const busy = useRef(false)
+  const lat = at?.[1]
+  const lng = at?.[0]
+  const key = lat === undefined || lng === undefined ? undefined : `${lat.toFixed(2)},${lng.toFixed(2)}`
+
+  useEffect(() => {
+    if (lat === undefined || lng === undefined || !key) return
+    const ctl = new AbortController()
+    const load = () => {
+      if (document.visibilityState === 'hidden' || busy.current) return
+      busy.current = true
+      lastFetch.current = Date.now()
+      setStatus('loading')
+      fetchWeather([lng, lat], ctl.signal)
+        .then((w) => {
+          if (!w) throw new Error('no reading')
+          setReading({ w, key })
+          setStatus('ok')
+        })
+        .catch(() => {
+          if (!ctl.signal.aborted) setStatus('error')
+        })
+        .finally(() => {
+          busy.current = false
+          setNow(Date.now())
+        })
+    }
+    load()
+    const timer = setInterval(load, WEATHER_REFRESH_MS)
+    // Keeps "fresh" honest while the screen stays on.
+    const tick = setInterval(() => setNow(Date.now()), 60_000)
+    // Coming back to the app after a while: get a fresh reading.
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      setNow(Date.now())
+      if (Date.now() - lastFetch.current > WEATHER_REFRESH_MS) load()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      ctl.abort()
+      busy.current = false
+      clearInterval(timer)
+      clearInterval(tick)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [lat, lng, key, attempt])
+
+  const refresh = useCallback(() => setAttempt((n) => n + 1), [])
+  if (!key) return { weather: undefined, status: 'off' as const, refresh }
+  const fresh = reading && reading.key === key && now - reading.w.at < WEATHER_MAX_AGE_MS ? reading.w : undefined
+  return { weather: fresh, status, refresh }
 }
 
 export function useLive(): Live {

@@ -132,7 +132,7 @@ input, select { font-size: 17px; }
 
 /* Segmented control */
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; border-radius: 12px; background: var(--fill); }
-.segmented button { min-height: 40px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--label); }
+.segmented button { min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--label); }
 .segmented button[aria-pressed='true'] { background: #fff; font-weight: 600; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04); }
 
 /* Switch */
@@ -304,3 +304,10 @@ input, select { font-size: 17px; }
 /* Backup reminder */
 .nudge { margin-bottom: 16px; }
 .nudge p { margin: 0; font-size: 15px; line-height: 1.35; }
+.row-item b.accent { color: var(--green); }
+.hero-sub { font-size: 15px; font-weight: 600; color: var(--secondary); margin-top: 2px; }
+.hero-warn { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff4e5; color: #6b3a00; border-radius: 12px; padding: 4px 4px 4px 12px; font-size: 15px; }
+.hero-warn .text-btn { color: #6b3a00; }
+.detail { font-size: 15px; color: var(--label); }
+.inline-link { color: var(--green); font: inherit; text-decoration: underline; padding: 0; }
+.footnote a { color: var(--green); }
