@@ -1,3 +1,4 @@
+import { dayKey } from './stats'
 import { courseHandicap, handicapIndex, roundRating } from '../domain/handicap'
 import type { HandicapResult, ScoreRecord } from '../domain/handicap'
 import { isGreenInRegulation, roundHoles, upDownResult } from '../domain/scoring'
@@ -54,7 +55,6 @@ export function tracking(d: AppData): Tracking {
   // 18Birdies works out a differential for each round it scores. It's only
   // trusted for full 18-hole rounds; how it treats nine holes isn't known.
   // A round kept in both apps counts once: the app's own copy.
-  const dayKey = (t: number) => new Date(t).toDateString()
   const appDays = new Set(finished.map((r) => dayKey(r.startedAt)))
   for (const h of d.history) {
     if (h.handicap === undefined || h.holeStrokes.length !== 18 || h.holeStrokes.some((x) => !x)) continue
