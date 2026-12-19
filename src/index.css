@@ -497,3 +497,22 @@ button.tile:active { opacity: 0.6; }
 .sc.across th, .sc.across td { padding: 6px 2px; }
 .sc.across tr.head th { font-size: 13px; font-weight: 600; color: var(--secondary); }
 .sc.across th:first-child { padding-left: 16px; }
+
+/* Charts (Stats & Trends) */
+.chart-card { padding: 10px 12px 8px; }
+.chart { margin: 0; }
+.chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.chart-read { display: flex; flex-direction: column; gap: 1px; margin-bottom: 4px; min-height: 40px; }
+.chart-read b { font-family: var(--rounded); font-size: 20px; font-variant-numeric: tabular-nums; }
+.chart-grid { stroke: var(--hairline); stroke-width: 1; }
+.chart-axis { fill: var(--secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart-cursor { stroke: var(--separator); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-dot { fill: var(--chart-dot); }
+.chart-line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-sel { fill: var(--blue); stroke: var(--card); stroke-width: 2; }
+.chart-legend { display: flex; gap: 16px; font-size: 12px; color: var(--secondary); margin-top: 4px; }
+.chart-legend i { display: inline-block; vertical-align: middle; margin-right: 4px; }
+.chart-legend i.dot { width: 8px; height: 8px; border-radius: 4px; background: var(--chart-dot); }
+.chart-legend i.line { width: 16px; height: 2px; background: var(--green); }
+:root { --chart-dot: #8e8e93; }
+:root[data-theme='dark'] { --chart-dot: #8e8e93; }

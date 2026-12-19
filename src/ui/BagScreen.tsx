@@ -7,6 +7,7 @@ import { useStore } from '../state/store'
 import { BackupNudge } from './Backup'
 import { ChevronRight } from './icons'
 import { ClubShots, GameTiles } from './MyGame'
+import { StatsScreen } from './StatsScreen'
 
 /** Fewer good shots than this and a club's tracked average isn't shown. */
 const MIN_FOR_AVERAGE = 3
@@ -37,7 +38,9 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
     return st && st.count >= MIN_FOR_AVERAGE ? st : undefined
   }
   const anyMine = shown.some((c) => mine(c))
+  const [stats, setStats] = useState(false)
   const open = data.bag.find((c) => c.id === openClub)
+  if (stats) return <StatsScreen onBack={() => setStats(false)} />
   if (open) return <ClubShots club={open} stats={game.stats} onBack={() => setOpenClub(undefined)} />
 
   return (
@@ -129,6 +132,10 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
       {!editing && <GameTiles game={game} onOpenClub={setOpenClub} />}
 
       <div className="group spaced">
+        <button className="row-item link" onClick={() => setStats(true)}>
+          <span>Stats &amp; Trends</span>
+          <ChevronRight size={16} />
+        </button>
         <button className="row-item link" onClick={onCourses}>
           <span>Courses &amp; Settings</span>
           <ChevronRight size={16} />
