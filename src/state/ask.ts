@@ -33,6 +33,9 @@ export type Intent =
   | { kind: 'wind' }
   | { kind: 'slope' }
   | { kind: 'target' }
+  | { kind: 'breakScore'; score: number }
+  | { kind: 'area'; area: 'putting' | 'shortGame' | 'approach' | 'offTee' }
+  | { kind: 'warmup' }
   | { kind: 'help' }
 
 export interface CaddyAnswer {
@@ -50,10 +53,10 @@ export interface CaddyAnswer {
  * or dates. It should be off until you turn it on, say what it sends, and
  * never carry an API key in the app itself.
  */
-export type CaddyBrain = (question: string, d: AppData) => Promise<CaddyAnswer>
+export type CaddyBrain = (question: string, d: AppData, ctx?: CaddyContext) => Promise<CaddyAnswer>
 
 /** The built-in caddy: keyword matching over your own data. */
-export const localBrain: CaddyBrain = async (question, d) => askCaddy(question, d)
+export const localBrain: CaddyBrain = async (question, d, ctx) => askCaddy(question, d, ctx)
 
 const MODE_LABEL: Record<HoleMode, string> = { attack: 'Attack', steady: 'Steady', safe: 'Play safe' }
 const has = (s: string, words: string[]) => words.some((w) => new RegExp(`\\b${w}`).test(s))
@@ -61,35 +64,48 @@ const has = (s: string, words: string[]) => words.some((w) => new RegExp(`\\b${w
 /** Works out what's being asked. */
 export function parseQuestion(text: string, d: AppData): Intent {
   const q = text.toLowerCase().replace(/[’']/g, '')
-  const nums = [...q.matchAll(/\b(\d{1,3})\b/g)].map((m) => Number(m[1]))
+  const plain = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+  const words = ` ${plain(q)} `
+  // Numbers, with any unit stuck to them: "150", "150y", "140 m". Feet, percents,
+  // mph and hole counts aren't shot distances.
+  const numbers = [...q.matchAll(/(?<![\d.])(\d{1,3})(?![\d.])\s*(yds?|yards?|y|meters?|metres?|m|ft|feet|foot|%|mph|holes?|putts?)?(?![a-z])/g)]
+  const shotYards = numbers.filter((m) => !m[2] || /^(y|m)/.test(m[2])).map((m) => Number(m[1])).find((x) => x >= 10 && x <= 350)
 
-  // A nine named in the question: "How do I play Lakes 5?"
-  const plain = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  const words = ` ${plain(q).replace(/[^a-z0-9]+/g, ' ')} `
+  // A nine named with a hole number right after it: "How do I play Lakes 5?", "Lakes hole 5".
   for (const c of d.courses) {
     for (let n = 0; n < c.nines.length; n++) {
-      const name = plain(c.nines[n].name).replace(/[^a-z0-9]+/g, ' ').trim()
-      if (!name || !words.includes(` ${name} `)) continue
-      const num = nums.find((x) => c.nines[n].holes.some((h) => h.number === x))
-      if (num !== undefined) return { kind: 'hole', courseId: c.id, nine: n, hole: num }
-      return { kind: 'whichHole' }
+      const name = plain(c.nines[n].name)
+      if (!name) continue
+      const m = words.match(new RegExp(` ${name} (?:nine )?(?:hole |no |number )?(\\d{1,2}) `)) ?? words.match(new RegExp(` hole (\\d{1,2}) (?:on |at )?(?:the )?${name} `))
+      const num = m ? Number(m[1]) : undefined
+      if (num !== undefined && c.nines[n].holes.some((h) => h.number === num)) return { kind: 'hole', courseId: c.id, nine: n, hole: num }
     }
   }
-  if (has(q, ['hole'])) return { kind: 'whichHole', hole: nums.find((x) => x >= 1 && x <= 18) }
+  const holeNum = words.match(/ (?:hole (\d{1,2})|(\d{1,2})(?:st|nd|rd|th) hole) /)
+  if (holeNum) return { kind: 'whichHole', hole: Number(holeNum[1] ?? holeNum[2]) }
 
-  if (has(q, ['last round', 'debrief', 'how did i', 'my round', 'today', 'yesterday'])) return { kind: 'lastRound' }
+  const brk = words.match(/ (?:break|shoot|under) (\d{2,3}) /)
+  if (brk && Number(brk[1]) >= 60 && Number(brk[1]) <= 140) return { kind: 'breakScore', score: Number(brk[1]) }
+  if (has(q, ['good score', 'target', 'should i shoot', 'net par', 'good round'])) return { kind: 'target' }
+  // A shot distance wins over the other topics: "150 into the wind", "150 to a back right pin".
+  if (shotYards !== undefined && !has(q, ['how far', 'average', 'handicap'])) return { kind: 'club', yards: shotYards }
+
+  if (has(q, ['last round', 'debrief', 'how did i', 'yesterday', 'my last'])) return { kind: 'lastRound' }
+  if (has(q, ['warm'])) return { kind: 'warmup' }
+  if (has(q, ['should i hit driver', 'should i use driver', 'hit driver', 'driver or', 'leave driver', 'lay up off the tee'])) return { kind: 'area', area: 'offTee' }
   if (has(q, ['weak', 'worst', 'losing', 'lose', 'cost me', 'costing'])) return { kind: 'weakest' }
   if (has(q, ['practi', 'drill', 'work on', 'improve', 'range', 'get better', 'lower'])) return { kind: 'practice' }
-  if (has(q, ['good score', 'target', 'should i shoot', 'net par', 'good round'])) return { kind: 'target' }
   if (has(q, ['handicap', 'index', 'strokes do i get'])) return { kind: 'handicap' }
-  const yards = nums.find((x) => x >= 10 && x <= 350)
-  if (yards === undefined && has(q, ['wind', 'breeze', 'gust'])) return { kind: 'wind' }
-  if (yards === undefined && has(q, ['uphill', 'downhill', 'elevation', 'slope'])) return { kind: 'slope' }
+  if (has(q, ['putt', 'green reading', 'lag'])) return { kind: 'area', area: 'putting' }
+  if (has(q, ['chip', 'pitch', 'short game', 'up and down', 'bunker', 'sand shot', 'greenside'])) return { kind: 'area', area: 'shortGame' }
+  if (has(q, ['approach', 'iron play', 'greens in reg', 'gir'])) return { kind: 'area', area: 'approach' }
+  if (has(q, ['wind', 'breeze', 'gust'])) return { kind: 'wind' }
+  if (has(q, ['uphill', 'downhill', 'elevation', 'slope'])) return { kind: 'slope' }
   const club = clubInQuestion(q, d)
   if (club) return { kind: 'clubDistance', clubId: club.id }
-  if (has(q, ['miss', 'slice', 'hook', 'fade', 'draw', 'left', 'right'])) return { kind: 'misses' }
-  if (has(q, ['average', 'score', 'break', 'best round', 'shoot'])) return { kind: 'scoring' }
-  if (yards !== undefined) return { kind: 'club', yards }
+  if (has(q, ['tee shot', 'fairway', 'off the tee', 'drive'])) return { kind: 'area', area: 'offTee' }
+  if (has(q, ['miss', 'slic', 'hook', 'fade', 'draw', 'push', 'pull', 'left', 'right'])) return { kind: 'misses' }
+  if (has(q, ['average', 'score', 'best round', 'shoot'])) return { kind: 'scoring' }
   if (has(q, ['distance', 'how far', 'carry', 'carries', 'yardage', 'bag', 'clubs'])) return { kind: 'distances' }
   return { kind: 'help' }
 }
@@ -129,7 +145,8 @@ function homeCourse(d: AppData): Course | undefined {
   return d.courses.slice().sort((a, b) => (plays.get(b.id) ?? 0) - (plays.get(a.id) ?? 0))[0]
 }
 
-export function askCaddy(question: string, d: AppData, ctx: CaddyContext = caddyContext(d)): CaddyAnswer {
+export function askCaddy(question: string, d: AppData, ctx: CaddyContext | undefined = undefined): CaddyAnswer {
+  ctx ??= caddyContext(d)
   return answer(parseQuestion(question, d), question, d, ctx)
 }
 
@@ -145,42 +162,100 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
     case 'club': {
       // The number is in your units; the bag is in yards.
       const yards = units === 'yards' ? intent.yards : intent.yards / 0.9144
-      const advice = suggestClub(ctx.bag, yards)
+      // You come up short more than long: pick for a few yards more.
+      const short = ctx.greens.depth === 'short'
+      const advice = suggestClub(ctx.bag, short ? yards + 4 : yards)
       if (!advice) return reply(noBag)
       const lines: string[] = []
-      for (const c of [advice.club, advice.alternative]) {
+      // Between clubs, the one to hit goes first.
+      let first = advice.club
+      let second = advice.alternative
+      if (advice.kind === 'between' && first && second && short && second.carry > first.carry) [first, second] = [second, first]
+      for (const c of [first, second]) {
         if (!c) continue
-        const s = statsForClub(ctx.clubs, c)
-        lines.push(`Your ${c.name} carries ${fmt(c.carry)} in your bag${s && s.count >= 5 ? `; your logged shots go about ${fmt(s.middle)} with roll` : ''}.`)
+        const st = statsForClub(ctx.clubs, c)
+        lines.push(`Your ${c.name} carries ${fmt(c.carry)} in your bag${st && st.count >= 5 ? `; your good logged shots finish about ${fmt(st.middle)}, roll included` : ''}.`)
       }
       if (advice.kind === 'between') {
-        lines.push(ctx.greens.depth === 'short'
-          ? 'Between clubs: most of your missed greens are short, so take the longer one unless it\u2019s downwind or downhill.'
+        lines.push(short
+          ? 'Most of your missed greens are short, so take the longer one unless it\u2019s downwind or downhill.'
           : 'Between clubs: the longer one into the wind or uphill, the shorter one downwind or downhill.')
+      } else if (short && advice.kind === 'full') {
+        lines.push('Picked for a few yards past the flag, since most of your missed greens are short.')
+      }
+      if (advice.kind === 'full' && advice.club && advice.club.carry - yards >= 7) {
+        lines.push(`That\u2019s ${fmt(advice.club.carry - yards)} less than a full ${advice.club.name}: smooth it, or choke down an inch.`)
       }
       lines.push('That\u2019s on flat ground with no wind. On the course, the Caddy tab adds the wind and the slope.')
-      return reply(`${advice.label} for ${intent.yards} ${u}.`, lines, ['My distances'])
+      const label = advice.kind === 'between' && first && second ? `${first.name} or ${second.name}` : advice.label
+      return reply(`${label} for ${intent.yards} ${u}.`, lines, ['My distances'])
     }
     case 'weakest':
     case 'practice': {
-      const plan = practicePlan(practiceInput(ctx))
+      const plan = practicePlan(practiceInput(ctx, fmt))
       if (!plan.focus.length) return reply(plan.basis, undefined, ['My handicap'])
       if (intent.kind === 'weakest') {
         const f = plan.focus[0]
         return reply(
           `${f.title}. ${f.why}`,
           [
-            ...(f.strokes !== undefined && f.strokes > 0 ? [`That\u2019s roughly ${f.strokes} strokes a round.`] : []),
+            ...(f.strokes !== undefined ? [`That\u2019s roughly ${f.strokes} strokes a round against a typical ${plan.goal} handicap.`] : []),
             `Try this: ${f.drills[0].name}. ${f.drills[0].how}`,
           ],
           ['What should I practice?'],
         )
       }
+      const [a, b, c] = plan.focus
       return reply(
-        'Here\u2019s an hour that goes where your strokes go:',
-        plan.focus.map((f) => `${f.title}, ${f.minutes} min: ${f.drills[0].name}. ${f.drills[0].how}`),
+        `Your practice plan below starts with ${a.title.toLowerCase()} (${a.minutes} min)${b ? `${c ? ', then' : ' and'} ${b.title.toLowerCase()} (${b.minutes})` : ''}${c ? ` and ${c.title.toLowerCase()} (${c.minutes})` : ''}.`,
+        [`First drill: ${a.drills[0].name}. ${a.drills[0].how}`],
         ['What\u2019s my weakest area?'],
       )
+    }
+    case 'area': {
+      const plan = practicePlan(practiceInput(ctx, fmt))
+      const f = plan.all.find((x) => x.area === intent.area)
+      const name = { putting: 'putting', shortGame: 'short game', approach: 'approach shots', offTee: 'tee shots' }[intent.area]
+      const lines: string[] = []
+      if (intent.area === 'offTee') {
+        const fw = ctx.fairways
+        if (fw.pct !== undefined) lines.push(`You hit ${Math.round(fw.pct)}% of fairways${fw.side ? `, and miss ${fw.side} more` : ''}.`)
+        lines.push('Hit driver where the landing area is wide. Where water or out of bounds is in reach, or the fairway pinches, the game plan picks the club that stays short of it. A ball in play beats 20 extra yards.')
+      }
+      if (!f) return reply(`Not enough tracked to judge your ${name} yet. Enter putts, fairways and greens on the card, or import your 18Birdies rounds.`, lines.length ? lines : undefined)
+      return reply(
+        `${f.why}`,
+        [...lines, ...(f.strokes !== undefined && f.strokes > 0 ? [`About ${f.strokes} strokes a round against a typical ${plan.goal} handicap.`] : []), ...f.drills.slice(0, 2).map((dr) => `${dr.name}: ${dr.how}`)],
+        ['What should I practice?'],
+      )
+    }
+    case 'warmup':
+      return reply('A 15-minute warm-up before you play:', [
+        '10 lag putts from 30 feet, to feel the speed of the greens.',
+        '10 short chips, landing them a yard onto the green.',
+        '10 half wedges, then 5 balls each with a mid iron and your hybrid.',
+        '5 drives at a target, then the club you\u2019ll hit on the 1st tee. Stop while it\u2019s going well.',
+      ], ['How do I play hole 1?'])
+    case 'breakScore': {
+      const course = homeCourse(d)
+      const pars = course ? (course.nines.length >= 2 ? [0, 1] : [0, 0]).flatMap((n) => course.nines[n].holes) : []
+      const par = pars.length === 18 ? pars.reduce((a, h) => a + h.par, 0) : 72
+      const allowed = intent.score - 1 - par
+      const lines: string[] = []
+      if (allowed < 0) return reply(`${intent.score} is under par here. Keep doing what you\u2019re doing!`)
+      if (allowed >= 18) {
+        const doubles = allowed - 18
+        lines.push(`To shoot ${intent.score - 1} on a par ${par}, you can bogey every hole${doubles ? ` and make ${doubles} double${doubles === 1 ? '' : 's'}` : ''}.`)
+        if (course && pars.length === 18 && doubles > 0) {
+          const hardest = pars.map((h, i) => ({ h, i })).filter((x) => x.h.handicap).sort((a, b) => a.h.handicap! - b.h.handicap!).slice(0, Math.min(doubles, 18))
+          if (hardest.length) lines.push(`Take your doubles on the hardest holes: ${hardest.slice(0, 6).map((x) => `${course.nines[x.i < 9 ? 0 : course.nines.length >= 2 ? 1 : 0].name} ${x.h.number}`).join(', ')}${hardest.length > 6 ? ' and so on' : ''}.`)
+        }
+      } else {
+        lines.push(`To shoot ${intent.score - 1} on a par ${par}, you need ${18 - allowed} pars and bogeys everywhere else.`)
+      }
+      lines.push('The rounds that get there have no triples: after a bad shot, get back to the fairway first. Avoid penalties, and two-putt from anywhere.')
+      if (ctx.scoring.average) lines.push(`Your recent average is ${ctx.scoring.average}${ctx.scoring.best ? ` and your best is ${ctx.scoring.best}` : ''}.`)
+      return reply(`Here\u2019s what breaking ${intent.score} takes.`, lines, ['What\u2019s my weakest area?'])
     }
     case 'whichHole': {
       const course = homeCourse(d)
@@ -232,13 +307,16 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
     case 'lastRound': {
       const r = d.rounds.filter((x) => x.finishedAt).sort((a, b) => b.startedAt - a.startedAt)[0]
       const h = d.history.slice().sort((a, b) => b.at - a.at)[0]
-      if (r && (!h || r.startedAt >= h.at)) {
+      // The same day in both apps: the app's own round has the full details.
+      const day = (t: number) => new Date(t).toDateString()
+      if (r && (!h || r.startedAt >= h.at || day(r.startedAt) === day(h.at))) {
         const course = d.courses.find((c) => c.id === r.courseId)
+        if (!course) return reply(`Your last round was at ${r.courseName}, but that course isn\u2019t on the phone any more, so I can\u2019t go through it.`)
         const db = roundDebrief(d, r, course)
         if (!db.played) return reply('Your last round has no scores entered.')
         const lines = [
-          ...(db.target !== undefined ? [`Your target was ${db.target}: ${db.strokes - db.target === 0 ? 'right on it' : `${Math.abs(db.strokes - db.target)} ${db.strokes > db.target ? 'over' : 'under'}`}.`] : []),
-          ...db.leaks.map((l) => l.detail),
+          ...(db.target !== undefined ? [`Net par at your current handicap was ${db.target}: ${db.strokes - db.target === 0 ? 'right on it' : `${Math.abs(db.strokes - db.target)} ${db.strokes > db.target ? 'over' : 'under'}`}.`] : []),
+          ...db.leaks.map((l) => `${l.title}: ${l.strokes} ${l.strokes === 1 ? 'stroke' : 'strokes'} (${l.detail.toLowerCase()}).`),
           ...(db.practice ? [`To work on: ${db.practice}`] : []),
         ]
         return reply(`${db.strokes} (${toParLabel(db.strokes, db.par)}) at ${r.courseName}, ${new Date(r.startedAt).toLocaleDateString()}.`, lines, ['What should I practice?'])

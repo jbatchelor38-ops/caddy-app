@@ -107,13 +107,18 @@ describe('ask your caddy', () => {
     expect(parseQuestion('banana', d).kind).toBe('help')
   })
   it('picks a club from the bag', () => {
+    // Even misses: the club that carries it.
+    const even = data({ history: Array.from({ length: 25 }, (_, i) => pastRound(i, { greens: miss(2, 2, 2, 6, 6, 18) })) })
+    expect(askCaddy('What club for 145?', even).text).toBe('8 Iron for 145 yd.')
+    // Mostly short: a few yards more, with the longer club first.
     const a = askCaddy('What club for 145?', data())
-    expect(a.text).toBe('8 Iron for 145 yd.')
-    expect(a.lines?.[0]).toContain('8 Iron carries 145')
+    expect(a.text).toBe('7 Iron or 8 Iron for 145 yd.')
+    expect(a.lines?.[0]).toContain('7 Iron carries 155')
+    expect(askCaddy('club for 96', even).lines).toContain('That’s 9 yd less than a full GW: smooth it, or choke down an inch.')
   })
   it('answers in meters when the app is in meters', () => {
     const d = data({ settings: { ...defaults().settings, units: 'meters' } })
-    expect(askCaddy('club for 133', d).text).toBe('8 Iron for 133 m.')
+    expect(askCaddy('club for 133', d).text).toBe('7 Iron or 8 Iron for 133 m.')
   })
   it('names the weakest area from your rounds', () => {
     const a = askCaddy('weakest?', data())
@@ -156,6 +161,35 @@ describe('ask your caddy', () => {
     const d = data({ shots: [{ id: 's1', source: 'app', at: 5, clubName: '7 Iron', from: [-100, 40], to: [-100, 40.001] }] })
     const text = JSON.stringify(caddyContext(d))
     expect(text).not.toMatch(/-100|Made-up Links|fake:|1700000000000|"from"|"to"/)
+  })
+  it('routes the questions golfers really ask', () => {
+    const d = data()
+    const k = (q: string) => parseQuestion(q, d).kind
+    expect(parseQuestion('What club for 150 today?', d)).toEqual({ kind: 'club', yards: 150 })
+    expect(parseQuestion('150y to a back right pin', d)).toEqual({ kind: 'club', yards: 150 })
+    expect(parseQuestion('140 m', d)).toEqual({ kind: 'club', yards: 140 })
+    expect(k('How many putts from 10 feet?')).toBe('area')
+    expect(k('How many holes do I three putt?')).toBe('area')
+    expect(k('What is my average score at Oaks?')).toBe('scoring')
+    expect(k('How do I stop slicing?')).toBe('misses')
+    expect(k('Should I hit driver?')).toBe('area')
+    expect(k('How is my chipping?')).toBe('area')
+    expect(k('warm up before my round')).toBe('warmup')
+    expect(parseQuestion('How do I break 100?', d)).toEqual({ kind: 'breakScore', score: 100 })
+    expect(parseQuestion('5th hole', d)).toEqual({ kind: 'whichHole', hole: 5 })
+  })
+  it('plans how to break a score', () => {
+    const a = askCaddy('how do I break 100', data())
+    expect(a.lines?.[0]).toBe('To shoot 99 on a par 72, you can bogey every hole and make 9 doubles.')
+    expect(a.lines?.[1]).toMatch(/^Take your doubles on the hardest holes: Oaks 1, Elms 1, Oaks 2, Elms 2/)
+  })
+  it('counts a round kept in both apps once', () => {
+    const at = 1_700_000_000_000 + 24 * 86_400_000 + 3_600_000
+    const round = { id: 'r1', courseId: 'c1', courseName: 'Made-up Links', nineOrder: [0, 1], tee: 'White', startedAt: at, finishedAt: at + 1, current: 0, scores: Array.from({ length: 18 }, () => ({ strokes: 5, putts: 2 })) }
+    const ctx = caddyContext(data({ rounds: [round] }))
+    expect(ctx.recentRounds).toBe(20)
+    // The newest 19 imported rounds (the same-day copy dropped) plus 18 greens from the app round.
+    expect(ctx.greens.tracked).toBe(19 * 18 + 18)
   })
   it('offers a hole from your course among the suggestions', () => {
     expect(suggestedQuestions(data())).toContain('How do I play Oaks 1?')

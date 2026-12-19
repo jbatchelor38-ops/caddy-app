@@ -62,6 +62,8 @@ export interface PracticePlan {
   /** The level compared against: about 5 better than you, where your next strokes are. */
   goal?: number
   focus: PracticeFocus[]
+  /** Every part looked at, most strokes first, for questions about one part. */
+  all: Omit<PracticeFocus, 'minutes'>[]
   /** What the plan is built from, for a footnote. */
   basis: string
 }
@@ -91,6 +93,8 @@ export interface PracticeInput {
   sgPerRound?: Partial<Record<SGCategory, number>>
   bag: Club[]
   clubs: ClubStats[]
+  /** Yards in the app's units, for the words. */
+  fmt?: (yards: number) => string
 }
 
 const AREA_TITLE: Record<PracticeArea, string> = {
@@ -150,7 +154,7 @@ const MEANINGFUL = 0.3
 export function practicePlan(p: PracticeInput, sessionMinutes = 60): PracticePlan {
   const level = p.index !== undefined ? Math.round(p.index) : undefined
   if (level === undefined) {
-    return { focus: [], basis: 'Import your 18Birdies rounds or finish three rounds here to compare with golfers at your handicap.' }
+    return { focus: [], all: [], basis: 'Import your 18Birdies rounds or finish three rounds here to compare with golfers at your handicap.' }
   }
   const goal = Math.max(0, level - 5)
   const items: Omit<PracticeFocus, 'minutes'>[] = []
@@ -219,12 +223,13 @@ export function practicePlan(p: PracticeInput, sessionMinutes = 60): PracticePla
     )
   }
 
-  const gap = wedgeGap(p.bag)
+  const fmt = p.fmt ?? ((y: number) => `${Math.round(y)} yd`)
+  const gap = wedgeGap(p.bag, fmt)
   if (gap) items.push({ area: 'wedges', title: AREA_TITLE.wedges, why: gap, drills: DRILLS.wedges })
   const loose = p.clubs.find((c) => c.count >= 8 && c.average > 0 && c.distanceSpread / c.average > 0.12 && clubCode(c.name) !== 'driver')
   if (loose) {
     const appr = items.find((i) => i.area === 'approach')
-    if (appr) appr.why += ` Your ${loose.name} varies by about ${Math.round(loose.distanceSpread)} yd shot to shot.`
+    if (appr) appr.why += ` Your ${loose.name} varies by about ${fmt(loose.distanceSpread)} shot to shot.`
   }
 
   // Biggest losses first; a wedge gap or a part already at your goal comes after.
@@ -235,7 +240,7 @@ export function practicePlan(p: PracticeInput, sessionMinutes = 60): PracticePla
   const basis = Object.keys(sg).length
     ? `Compared with ${goalName}, about 5 shots better than you, using strokes gained from rounds played in the app.`
     : `Compared with ${goalName}, about 5 shots better than you (Shot Scope averages), from your last ${p.rounds} rounds. Stroke values are rough.`
-  return { level, goal, focus, basis }
+  return { level, goal, focus, all: items, basis }
 }
 
 /** Splits the session by strokes, at least 10 minutes each, in 5s that add up to the whole. */
@@ -251,13 +256,13 @@ function splitMinutes(chosen: Omit<PracticeFocus, 'minutes'>[], total: number): 
 }
 
 /** A gap of more than 20 yards between wedges, or nothing below the shortest one for half swings. */
-function wedgeGap(bag: Club[]): string | undefined {
+function wedgeGap(bag: Club[], fmt: (yards: number) => string): string | undefined {
   const wedges = bag.filter((c) => c.enabled && c.carry > 0 && isWedge(c.name)).sort((a, b) => a.carry - b.carry)
   for (let i = 1; i < wedges.length; i++) {
     const g = wedges[i].carry - wedges[i - 1].carry
-    if (g > 20) return `There are ${g} yards between your ${wedges[i - 1].name} (${wedges[i - 1].carry}) and ${wedges[i].name} (${wedges[i].carry}). Learn a shorter swing to cover the gap.`
+    if (g > 20) return `There are ${fmt(g)} between your ${wedges[i - 1].name} (${fmt(wedges[i - 1].carry)}) and ${wedges[i].name} (${fmt(wedges[i].carry)}). Learn a shorter swing to cover the gap.`
   }
   const shortest = wedges[0]
-  if (shortest && shortest.carry >= 70) return `Your shortest full wedge goes ${shortest.carry}. Shots inside that need a part swing you can trust.`
+  if (shortest && shortest.carry >= 70) return `Your shortest full wedge goes ${fmt(shortest.carry)}. Shots inside that need a part swing you can trust.`
   return undefined
 }

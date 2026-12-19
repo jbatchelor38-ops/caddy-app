@@ -15,7 +15,11 @@ let nextId = 1
 export function CaddyHome() {
   const { data } = useStore()
   const ctx = useMemo(() => caddyContext(data), [data])
-  const plan = useMemo(() => practicePlan(practiceInput(ctx)), [ctx])
+  const units = data.settings.units
+  const plan = useMemo(
+    () => practicePlan(practiceInput(ctx, (y) => (units === 'yards' ? `${Math.round(y)} yd` : `${Math.round(y * 0.9144)} m`))),
+    [ctx, units],
+  )
   const suggestions = useMemo(() => suggestedQuestions(data), [data])
   const [chat, setChatState] = useState<Entry[]>(kept)
   const setChat = (f: (c: Entry[]) => Entry[]) => setChatState((c) => (kept = f(c)))
@@ -28,7 +32,7 @@ export function CaddyHome() {
     if (!question) return
     let a: CaddyAnswer
     try {
-      a = await localBrain(question, data)
+      a = await localBrain(question, data, ctx)
     } catch {
       a = { question, text: 'I couldn\u2019t answer that one. Try one of the suggestions.' }
     }

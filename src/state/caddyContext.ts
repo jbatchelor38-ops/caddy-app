@@ -5,7 +5,8 @@ import type { PracticeInput, PracticePlan } from '../domain/practice'
 import type { SGSummary } from '../domain/strokesGained'
 import type { Club, MissCounts } from '../domain/types'
 import type { AppData } from './data'
-import { planIndex } from './plan'
+import { knownHandicap } from '../domain/gameplan'
+import { isGreenInRegulation, roundHoles } from '../domain/scoring'
 import { tracking } from './tracking'
 import type { ShortGame } from './tracking'
 
@@ -36,10 +37,30 @@ export interface CaddyContext {
 const pct = (m: MissCounts) => (m.tracked >= 18 ? (m.hit / m.tracked) * 100 : undefined)
 
 export function caddyContext(d: AppData): CaddyContext {
-  const recentHistory = d.history.slice().sort((a, b) => b.at - a.at).slice(0, RECENT_ROUNDS)
-  const recentApp = d.rounds.filter((r) => r.finishedAt).sort((a, b) => b.startedAt - a.startedAt).slice(0, RECENT_ROUNDS)
+  const finished = d.rounds.filter((r) => r.finishedAt)
+  // A round kept in both apps counts once: the app's own copy, as the handicap does.
+  const day = (t: number) => new Date(t).toDateString()
+  const appDays = new Set(finished.map((r) => day(r.startedAt)))
+  const history = d.history.filter((h) => !appDays.has(day(h.at)))
+  // The newest rounds from both apps together.
+  const recent = [
+    ...finished.map((r) => ({ at: r.startedAt, app: r, past: undefined })),
+    ...history.map((h) => ({ at: h.at, app: undefined, past: h })),
+  ].sort((a, b) => b.at - a.at).slice(0, RECENT_ROUNDS)
+  const recentApp = recent.flatMap((x) => (x.app ? [x.app] : []))
+  const recentHistory = recent.flatMap((x) => (x.past ? [x.past] : []))
   const fw = fairwayCounts(recentApp.map((r) => r.scores), recentHistory)
   const gr = greenCounts(recentHistory)
+  // Greens hit in app rounds, where putts were entered (no miss direction there).
+  for (const r of recentApp) {
+    const course = d.courses.find((x) => x.id === r.courseId)
+    roundHoles(r, course).forEach((hole, i) => {
+      const s = r.scores[i]
+      if (!hole || !s?.strokes || s.putts === undefined) return
+      gr.tracked++
+      if (isGreenInRegulation(hole, s)) gr.hit++
+    })
+  }
   const t = tracking(d)
   const full = [
     ...recentApp.filter((r) => r.scores.length === 18).map((r) => ({
@@ -48,15 +69,16 @@ export function caddyContext(d: AppData): CaddyContext {
       complete: r.scores.every((s) => s.strokes),
       putts: r.scores.every((s) => s.putts !== undefined) ? r.scores.reduce((a, s) => a + (s.putts ?? 0), 0) : undefined,
     })),
-    ...d.history.filter((h) => h.holeStrokes.length === 18).map((h) => ({ at: h.at, strokes: h.strokes, complete: h.holeStrokes.every((x) => x !== null), putts: h.putts })),
+    ...history.filter((h) => h.holeStrokes.length === 18).map((h) => ({ at: h.at, strokes: h.strokes, complete: h.holeStrokes.every((x) => x !== null), putts: h.putts })),
   ]
+  const sc = scoring(full)
   return {
-    index: planIndex(d),
-    scoring: scoring(full),
-    recentRounds: Math.max(recentHistory.length, recentApp.length),
+    index: t.handicap.index ?? knownHandicap(d.history),
+    scoring: sc,
+    recentRounds: recent.length,
     fairways: { ...fw, pct: pct(fw), side: missSide(fw) },
     greens: { ...gr, pct: pct(gr), side: missSide(gr), depth: missDepth(gr) },
-    puttsPerRound: scoring(full).puttsPerRound,
+    puttsPerRound: sc.puttsPerRound,
     penaltiesPerRound: penalties(recentApp),
     short: t.short,
     sg: t.sg,
@@ -72,8 +94,9 @@ function penalties(rounds: { scores: { penalties?: number }[] }[]): number | und
   return with18.reduce((a, r) => a + r.scores.reduce((b, s) => b + (s.penalties ?? 0), 0), 0) / with18.length
 }
 
-export function practiceInput(c: CaddyContext): PracticeInput {
+export function practiceInput(c: CaddyContext, fmt?: (yards: number) => string): PracticeInput {
   return {
+    fmt,
     index: c.index,
     rounds: c.recentRounds,
     fairwayPct: c.fairways.pct,
