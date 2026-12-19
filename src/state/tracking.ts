@@ -4,7 +4,7 @@ import { isGreenInRegulation, roundHoles, upDownResult } from '../domain/scoring
 import { holeStrokesGained, shotsOnHole, summarizeSG } from '../domain/strokesGained'
 import type { HoleSG, SGSummary } from '../domain/strokesGained'
 import { greenMiddle, yardsBetween } from '../geo/geo'
-import type { Shot } from '../domain/types'
+import type { Hole, HoleScore, Round, Shot } from '../domain/types'
 import type { AppData } from './data'
 
 export interface ShortGame {
@@ -106,13 +106,27 @@ export function tracking(d: AppData): Tracking {
         short.upDownChances++
         if (ud) short.upDowns++
       }
-      const shots = byHole.get(`${r.id}#${i + 1}`) ?? []
-      const cardYards = hole.yards && Object.hasOwn(hole.yards, r.tee) ? hole.yards[r.tee] : undefined
-      const logged = shotsOnHole(hole, shots, greenMiddle(hole.green), yardsBetween, cardYards)
-      const sg = holeStrokesGained(hole, s, { ...logged, teeYards: logged.teeYards ?? cardYards })
+      const sg = holeSG(hole, s, r.tee, byHole.get(`${r.id}#${i + 1}`) ?? [])
       if (sg) sgHoles.push(sg)
     })
   }
 
   return { handicap, unrated, nextCourseHandicap, sg: summarizeSG(sgHoles, handicap.index), short }
+}
+
+/** Strokes gained on one hole, from its score and the shots you logged there. */
+export function holeSG(hole: Hole, s: HoleScore, tee: string, shots: Shot[]): HoleSG | undefined {
+  const cardYards = hole.yards && Object.hasOwn(hole.yards, tee) ? hole.yards[tee] : undefined
+  const logged = shotsOnHole(hole, shots, greenMiddle(hole.green), yardsBetween, cardYards)
+  return holeStrokesGained(hole, s, { ...logged, teeYards: logged.teeYards ?? cardYards })
+}
+
+/** Strokes gained on each hole of one round, where it can be worked out. */
+export function roundSG(d: AppData, r: Round): (HoleSG | undefined)[] {
+  const holes = roundHoles(r, d.courses.find((c) => c.id === r.courseId))
+  const mine = d.shots.filter((x) => x.source === 'app' && x.roundId === r.id)
+  return holes.map((hole, i) => {
+    const s = r.scores[i]
+    return s?.strokes ? holeSG(hole, s, r.tee, mine.filter((x) => x.hole === i + 1)) : undefined
+  })
 }

@@ -5,6 +5,7 @@ import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { ChevronLeft, ChevronRight } from './icons'
+import { Debrief } from './Debrief'
 import { ScoreEntry } from './ScoreEntry'
 
 export function ScorecardScreen() {
@@ -58,6 +59,8 @@ export function ScorecardScreen() {
 
       {isActive && course && <CurrentHole round={shown} course={course} />}
 
+      {!isActive && shown.finishedAt && <Debrief round={shown} course={course} />}
+
       <Card round={shown} course={course} onHole={isActive ? (i) => update((d) => withRound(d, { ...shown, current: i })) : undefined} />
 
       <div className="group stats">
@@ -79,6 +82,8 @@ export function ScorecardScreen() {
                 onClick={() => {
                   setConfirmFinish(false)
                   update((d) => ({ ...withRound(d, { ...shown, finishedAt: Date.now() }), activeRoundId: undefined }))
+                  // Straight to the debrief.
+                  setViewId(shown.id)
                 }}
               >Finish</button>
               <button className="btn-tinted" onClick={() => setConfirmFinish(false)}>Keep Playing</button>
