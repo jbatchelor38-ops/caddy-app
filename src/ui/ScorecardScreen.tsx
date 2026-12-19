@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { roundHoles, scoreName, toParLabel, totals, upDownResult } from '../domain/scoring'
+import { progressLabel, roundHoles, scoreName, toParLabel, totals, upDownResult } from '../domain/scoring'
 import type { Course, HoleScore, Round } from '../domain/types'
 import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
@@ -62,7 +62,7 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
               <>
                 <span className="chip accent">{toParLabel(all.strokes, all.parPlayed)}</span>
                 <span className="chip">{all.strokes} strokes</span>
-                <span className="chip">thru {all.holesPlayed}</span>
+                <span className="chip">{progressLabel(holes, shown.scores, !isActive)}</span>
               </>
             ) : (
               <span className="chip">No scores yet</span>

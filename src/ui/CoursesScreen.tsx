@@ -19,6 +19,8 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
   const setSettings = (patch: Partial<Settings>) =>
     update((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
 
+  const nines = data.courses.flatMap((c) => c.nines)
+
   return (
     <div className="page">
       <header className="page-head">
@@ -28,7 +30,7 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
           <div className="chips">
             <span className="chip">{data.courses.length} {data.courses.length === 1 ? 'course' : 'courses'}</span>
             <span className="chip">
-              {data.courses.flatMap((c) => c.nines.flatMap((n) => n.holes)).filter((h) => greenMiddle(h.green)).length} greens mapped
+              {nines.filter((n) => n.holes.length > 0 && n.holes.every((h) => greenMiddle(h.green))).length} of {nines.length} nines ready to play
             </span>
           </div>
         </div>
