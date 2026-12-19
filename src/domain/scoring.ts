@@ -1,0 +1,81 @@
+import type { Course, Hole, HoleScore, Round } from './types'
+
+export function roundHoles(round: Round, course: Course | undefined): Hole[] {
+  if (!course) return []
+  return round.nineOrder.flatMap((n) => course.nines[n]?.holes ?? [])
+}
+
+export interface Totals {
+  strokes: number
+  par: number
+  putts: number
+  holesPlayed: number
+  /** Par of only the holes with a score, so "to par" is fair mid-round. */
+  parPlayed: number
+  fairwaysHit: number
+  fairwayChances: number
+  greensInReg: number
+  /** Holes with both strokes and putts entered, so GIR can be judged. */
+  girChances: number
+  penalties: number
+}
+
+export function totals(holes: Hole[], scores: HoleScore[], from = 0, to = holes.length): Totals {
+  const t: Totals = {
+    strokes: 0,
+    par: 0,
+    putts: 0,
+    holesPlayed: 0,
+    parPlayed: 0,
+    fairwaysHit: 0,
+    fairwayChances: 0,
+    greensInReg: 0,
+    girChances: 0,
+    penalties: 0,
+  }
+  for (let i = from; i < to && i < holes.length; i++) {
+    const hole = holes[i]
+    const s = scores[i] ?? {}
+    t.par += hole.par
+    if (s.strokes) {
+      t.strokes += s.strokes
+      t.holesPlayed++
+      t.parPlayed += hole.par
+      if (s.putts !== undefined && s.putts <= s.strokes) {
+        t.girChances++
+        if (isGreenInRegulation(hole, s)) t.greensInReg++
+      }
+    }
+    t.putts += s.putts ?? 0
+    t.penalties += s.penalties ?? 0
+    if (hole.par > 3 && s.fairway) {
+      t.fairwayChances++
+      if (s.fairway === 'hit') t.fairwaysHit++
+    }
+  }
+  return t
+}
+
+/** On the green in (par - 2) strokes or fewer. Needs strokes and putts. */
+export function isGreenInRegulation(hole: Hole, s: HoleScore): boolean {
+  if (!s.strokes || s.putts === undefined || s.putts > s.strokes) return false
+  return s.strokes - s.putts <= hole.par - 2
+}
+
+export function toParLabel(strokes: number, par: number): string {
+  const d = strokes - par
+  if (d === 0) return 'E'
+  return d > 0 ? `+${d}` : `${d}`
+}
+
+export type ScoreName = 'eagle' | 'birdie' | 'par' | 'bogey' | 'double' | 'triple'
+
+export function scoreName(strokes: number, par: number): ScoreName {
+  const d = strokes - par
+  if (d <= -2) return 'eagle'
+  if (d === -1) return 'birdie'
+  if (d === 0) return 'par'
+  if (d === 1) return 'bogey'
+  if (d === 2) return 'double'
+  return 'triple'
+}
