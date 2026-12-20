@@ -12,12 +12,21 @@
   --separator: #c6c6c8;
   --fill: #e3e3e8;
   --fill-light: #f2f2f7;
-  --green: #248a3d;
-  --green-tint: rgba(36, 138, 61, 0.13);
+  /*
+   * Logo colors: the badge's deep course green and its gold. --green is the
+   * fill behind white text (a touch lighter than the logo's #03301B so it
+   * still reads as green, not black); gold marks the selected tab and accents.
+   */
+  --green: #0b4a2b;
+  --green-tint: rgba(11, 74, 43, 0.1);
   /* Green for text and outlines; --green stays the fill behind white text. */
-  --green-text: #248a3d;
+  --green-text: #0d5c35;
   /* Green text on a pale green tint. */
-  --attack-text: #1a6e31;
+  --attack-text: #08432a;
+  --gold: #ddb10c;
+  --gold-tint: rgba(221, 177, 12, 0.24);
+  /* Text on the gold tint: the logo's own deep green. */
+  --on-gold: #03301b;
   --red-text: #d70015;
   --warn-bg: #fff4e5;
   --warn-text: #6b3a00;
@@ -44,8 +53,14 @@
    * outer screen, iOS draws its status (time, location, Wi-Fi) as a pill
    * there, over the page. About 82 x 165 points.
    */
-  --corner-clear: 92px;
-  --corner-clear-h: 176px;
+  /*
+   * The iPhone Duo's status icons used to float over the top-right corner
+   * with no safe area, so pages kept that corner clear. Since iOS 27.2 they
+   * sit in a band at the top, reported as safe-area-inset-top, so nothing
+   * needs clearing. Kept as variables in case a later iOS brings it back.
+   */
+  --corner-clear: 0px;
+  --corner-clear-h: 0px;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   font-size: 17px;
   color: var(--label);
@@ -78,10 +93,14 @@ input, select { font-size: 17px; }
   --separator: #48484a;
   --fill: #2c2c2e;
   --fill-light: #2c2c2e;
-  --green: #248a3d;
-  --green-tint: rgba(48, 209, 88, 0.18);
-  --green-text: #30d158;
-  --attack-text: #30d158;
+  /* The logo green, lifted so it shows on black; gold stays the accent. */
+  --green: #1d6b42;
+  --green-tint: rgba(98, 201, 140, 0.18);
+  --green-text: #62c98c;
+  --attack-text: #62c98c;
+  --gold: #e3b92a;
+  --gold-tint: rgba(227, 185, 42, 0.2);
+  --on-gold: #f0cc4e;
   --blue: #0a84ff;
   --blue-text: #409cff;
   --orange-text: #ff9f0a;
@@ -122,7 +141,7 @@ input, select { font-size: 17px; }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font-size: 11px; font-weight: 600;
 }
-.tabbar button[aria-current='page'] { background: var(--green-tint); color: var(--green-text); }
+.tabbar button[aria-current='page'] { background: var(--gold-tint); color: var(--on-gold); }
 /* Alerts sit just above the tab bar, away from the iPhone's status area and camera. */
 .banner {
   position: fixed; z-index: 30; left: 10px; right: 10px;
@@ -144,7 +163,7 @@ input, select { font-size: 17px; }
 /* New Round: the date and title on the left, the tee shot picture beside them. */
 .head-art-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .head-art-text { display: flex; flex-direction: column; gap: 10px; flex: none; }
-.head-art { flex: 0 1 150px; min-width: 0; max-width: 150px; height: auto; aspect-ratio: 150 / 78; object-fit: cover; border-radius: 12px; margin-top: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.head-art { flex: 1 1 150px; min-width: 0; max-width: 300px; height: auto; aspect-ratio: 150 / 78; object-fit: cover; border-radius: 12px; margin-top: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 /* Too narrow to show it well beside the title: leave it out. */
 @media (max-width: 380px) { .head-art { display: none; } }
 .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
@@ -203,7 +222,7 @@ input, select { font-size: 17px; }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; border-radius: 12px; background: var(--fill); }
 .segmented button { min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--label); }
 .segmented.compact { flex: none; width: 204px; }
-.segmented.head-seg { width: 100%; max-width: 360px; }
+.segmented.head-seg { width: 100%; }
 /* A row of small facts under a page title, and the page's button on the right. */
 .head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
@@ -263,7 +282,7 @@ input, select { font-size: 17px; }
 .hole-num { font-size: 19px; font-weight: 700; line-height: 1.1; }
 .hole-meta { font-size: 13px; font-weight: 500; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 8px; }
 .status {
-  position: absolute; z-index: 4; top: calc(78px + env(safe-area-inset-top)); left: 14px; right: calc(var(--corner-clear) + env(safe-area-inset-right));
+  position: absolute; z-index: 4; top: calc(78px + env(safe-area-inset-top)); left: 14px; right: calc(max(var(--corner-clear), 66px) + env(safe-area-inset-right));
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
 }
 .pill {
@@ -273,7 +292,7 @@ input, select { font-size: 17px; }
 }
 .pill.warn { background: rgba(201, 52, 0, 0.88); }
 .pill.accent { background: var(--green); }
-.tools { position: absolute; z-index: 4; right: calc(14px + env(safe-area-inset-right)); top: calc(var(--corner-clear-h) + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 10px; }
+.tools { position: absolute; z-index: 4; right: calc(14px + env(safe-area-inset-right)); top: calc(max(var(--corner-clear-h), 80px) + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 10px; }
 .sheet {
   position: absolute; z-index: 6; left: 10px; right: 10px;
   bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 10px + env(safe-area-inset-bottom));
@@ -334,7 +353,7 @@ input, select { font-size: 17px; }
 /* The credit stays folded into its (i) button until tapped, so it never covers the hole. */
 .maplibregl-compact-show:not(:focus-within) .maplibregl-ctrl-attrib-inner { display: none; }
 .maplibregl-compact-show:not(:focus-within) { padding: 0 !important; background: none !important; }
-.app.on-map .maplibregl-ctrl-bottom-right { bottom: auto; top: calc(var(--corner-clear-h) + 108px + env(safe-area-inset-top)); right: 4px; }
+.app.on-map .maplibregl-ctrl-bottom-right { bottom: auto; top: calc(max(var(--corner-clear-h), 80px) + 108px + env(safe-area-inset-top)); right: 4px; }
 
 /* Caddy */
 .hero-card { gap: 8px; }
@@ -388,7 +407,7 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
 .axis-track > span { position: absolute; transform: translateX(-50%); }
 .axis-track.bar { height: 8px; background: var(--fill-light); border-radius: 4px; }
 .bar-fill { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(36, 138, 61, 0.35); border-radius: 4px; transform: none !important; }
-.bar-dot { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; background: var(--green); border: 2px solid var(--card); border-radius: 7px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transform: none !important; }
+.bar-dot { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; background: var(--gold); border: 2px solid var(--card); border-radius: 7px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transform: none !important; }
 .carry { width: 52px; flex: none; text-align: right; font-family: var(--rounded); font-weight: 700; font-size: 20px; font-variant-numeric: tabular-nums; }
 .axis .carry { font-family: inherit; font-size: 12px; font-weight: 600; width: 56px; }
 .club-edit input:first-child { flex: 1; min-width: 0; text-align: left !important; color: var(--label) !important; max-width: none !important; }
@@ -422,22 +441,6 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
   .status { left: calc(96px + env(safe-area-inset-left)); right: 470px; top: calc(14px + env(safe-area-inset-top)); }
   .tools { right: 410px; top: calc(14px + env(safe-area-inset-top)); }
   .app.on-map .maplibregl-ctrl-bottom-right { top: auto; bottom: 0; right: 400px; }
-}
-
-/*
- * Phones upright: the iPhone Duo's outer screen draws its status pill in
- * the top-right corner without reporting a safe area. Titles stay at the
- * top, beside it; only the content below waits until the pill ends, and
- * buttons on the right of the title row stay out of that corner.
- */
-@media (orientation: portrait) and (max-width: 700px) {
-  /* The title sits at the top; the header block reaches past the pill so content starts below it. */
-  /* Content starts 10 pt below the pill (about 166 pt down); the header fills the band beside it. */
-  .page-head { min-height: calc(var(--corner-clear-h) - 24px); padding-right: var(--corner-clear); }
-  /* New Round's 18/9 switch sits low in that band, level with the pill's lower half, with even gaps around it. */
-  .page-head .head-seg { margin-top: auto; margin-bottom: 20px; }
-  /* Same for the fact chips: they sit low in the band beside the pill, not up by the title. */
-  .page-head .head-row { margin-top: auto; margin-bottom: 20px; }
 }
 
 /* Wide windows (a computer, a tablet sideways): keep pages centred in the window. */
