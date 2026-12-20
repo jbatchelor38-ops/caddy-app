@@ -7,7 +7,7 @@ import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { MAX_HAZARDS } from '../state/data'
 import { useLive } from '../state/live'
-import { BackupNudge } from './Backup'
+import { BackupNudge, RestoreMapsCard } from './Backup'
 import { FAR_AWAY_YARDS, holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
 import { lastFinished, markShot, pendingShot } from '../state/game'
@@ -108,6 +108,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
         )}
       </header>
       <BackupNudge />
+      <RestoreMapsCard courseId={courseId} />
       <div className="group">
         <label className="row-item">
           <span>Course</span>
