@@ -17,6 +17,8 @@ import { ChevronLeft, ChevronRight, NoteIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { logAdvice } from '../state/log'
 import { CaddyHome } from './CaddyHome'
+import { Coach } from './Coach'
+import { ResetCard } from './ResetCard'
 import { SafeBoundary } from './SafeBoundary'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
@@ -97,6 +99,7 @@ function CaddyView({ view, course, onHole, onCourses, onPlan }: {
   onPlan: () => void
 }) {
   const { data, update } = useStore()
+  const [coach, setCoach] = useState(false)
   const { loc, target, weather, weatherStatus, refreshWeather } = useLive()
   const online = useOnline()
   // A clock that ticks each minute, to say how old the wind reading is.
@@ -236,7 +239,12 @@ function CaddyView({ view, course, onHole, onCourses, onPlan }: {
           </div>
         )}
       </div>
-      <button className="text-btn plan-link" onClick={onPlan}>Game Plan for every hole <ChevronRight size={14} /></button>
+      <div className="link-row">
+        <button className="text-btn plan-link" onClick={() => setCoach(true)}>Pre-Shot Routine <ChevronRight size={14} /></button>
+        <button className="text-btn plan-link" onClick={onPlan}>Game Plan for every hole <ChevronRight size={14} /></button>
+      </div>
+      {round && <ResetCard round={round} holes={view.holes} idx={idx} />}
+      {coach && <Coach mode="routine" onClose={() => setCoach(false)} />}
 
       {choices.length > 1 && (
         <>

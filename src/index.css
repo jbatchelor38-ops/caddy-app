@@ -776,3 +776,129 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 a.btn-filled, a.btn-tinted { text-decoration: none; }
 
 .group-scores .ask-box, .group-setup .ask-box { background: var(--fill-light); box-shadow: none; }
+/* Mental game: the breathing and routine coach, full screen over everything. */
+.coach {
+  position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto;
+  padding: calc(8px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column;
+}
+.coach-bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding-right: var(--corner-clear); }
+.coach-voice { font-size: 15px; font-weight: 600; }
+.coach-voice[aria-pressed='false'] { color: var(--secondary); }
+.coach-body { flex: 1; width: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 16px; padding-top: 12px; }
+.coach-body .eyebrow { text-align: center; margin: 0; }
+.coach-cue { margin: 0; text-align: center; font-family: var(--rounded); font-size: 30px; font-weight: 800; color: var(--green-text); }
+.coach-tip { margin: 0; font-size: 17px; line-height: 1.45; text-align: center; }
+.coach-sub { margin: 0; font-size: 14px; line-height: 1.4; text-align: center; }
+.breath { position: relative; width: min(64vw, 260px); aspect-ratio: 1; margin: 8px auto; display: grid; place-items: center; }
+.breath::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px dashed var(--gold); opacity: 0.6; }
+.breath-ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #2c7a50, var(--green) 70%);
+  box-shadow: 0 0 0 6px var(--gold-tint), var(--shadow);
+  transform: scale(0.5); transition-property: transform; transition-timing-function: ease-in-out;
+}
+.breath-ring.big { transform: scale(1); }
+.breath-count { position: relative; font-family: var(--rounded); font-size: 44px; font-weight: 800; color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .breath-ring, .breath-ring.big { transition: none; transform: scale(0.8); }
+}
+.routine-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.routine-steps li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: var(--card); color: var(--secondary); }
+.routine-steps li.now { color: var(--label); box-shadow: inset 0 0 0 2px var(--gold); }
+.routine-steps li.done { opacity: 0.6; }
+.routine-steps b { font-size: 17px; }
+.routine-how { font-size: 15px; line-height: 1.4; margin-top: 4px; }
+.routine-num {
+  flex: none; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center;
+  background: var(--fill); font-family: var(--rounded); font-weight: 700; font-size: 15px;
+}
+.routine-steps li.now .routine-num { background: var(--gold); color: #03301b; }
+.routine-bar { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.routine-bar > div { height: 100%; background: var(--gold); transition: width 0.2s linear; }
+.routine-card { gap: 10px; }
+.routine-card .card-title { margin: 0; font-size: 18px; }
+.routine-mini { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; font-weight: 600; }
+.link-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
+.link-row .plan-link { align-self: auto; }
+
+/* After a bad hole: the reset tip. */
+.reset-card { flex-direction: row; align-items: center; gap: 10px; box-shadow: inset 4px 0 0 var(--gold); }
+.reset-card.compact { display: flex; padding: 8px 10px 8px 12px; border-radius: 14px; background: var(--gold-tint); }
+.reset-text { flex: 1; min-width: 0; font-size: 15px; line-height: 1.35; }
+.reset-card.compact .reset-text { font-size: 14px; color: var(--label); }
+.reset-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.reset-x { width: 36px; height: 44px; display: grid; place-items: center; color: var(--secondary); }
+
+/* Practice games */
+.game-card { gap: 10px; padding-top: 12px; }
+.game-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; width: 100%; min-height: 44px; }
+.game-head .card-title { margin: 0; font-size: 18px; }
+.game-area { font-size: 12px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--on-gold); }
+.game-beat { font-family: var(--rounded); font-size: 15px; color: var(--secondary); white-space: nowrap; }
+.game-beat b { font-size: 28px; font-weight: 800; color: var(--green-text); }
+.game-body { display: flex; flex-direction: column; gap: 10px; }
+.game-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--secondary); }
+.game-stats b { color: var(--label); font-family: var(--rounded); }
+.game-bars { display: flex; align-items: flex-end; gap: 4px; height: 40px; }
+.game-bars i { flex: 1; max-width: 22px; border-radius: 4px 4px 2px 2px; background: var(--green-tint); }
+.game-bars i.best { background: var(--gold); }
+.game-entry { display: flex; align-items: center; gap: 8px; }
+.game-entry .btn-filled { flex: 1; min-width: 120px; margin-left: 6px; }
+.game-val { font-family: var(--rounded); font-size: 32px; font-weight: 800; min-width: 64px; text-align: center; }
+.game-val small { font-size: 15px; font-weight: 600; color: var(--secondary); }
+.game-val.empty { color: var(--placeholder); }
+.game-msg { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--gold-tint); font-size: 15px; line-height: 1.35; }
+.more-games { align-self: flex-start; font-size: 15px; margin-left: 8px; }
+
+/* ---------------------------------------------------------- tee time planner */
+.tt-card { text-align: left; color: var(--label); gap: 8px; width: 100%; }
+.tt-card:active { background: var(--fill); }
+.tt-card .card-head svg { color: var(--chevron); }
+.tt-top { display: flex; flex-direction: column; gap: 2px; }
+.tt-when { display: inline-flex; align-items: center; gap: 8px; }
+.tt-when b { font-family: var(--rounded); font-size: 20px; }
+.tt-foot { margin: 0; }
+.tt-pill { border-radius: 10px; padding: 2px 9px; font-size: 13px; font-weight: 600; flex: none; }
+.tt-pill.great { background: var(--green); color: #fff; }
+.tt-pill.good { background: var(--green-tint); color: var(--green-text); }
+.tt-pill.fair { background: var(--gold-tint); color: var(--on-gold); }
+.tt-pill.poor { background: rgba(215, 0, 21, 0.12); color: var(--red-text); }
+.tt-best-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tt-best-text .secondary { font-size: 14px; }
+.tt-days { display: flex; flex-direction: column; gap: 10px; }
+.tt-day { gap: 6px; padding: 12px 14px 12px; border-radius: 16px; }
+.tt-day-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 17px; }
+.tt-time { font-family: var(--rounded); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tt-strip { display: flex; gap: 3px; margin-top: 4px; }
+.tt-hour { flex: 1 1 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
+.tt-hour small { font-size: 11px; color: var(--secondary); height: 13px; line-height: 13px; white-space: nowrap; }
+.tt-cell { display: block; height: 22px; border-radius: 5px; }
+.tt-hour.best .tt-cell { box-shadow: 0 0 0 2px var(--gold); }
+.tt-cell.great { background: var(--green); }
+.tt-cell.good { background: var(--green); opacity: 0.45; }
+.tt-cell.fair { background: var(--gold); opacity: 0.85; }
+.tt-cell.poor { background: var(--red); opacity: 0.7; }
+.tt-key { display: flex; gap: 14px; justify-content: center; font-size: 13px; color: var(--secondary); }
+.tt-key span { display: inline-flex; align-items: center; gap: 5px; }
+.tt-key .tt-cell { width: 14px; height: 10px; border-radius: 3px; }
+
+/* ---------------------------------------------------------- club gapping */
+.tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gap-club { font-weight: 500; border-bottom: 0; min-height: 40px; }
+.gap-carry { display: inline-flex; align-items: baseline; gap: 5px; }
+.gap-carry b { font-family: var(--rounded); font-size: 20px; font-variant-numeric: tabular-nums; }
+.gap-carry b.mine { color: var(--blue-text); }
+.gap-src { font-size: 12px; color: var(--blue-text); }
+.gap-step { display: flex; align-items: center; gap: 8px; min-height: 22px; margin-left: 16px; padding: 0 16px 0 10px; font-size: 13px; color: var(--secondary); }
+.gap-line { width: 3px; align-self: stretch; border-radius: 2px; background: var(--green-tint); }
+.gap-step.overlap .gap-line, .gap-step.big .gap-line { background: var(--red); }
+.gap-step.wide .gap-line { background: var(--gold); }
+.gap-yards { font-variant-numeric: tabular-nums; font-weight: 600; }
+.gap-tag { border-radius: 8px; padding: 1px 7px; font-size: 12px; font-weight: 600; }
+.gap-tag.wide { background: var(--gold-tint); color: var(--on-gold); }
+.gap-tag.big, .gap-tag.overlap { background: rgba(215, 0, 21, 0.12); color: var(--red-text); }
+.gap-issue { gap: 6px; box-shadow: inset 4px 0 0 var(--gold); }
+.gap-issue.big, .gap-issue.overlap { box-shadow: inset 4px 0 0 var(--red); }
+.gap-issue .card-title { font-size: 17px; margin: 0; }
+.segmented button:disabled { color: var(--placeholder); }

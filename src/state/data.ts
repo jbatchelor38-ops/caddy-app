@@ -4,6 +4,8 @@ import { defaultBag } from '../domain/bag'
 import { ALL_TAGS, LOG_KINDS, MAX_NOTE, MAX_PLAN } from '../domain/caddyLog'
 import type { LogEntry, LogKind, LogTag } from '../domain/caddyLog'
 import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
+import { GAMES, MAX_SCORES_PER_GAME } from '../domain/practiceGames'
+import type { PracticeScore } from '../domain/practiceGames'
 
 export interface AppData {
   courses: Course[]
@@ -15,6 +17,8 @@ export interface AppData {
   log: LogEntry[]
   /** Past rounds imported from another app. */
   history: PastRound[]
+  /** Scores from practice games. */
+  practice: PracticeScore[]
   settings: Settings
   activeRoundId?: string
 }
@@ -37,6 +41,7 @@ export function defaults(): AppData {
     shots: [],
     log: [],
     history: [],
+    practice: [],
     settings: DEFAULT_SETTINGS,
   }
 }
@@ -257,6 +262,13 @@ function cleanPastRound(r: unknown): PastRound | undefined {
   return p
 }
 
+function cleanPracticeScore(v: unknown): PracticeScore | undefined {
+  if (!isObj(v) || typeof v.id !== 'string' || v.id.length > 80 || typeof v.gameId !== 'string' || !finite(v.at)) return undefined
+  const game = GAMES.find((g) => g.id === v.gameId)
+  if (!game || !inRange(v.score, 0, game.max) || !Number.isInteger(v.score)) return undefined
+  return { id: v.id, gameId: v.gameId, score: v.score, at: v.at }
+}
+
 function validClub(c: unknown): c is Club {
   return isObj(c) && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.carry === 'number'
 }
@@ -330,6 +342,11 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     const ok = src.history.slice(0, MAX_HISTORY).map(cleanPastRound).filter((r): r is PastRound => Boolean(r))
     if (ok.length < src.history.length) dropped.push(`${src.history.length - ok.length} past round(s)`)
     d.history = ok
+  }
+  if (Array.isArray(src.practice)) {
+    const ok = src.practice.slice(0, GAMES.length * MAX_SCORES_PER_GAME).map(cleanPracticeScore).filter((p): p is PracticeScore => Boolean(p))
+    if (ok.length < src.practice.length) dropped.push(`${src.practice.length - ok.length} practice score(s)`)
+    d.practice = ok
   }
   if (isObj(src.settings)) {
     const s = src.settings
