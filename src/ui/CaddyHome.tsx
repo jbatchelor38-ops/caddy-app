@@ -4,7 +4,10 @@ import { localBrain, suggestedQuestions } from '../state/ask'
 import type { CaddyAnswer } from '../state/ask'
 import { caddyContext, practiceInput } from '../state/caddyContext'
 import { useStore } from '../state/store'
+import { Coach } from './Coach'
+import { PracticeGames } from './PracticeGames'
 import { SpeakButton } from './Speak'
+import { PRE_SHOT_ROUTINE } from '../domain/mental'
 import { PlannerCard, TeePlannerScreen } from './TeePlanner'
 
 type Entry = CaddyAnswer & { id: number }
@@ -60,6 +63,8 @@ export function CaddyHome() {
     asked.current = false
   }, [chat])
   const latest = chat[chat.length - 1]
+  const [coach, setCoach] = useState(false)
+  const focusAreas = useMemo(() => plan.focus.map((f) => f.area), [plan])
   const [planner, setPlanner] = useState(false)
   if (planner) return <TeePlannerScreen onBack={() => setPlanner(false)} />
 
@@ -130,6 +135,22 @@ export function CaddyHome() {
       </div>
       <p className="footnote">Answers come from your own rounds, shots and bag, worked out on this phone.</p>
 
+      <h2 className="group-label">Mental game</h2>
+      <section className="card routine-card">
+        <div className="card-head">
+          <h3 className="card-title">Pre-shot routine</h3>
+          <span className="practice-min">20 sec</span>
+        </div>
+        <ol className="routine-mini">
+          {PRE_SHOT_ROUTINE.map((s) => <li key={s.cue}>{s.cue}</li>)}
+        </ol>
+        <p className="practice-why">
+          Three slow breaths, then the same five steps before every full shot. The coach paces you through it, so it becomes habit. After a bad hole, the Play tab gives you a reset for the next one.
+        </p>
+        <button className="btn-filled" onClick={() => setCoach(true)}>Start the Coach</button>
+      </section>
+      {coach && <Coach mode="routine" onClose={() => setCoach(false)} />}
+
       <h2 className="group-label">Practice plan</h2>
       {plan.focus.length === 0 ? (
         <p className="footnote">{plan.basis}</p>
@@ -154,6 +175,8 @@ export function CaddyHome() {
           </p>
         </>
       )}
+
+      <PracticeGames focus={focusAreas} level={plan.level} />
     </div>
   )
 }

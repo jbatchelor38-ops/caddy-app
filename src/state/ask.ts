@@ -3,7 +3,9 @@ import type { HoleMode } from '../domain/gameplan'
 import { distanceSuggestions, insights, matchClub, realLateral, statsForClub } from '../domain/learning'
 import { courseHandicap, roundRating } from '../domain/handicap'
 import { HEAD_PCT_PER_MPH, STRONG_WIND_MPH, TAIL_PCT_PER_MPH } from '../domain/playsLike'
+import { AFTER_SHOT, CALM_BREATH, PRE_SHOT_ROUTINE } from '../domain/mental'
 import { practicePlan } from '../domain/practice'
+import { gameRecord, gamesFor } from '../domain/practiceGames'
 import { toParLabel } from '../domain/scoring'
 import type { Club, Course } from '../domain/types'
 import { caddyContext, practiceInput } from './caddyContext'
@@ -36,6 +38,9 @@ export type Intent =
   | { kind: 'breakScore'; score: number }
   | { kind: 'area'; area: 'putting' | 'shortGame' | 'approach' | 'offTee' }
   | { kind: 'warmup' }
+  | { kind: 'routine' }
+  | { kind: 'reset' }
+  | { kind: 'games' }
   | { kind: 'help' }
 
 export interface CaddyAnswer {
@@ -92,6 +97,9 @@ export function parseQuestion(text: string, d: AppData): Intent {
 
   if (has(q, ['last round', 'debrief', 'how did i', 'yesterday', 'my last'])) return { kind: 'lastRound' }
   if (has(q, ['warm'])) return { kind: 'warmup' }
+  if (has(q, ['practice game', 'game to', 'score to beat', 'scores to beat', 'games'])) return { kind: 'games' }
+  if (has(q, ['bad hole', 'blow up', 'blew up', 'blow-up', 'reset', 'tilt', 'angry', 'frustrat', 'bounce back', 'big number'])) return { kind: 'reset' }
+  if (has(q, ['routine', 'nerv', 'breath', 'calm', 'mental', 'pressure', 'anxious', 'tense'])) return { kind: 'routine' }
   if (has(q, ['should i hit driver', 'should i use driver', 'hit driver', 'driver or', 'leave driver', 'lay up off the tee'])) return { kind: 'area', area: 'offTee' }
   if (has(q, ['weak', 'worst', 'losing', 'lose', 'cost me', 'costing'])) return { kind: 'weakest' }
   if (has(q, ['practi', 'drill', 'work on', 'improve', 'range', 'get better', 'lower'])) return { kind: 'practice' }
@@ -236,6 +244,28 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
         '10 half wedges, then 5 balls each with a mid iron and your hybrid.',
         '5 drives at a target, then the club you\u2019ll hit on the 1st tee. Stop while it\u2019s going well.',
       ], ['How do I play hole 1?'])
+    case 'routine':
+      return reply(
+        `Before every full shot: ${CALM_BREATH.breaths} slow breaths when you need them (in for ${CALM_BREATH.inhale}, out for ${CALM_BREATH.exhale}), then the same five steps.`,
+        [...PRE_SHOT_ROUTINE.map((s) => `${s.cue}. ${s.how}`), AFTER_SHOT],
+        ['What do I do after a bad hole?', 'What should I practice?'],
+      )
+    case 'reset':
+      return reply('After a bad hole, reset before the next tee:', [
+        'Give it 10 seconds, then put it away. Don\u2019t try to win the strokes back on the next hole: that\u2019s how one bad hole becomes two.',
+        `Breathe in for ${CALM_BREATH.inhale} and out for ${CALM_BREATH.exhale}, ${CALM_BREATH.breaths} times, walking to the next tee.`,
+        'Make the next hole simple: the club that keeps you in play off the tee, and the middle of the green.',
+        'Set a small goal: bogey or better on the next hole.',
+        'During a round, the Play tab shows a reset tip after a bad hole, with a Breathe button.',
+      ], ['Pre-shot routine', 'What should I practice?'])
+    case 'games': {
+      const plan = practicePlan(practiceInput(ctx, fmt))
+      const { forYou } = gamesFor(plan.focus.map((f) => f.area))
+      return reply('Practice games for your weak spots, with the score to beat:', forYou.map((g) => {
+        const r = gameRecord(g, d.practice, plan.level)
+        return `${g.name}: ${r.toBeat} of ${g.max} ${r.starter ? 'to aim for' : 'to beat (your best)'}. ${g.setup}`
+      }), ['What should I practice?'])
+    }
     case 'breakScore': {
       const course = homeCourse(d)
       const pars = course ? (course.nines.length >= 2 ? [0, 1] : [0, 0]).flatMap((n) => course.nines[n].holes) : []

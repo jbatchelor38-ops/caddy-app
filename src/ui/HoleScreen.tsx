@@ -18,6 +18,7 @@ import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon 
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
 import { MapView } from './MapView'
+import { ResetCard } from './ResetCard'
 import { ScoreEntry } from './ScoreEntry'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
@@ -492,6 +493,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
               {finished && <LastShot shot={finished} units={units} />}
             </>
           )}
+          {!editing && !(denied && !practice) && <ResetCard round={round} holes={holes} idx={idx} compact />}
           {!editing && !(denied && !practice) && (
             <div className="sheet-score">
               <ScoreEntry
