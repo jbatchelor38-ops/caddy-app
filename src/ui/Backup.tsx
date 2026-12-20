@@ -2,7 +2,16 @@ import { useRef, useState } from 'react'
 import type { AppData } from '../state/data'
 import { sanitize } from '../state/data'
 import { BACKUP_APP, backupFileName, backupJson, backupNudge, userDataSignature } from '../state/backup'
+import { STAR_HILL_ID } from '../data/starHill'
+import { mappedHoleCount, restoreMaps } from '../state/maps'
 import { useStore } from '../state/store'
+
+/** Reads a backup file, keeping only the parts that look right. */
+async function readBackup(f: File) {
+  const parsed = JSON.parse(await f.text()) as { app?: string; data?: unknown }
+  if (parsed.app !== BACKUP_APP || typeof parsed.data !== 'object') throw new Error('not a caddy backup')
+  return sanitize(parsed.data)
+}
 
 /**
  * Saves a backup file. On iPhone this opens the share sheet, so it can go to
@@ -44,8 +53,20 @@ function useSaveBackup() {
   return { save, msg }
 }
 
+/** Fills unmapped holes from a backup's maps. Returns how many holes it filled. */
+function useAddMaps() {
+  const { data, update } = useStore()
+  return (backup: AppData) => {
+    const mapped = backup.courses.filter((c) => mappedHoleCount(c) > 0)
+    const { restored } = restoreMaps(data.courses, mapped)
+    if (restored) update((d) => ({ ...d, courses: restoreMaps(d.courses, mapped).courses }))
+    return restored
+  }
+}
+
 export function Backup() {
   const { data, update } = useStore()
+  const addMaps = useAddMaps()
   const { save, msg: saveMsg } = useSaveBackup()
   const file = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
@@ -55,9 +76,7 @@ export function Backup() {
   const load = async (f: File) => {
     setMsg('')
     try {
-      const parsed = JSON.parse(await f.text()) as { app?: string; data?: unknown }
-      if (parsed.app !== BACKUP_APP || typeof parsed.data !== 'object') throw new Error('not a caddy backup')
-      const { data: clean, dropped } = sanitize(parsed.data)
+      const { data: clean, dropped } = await readBackup(f)
       const finished = clean.rounds.filter((r) => r.finishedAt).length
       const holes = clean.courses.flatMap((c) => c.nines.flatMap((n) => n.holes))
       const mapped = holes.filter((h) => h.green.middle || h.green.front || h.green.back).length
@@ -102,8 +121,8 @@ export function Backup() {
       {pending && (
         <div className="group confirm">
           <p>
-            {pending.summary} Restoring replaces everything on this phone now. Save a backup of
-            what's here first if you might want it.
+            {pending.summary} Replacing swaps in everything from the backup. Add maps only
+            fills in holes that aren't mapped here and changes nothing else.
           </p>
           <div className="btn-row">
             <button
@@ -118,6 +137,14 @@ export function Backup() {
                 setMsg('Backup restored.')
               }}
             >Replace my data</button>
+            <button
+              className="btn-tinted"
+              onClick={() => {
+                const restored = addMaps(pending.data)
+                setPending(undefined)
+                setMsg(restored ? `Added the maps for ${restored} hole(s). Everything else is as it was.` : 'Every hole in that backup is already mapped here.')
+              }}
+            >Add maps only</button>
             <button className="btn-tinted" onClick={() => setPending(undefined)}>Cancel</button>
           </div>
         </div>
@@ -147,6 +174,54 @@ export function BackupNudge() {
         <button className="btn-filled" onClick={() => void save()}>Save Backup…</button>
         <button className="btn-tinted" onClick={() => setHidden(true)}>Not Now</button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Shown on New Round when a course has nothing mapped: one tap to fill its
+ * holes from a backup file, without touching rounds, clubs or anything else.
+ */
+export function RestoreMapsCard({ courseId }: { courseId: string }) {
+  const { data } = useStore()
+  const addMaps = useAddMaps()
+  const file = useRef<HTMLInputElement>(null)
+  const [msg, setMsg] = useState('')
+  const [hidden, setHidden] = useState(false)
+  const course = data.courses.find((c) => c.id === courseId)
+  if (msg) return <p className="footnote">{msg}</p>
+  // Star Hill is the course mapped on this phone before; another course only
+  // once you've saved a backup, so courses you've never mapped stay quiet.
+  if (hidden || !course || mappedHoleCount(course) > 0 || (course.id !== STAR_HILL_ID && !data.settings.lastBackupAt)) return null
+  const pick = async (f: File) => {
+    try {
+      const { data: backup } = await readBackup(f)
+      const restored = addMaps(backup)
+      setMsg(restored ? `Brought back ${restored} mapped hole(s) from your backup.` : 'That backup has no maps for holes missing here.')
+    } catch (e) {
+      setMsg(`Couldn't read that file: ${(e as Error).message}`)
+    }
+  }
+  return (
+    <div className="card nudge">
+      <p>
+        <strong>{course.name} has no holes mapped.</strong> If you mapped it before, bring the maps
+        back from your backup file. Rounds and clubs stay as they are.
+      </p>
+      <div className="btn-row">
+        <button className="btn-filled" onClick={() => file.current?.click()}>Restore Maps…</button>
+        <button className="btn-tinted" onClick={() => setHidden(true)}>Not Now</button>
+      </div>
+      <input
+        ref={file}
+        type="file"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void pick(f)
+        }}
+      />
     </div>
   )
 }
