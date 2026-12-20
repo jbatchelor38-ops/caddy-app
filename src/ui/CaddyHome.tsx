@@ -5,6 +5,7 @@ import type { CaddyAnswer } from '../state/ask'
 import { caddyContext, practiceInput } from '../state/caddyContext'
 import { useStore } from '../state/store'
 import { SpeakButton } from './Speak'
+import { PlannerCard, TeePlannerScreen } from './TeePlanner'
 
 type Entry = CaddyAnswer & { id: number }
 /** A long answer shows this many lines until you ask for more. */
@@ -59,6 +60,8 @@ export function CaddyHome() {
     asked.current = false
   }, [chat])
   const latest = chat[chat.length - 1]
+  const [planner, setPlanner] = useState(false)
+  if (planner) return <TeePlannerScreen onBack={() => setPlanner(false)} />
 
   return (
     <div className="page">
@@ -68,6 +71,8 @@ export function CaddyHome() {
           Ask about your game or plan your practice. Start a round on the Play tab and I&rsquo;ll pick a club for every shot.
         </p>
       </header>
+
+      <PlannerCard onOpen={() => setPlanner(true)} />
 
       <h2 className="group-label">Ask your caddy</h2>
       <div className="visually-hidden" role="status">{latest ? [latest.text, ...(latest.lines ?? [])].join(' ') : ''}</div>

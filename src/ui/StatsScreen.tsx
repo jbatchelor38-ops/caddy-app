@@ -16,7 +16,9 @@ const mean = (vs: number[]) => (vs.length ? Math.round((vs.reduce((a, v) => a + 
 export function StatsScreen({ onBack }: { onBack: () => void }) {
   const { data } = useStore()
   // Open at the top, not wherever the Bag page was scrolled to.
-  useEffect(() => document.querySelector('.app main')?.scrollTo(0, 0), [])
+  useEffect(() => {
+    document.querySelector('.app main')?.scrollTo(0, 0)
+  }, [])
   const rounds = useMemo(() => allRounds(data), [data])
   const t = useMemo(() => tracking(data), [data])
   const scores = scorePoints(rounds)
