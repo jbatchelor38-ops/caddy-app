@@ -33,6 +33,12 @@ export const ChevronLeft = ({ size = 20 }: { size?: number }) => (
 export const ChevronRight = ({ size = 20 }: { size?: number }) => (
   <svg {...base} width={size} height={size} strokeWidth={2.5}><path d="M9 18l6-6-6-6" /></svg>
 )
+export const ChevronDown = ({ size = 20, className }: { size?: number; className?: string }) => (
+  <svg {...base} width={size} height={size} strokeWidth={2.5} className={className}><path d="M6 9l6 6 6-6" /></svg>
+)
+export const ChevronUp = ({ size = 20, className }: { size?: number; className?: string }) => (
+  <svg {...base} width={size} height={size} strokeWidth={2.5} className={className}><path d="M6 15l6-6 6 6" /></svg>
+)
 export const PinIcon = () => (
   <svg {...base}><path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z" /><circle cx="12" cy="10" r="2.2" /></svg>
 )

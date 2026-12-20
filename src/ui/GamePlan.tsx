@@ -11,7 +11,7 @@ import { lastTimeHere, lastTimeLine } from '../domain/caddyLog'
 const MODE_LABEL: Record<HoleMode, string> = { attack: 'Attack', steady: 'Steady', safe: 'Play safe' }
 
 /** A hole-by-hole plan for a round, before you tee off or during it. */
-export function GamePlan({ course, nineOrder, tee, current, onBack, backLabel }: {
+export function GamePlan({ course, nineOrder, tee, current, onBack, backLabel, controls }: {
   course: Course
   nineOrder: number[]
   tee: string
@@ -19,6 +19,8 @@ export function GamePlan({ course, nineOrder, tee, current, onBack, backLabel }:
   current?: number
   onBack: () => void
   backLabel: string
+  /** Choices shown above the plan, such as which course and nines. */
+  controls?: ReactNode
 }) {
   const { data } = useStore()
   const units = data.settings.units
@@ -68,6 +70,7 @@ export function GamePlan({ course, nineOrder, tee, current, onBack, backLabel }:
         <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> {backLabel}</button></div>
         <h1 className="large-title">Game Plan</h1>
       </header>
+      {controls}
       <div className="tiles">
         <div className="tile"><span>Par</span><b>{plan.par}</b></div>
         <div className="tile"><span>Good day</span><b>{plan.handicap !== undefined ? plan.target : '–'}</b></div>

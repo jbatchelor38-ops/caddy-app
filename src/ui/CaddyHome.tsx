@@ -10,6 +10,7 @@ import { SpeakButton } from './Speak'
 import { logPatterns, TAG_NAMES } from '../domain/caddyLog'
 import { PRE_SHOT_ROUTINE } from '../domain/mental'
 import { PlannerCard, TeePlannerScreen } from './TeePlanner'
+import { PlanAheadCard, PlanAheadScreen } from './PlanAhead'
 
 type Entry = CaddyAnswer & { id: number }
 /** A long answer shows this many lines until you ask for more. */
@@ -68,18 +69,21 @@ export function CaddyHome() {
   const [coach, setCoach] = useState(false)
   const focusAreas = useMemo(() => plan.focus.map((f) => f.area), [plan])
   const [planner, setPlanner] = useState(false)
+  const [gamePlan, setGamePlan] = useState(false)
   if (planner) return <TeePlannerScreen onBack={() => setPlanner(false)} />
+  if (gamePlan) return <PlanAheadScreen onBack={() => setGamePlan(false)} />
 
   return (
     <div className="page">
       <header className="page-head">
         <div className="stack">
           <h1 className="large-title">Caddy</h1>
-          <span className="secondary">Ask about your game or plan your practice</span>
+          <span className="secondary">Plan your round, ask about your game, plan your practice</span>
         </div>
       </header>
 
       <PlannerCard onOpen={() => setPlanner(true)} />
+      <PlanAheadCard onOpen={() => setGamePlan(true)} />
 
       <h2 className="group-label">Ask your caddy</h2>
       <div className="visually-hidden" role="status">{latest ? [latest.text, ...(latest.lines ?? [])].join(' ') : ''}</div>
