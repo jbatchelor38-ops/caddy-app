@@ -54,13 +54,15 @@
    * there, over the page. About 82 x 165 points.
    */
   /*
-   * The iPhone Duo's status icons used to float over the top-right corner
-   * with no safe area, so pages kept that corner clear. Since iOS 27.2 they
-   * sit in a band at the top, reported as safe-area-inset-top, so nothing
-   * needs clearing. Kept as variables in case a later iOS brings it back.
+   * The iPhone Duo's outer screen draws its status pill (time, Wi-Fi) floating
+   * over the top-right corner, about 82 x 165 pt, and reports no safe area,
+   * so pages keep that corner clear. If iOS instead reports a top inset (it
+   * draws a band across the top), nothing needs clearing. --no-inset is 1px
+   * with no top inset and 0 with one.
    */
-  --corner-clear: 0px;
-  --corner-clear-h: 0px;
+  --no-inset: max(0px, calc(1px - env(safe-area-inset-top, 0px) * 1000));
+  --corner-clear: calc(var(--no-inset) * 92);
+  --corner-clear-h: calc(var(--no-inset) * 176);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   font-size: 17px;
   color: var(--label);
@@ -441,6 +443,22 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
   .status { left: calc(96px + env(safe-area-inset-left)); right: 470px; top: calc(14px + env(safe-area-inset-top)); }
   .tools { right: 410px; top: calc(14px + env(safe-area-inset-top)); }
   .app.on-map .maplibregl-ctrl-bottom-right { top: auto; bottom: 0; right: 400px; }
+}
+
+/*
+ * Phones upright: the iPhone Duo's outer screen draws its status pill in
+ * the top-right corner without reporting a safe area. Titles stay at the
+ * top, beside it; only the content below waits until the pill ends, and
+ * buttons on the right of the title row stay out of that corner.
+ */
+@media (orientation: portrait) and (max-width: 700px) {
+  /* The title sits at the top; the header block reaches past the pill so content starts below it. */
+  /* Content starts 10 pt below the pill (about 166 pt down); the header fills the band beside it. */
+  .page-head { min-height: calc(var(--corner-clear-h) - 24px); padding-right: var(--corner-clear); }
+  /* New Round's 18/9 switch sits low in that band, level with the pill's lower half, with even gaps around it. */
+  .page-head .head-seg { margin-top: auto; margin-bottom: 20px; }
+  /* Same for the fact chips: they sit low in the band beside the pill, not up by the title. */
+  .page-head .head-row { margin-top: auto; margin-bottom: 20px; }
 }
 
 /* Wide windows (a computer, a tablet sideways): keep pages centred in the window. */
