@@ -9,7 +9,15 @@ import type { FairwayResult, Hole, HoleScore } from '../domain/types'
  * Score entry for one hole. `compact` (on the Play map) shows just score and
  * putts, with the rest one tap away, so the map stays in view.
  */
-export function ScoreEntry({ hole, score, onChange, compact, extra }: { hole: Hole; score: HoleScore; onChange: (s: HoleScore) => void; compact?: boolean; extra?: ReactNode }) {
+export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreContent }: {
+  hole: Hole
+  score: HoleScore
+  onChange: (s: HoleScore) => void
+  compact?: boolean
+  extra?: ReactNode
+  /** Shown with the rest of the stats (on the map, once More Stats is open). */
+  more?: ReactNode
+}) {
   const fw: [FairwayResult, string][] = [['left', 'Left'], ['hit', 'Fairway'], ['right', 'Right']]
   const [more, setMore] = useState(false)
   const short = compact && !more
@@ -82,6 +90,7 @@ export function ScoreEntry({ hole, score, onChange, compact, extra }: { hole: Ho
           </div>
         </div>
       )}
+      {!short && moreContent}
     </div>
   )
 }
@@ -112,6 +121,8 @@ export function Stepper(props: {
   start: number
   min: number
   max?: number
+  /** The label is only read out (the row already names it). */
+  hideLabel?: boolean
   onChange: (v: number | undefined) => void
 }) {
   const v = props.value
@@ -129,7 +140,7 @@ export function Stepper(props: {
   const up = () => set(clamp(v === undefined ? props.start + 1 : v + 1))
   return (
     <div className="stepper">
-      <span className="label">{props.label}</span>
+      <span className={props.hideLabel ? 'visually-hidden' : 'label'}>{props.label}</span>
       <div>
         <button type="button" className="round-btn" aria-label={`Less ${props.label}`} onClick={down}>−</button>
         <button

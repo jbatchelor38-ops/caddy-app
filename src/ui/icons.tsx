@@ -51,3 +51,12 @@ export const SpeakerIcon = ({ size = 20 }: { size?: number }) => (
 export const StopIcon = ({ size = 20 }: { size?: number }) => (
   <svg {...base} width={size} height={size}><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>
 )
+export const NoteIcon = ({ size = 18 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><path d="M5 4h10l4 4v12H5z" /><path d="M15 4v4h4" /><path d="M8 12h8M8 16h5" /></svg>
+)
+export const ShareIcon = ({ size = 18 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><path d="M12 3v12" /><path d="M8 7l4-4 4 4" /><path d="M6 11H5v9h14v-9h-1" /></svg>
+)
+export const PeopleIcon = ({ size = 18 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><circle cx="9" cy="8" r="3.2" /><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5" /><circle cx="17" cy="9" r="2.4" /><path d="M16.5 14.6c2.4.2 4 1.9 4.5 4.4" /></svg>
+)

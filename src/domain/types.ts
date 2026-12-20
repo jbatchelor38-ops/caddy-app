@@ -90,6 +90,16 @@ export interface Round {
   scores: HoleScore[]
   /** Index of the hole on screen, 0-based in playing order. */
   current: number
+  /** The others in your group, for keeping their score. Not part of your stats. */
+  group?: GroupPlayer[]
+}
+
+/** Someone you're playing with: a name and their strokes on each hole. */
+export interface GroupPlayer {
+  id: string
+  name: string
+  /** Strokes per hole in playing order; null where none was entered. */
+  strokes: (number | null)[]
 }
 
 export interface Club {

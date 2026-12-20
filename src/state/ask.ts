@@ -11,6 +11,7 @@ import type { CaddyContext } from './caddyContext'
 import type { AppData } from './data'
 import { planForCourse, roundDebrief, usualTee } from './plan'
 import { tracking } from './tracking'
+import { logPatterns, TAG_NAMES } from '../domain/caddyLog'
 
 /**
  * "Ask your caddy": questions answered from your own numbers, on the phone,
@@ -36,6 +37,7 @@ export type Intent =
   | { kind: 'breakScore'; score: number }
   | { kind: 'area'; area: 'putting' | 'shortGame' | 'approach' | 'offTee' }
   | { kind: 'warmup' }
+  | { kind: 'log' }
   | { kind: 'help' }
 
 export interface CaddyAnswer {
@@ -90,6 +92,8 @@ export function parseQuestion(text: string, d: AppData): Intent {
   // A shot distance wins over the other topics: "150 into the wind", "150 to a back right pin".
   if (shotYards !== undefined && !has(q, ['how far', 'average', 'handicap'])) return { kind: 'club', yards: shotYards }
 
+  // Your Caddy Log: "What do I keep doing wrong?", "What does my log say?"
+  if (has(q, ['caddy log', 'my log', 'my notes', 'keep doing', 'habit', 'mishit', 'topped', 'top it', 'topping', 'chunk', 'fat', 'shank'])) return { kind: 'log' }
   if (has(q, ['last round', 'debrief', 'how did i', 'yesterday', 'my last'])) return { kind: 'lastRound' }
   if (has(q, ['warm'])) return { kind: 'warmup' }
   if (has(q, ['should i hit driver', 'should i use driver', 'hit driver', 'driver or', 'leave driver', 'lay up off the tee'])) return { kind: 'area', area: 'offTee' }
@@ -135,7 +139,9 @@ export function suggestedQuestions(d: AppData): string[] {
     const hole = nine?.holes.find((h) => h.tee) ?? nine?.holes[0]
     if (nine && hole) out.push(`How do I play ${nine.name} ${hole.number}?`)
   }
-  out.push('What should I practice?', 'How did my last round go?', 'Where do I miss?', 'My distances', 'My handicap')
+  out.push('What should I practice?', 'How did my last round go?', 'Where do I miss?')
+  if (d.log.length) out.push('What does my Caddy Log say?')
+  out.push('My distances', 'My handicap')
   return out
 }
 
@@ -391,6 +397,17 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
         'Most rounds land a few over it. Beat it and your handicap comes down.',
         ...(ctx.scoring.average ? [`Your recent average is ${ctx.scoring.average}.`] : []),
       ], ['What\u2019s my weakest area?'])
+    }
+    case 'log': {
+      const p = logPatterns(d.log)
+      if (!p.notes) {
+        return reply('Your Caddy Log is empty. During a round, tap Log on the map after a shot and tap what really happened (topped, left, in the water). I\u2019ll spot the habits.')
+      }
+      const lines: string[] = []
+      if (p.top.length) lines.push(`You log ${p.top.slice(0, 3).map((t) => `${TAG_NAMES[t.tag].toLowerCase()} (${t.count})`).join(', ')} most.`)
+      if (p.worstClub) lines.push(`Most mishits: your ${p.worstClub.club}, ${p.worstClub.mishits} of your last ${p.worstClub.count} notes with it.`)
+      lines.push(...p.tips)
+      return reply(`From ${p.notes} note${p.notes === 1 ? '' : 's'} over ${p.rounds} round${p.rounds === 1 ? '' : 's'}:`, lines, ['What should I practice?', 'Where do I miss?'])
     }
     case 'help':
       return reply('I answer from your own rounds, shots and bag. Try one of these:', undefined, suggestedQuestions(d).slice(0, 5))

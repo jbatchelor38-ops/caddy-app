@@ -4,7 +4,7 @@ import { aimSide, describeWind, makesNoDifference } from '../domain/playsLike'
 import { hazardLabel } from '../domain/strategy'
 import type { ShotPlan } from '../domain/strategy'
 import type { PlaysLike } from '../domain/playsLike'
-import type { Shot, Units } from '../domain/types'
+import type { Course, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { justLogged, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
 import { useOnline } from '../platform/network'
@@ -12,8 +12,10 @@ import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
-import { awayText, unitShort } from './format'
-import { ChevronLeft, ChevronRight } from './icons'
+import { awayText, planWords, unitShort } from './format'
+import { ChevronLeft, ChevronRight, NoteIcon } from './icons'
+import { CaddyLogSheet } from './CaddyLog'
+import { logAdvice } from '../state/log'
 import { CaddyHome } from './CaddyHome'
 import { SafeBoundary } from './SafeBoundary'
 import { GamePlan, PlanBoundary } from './GamePlan'
@@ -43,7 +45,7 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
       </PlanBoundary>
     )
   }
-  return <CaddyView view={holeView(active.round, active.course)} onHole={onHole} onCourses={onCourses} onPlan={() => setShowPlan(true)} />
+  return <CaddyView view={holeView(active.round, active.course)} course={active.course} onHole={onHole} onCourses={onCourses} onPlan={() => setShowPlan(true)} />
 }
 
 /** Yards in the user's units, rounded. */
@@ -87,8 +89,9 @@ function aimText(yards: number, units: Units): string | undefined {
   return `Aim ${inUnits(Math.abs(r), units)} ${unitShort(units)} ${side}`
 }
 
-function CaddyView({ view, onHole, onCourses, onPlan }: {
+function CaddyView({ view, course, onHole, onCourses, onPlan }: {
   view: ReturnType<typeof holeView>
+  course: Course
   onHole: () => void
   onCourses: () => void
   onPlan: () => void
@@ -110,7 +113,8 @@ function CaddyView({ view, onHole, onCourses, onPlan }: {
   const u = unitShort(units)
   const d = (y: number) => `${inUnits(y, units)} ${u}`
   const player = loc.fix?.position
-  const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, plan: chosenPlan, choices, chosen, picked, choose } = useCaddy(view)
+  const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, plan: chosenPlan, choices, chosen, picked, choose, onTee } = useCaddy(view)
+  const [logOpen, setLogOpen] = useState(false)
   const middle = greenMiddle(hole.green)
   const show = (to?: [number, number]) => (player && to && !farAway ? `${displayDistance(player, to, units)} ${u}` : '–')
   const good = loc.quality === 'good'
@@ -130,6 +134,8 @@ function CaddyView({ view, onHole, onCourses, onPlan }: {
   // The caddy's plan for the club in hand: where to aim, from your misses and the trouble.
   const plan = good ? chosenPlan : undefined
   const where = target ? 'your target' : 'the middle'
+  // What your Caddy Log says: last time on this hole, and your habits with this club.
+  const fromLog = round ? logAdvice(data, round, course, idx + 1, chosen?.name, d) : { lastTime: undefined, clubTip: undefined }
   const missingParts = [missing.wind && 'wind', missing.elevation && 'slope', missing.temperature && 'temperature'].filter(Boolean) as string[]
 
   let why = ''
@@ -174,6 +180,7 @@ function CaddyView({ view, onHole, onCourses, onPlan }: {
     }
     if (showPl?.gustPlaysLike) tips.push(`In the gusts it plays up to ${d(showPl.gustPlaysLike)}: keep it low and wait for a lull.`)
     if (showPl?.strongWind) tips.push('Strong wind: these numbers are rough. Take at least one more club and hit it low.')
+    if (fromLog.clubTip && advice.kind !== 'putt') tips.push(`From your Caddy Log: ${fromLog.clubTip}`)
     why = tips.join(' ')
   }
 
@@ -290,6 +297,13 @@ function CaddyView({ view, onHole, onCourses, onPlan }: {
         </>
       )}
 
+      {fromLog.lastTime && (
+        <div className="card log-card">
+          <span className="label"><NoteIcon size={15} /> From your Caddy Log</span>
+          <p className="body">{fromLog.lastTime}</p>
+        </div>
+      )}
+
       {lastShot && <LastShot shot={lastShot} units={units} />}
 
       {chosen && good && !farAway && player && !loc.fix?.simulated && pickYards !== undefined && pickYards >= LOG_MIN_YARDS && (
@@ -315,6 +329,25 @@ function CaddyView({ view, onHole, onCourses, onPlan }: {
           }}
           onUndo={(id) => update((d) => undoShot(d, id))}
           pending={Boolean(pendingShot(data, round, idx + 1))}
+        />
+      )}
+
+      {round && (
+        <button className="btn-tinted" onClick={() => setLogOpen(true)}><NoteIcon /> Caddy Log: What Really Happened</button>
+      )}
+      {logOpen && round && (
+        <CaddyLogSheet
+          round={round}
+          course={course}
+          hole={idx + 1}
+          par={hole.par}
+          defaults={{
+            club: chosen?.name,
+            plan: farAway ? undefined : planWords(chosen?.name, plan, units, Boolean(target)),
+            onTee,
+            shot: pendingShot(data, round, idx + 1) ?? lastShot,
+          }}
+          onClose={() => setLogOpen(false)}
         />
       )}
 

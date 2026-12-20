@@ -1,7 +1,9 @@
 import { addPlayedCourses } from '../data/playedCourses'
 import { addMissingStarHillNines, addMissingStarHillRatings, starHillCourse } from '../data/starHill'
 import { defaultBag } from '../domain/bag'
-import type { Club, Course, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
+import { ALL_TAGS, LOG_KINDS, MAX_NOTE, MAX_PLAN } from '../domain/caddyLog'
+import type { LogEntry, LogKind, LogTag } from '../domain/caddyLog'
+import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
 
 export interface AppData {
   courses: Course[]
@@ -9,6 +11,8 @@ export interface AppData {
   bag: Club[]
   /** Shots logged on the course or imported (phase 3). */
   shots: Shot[]
+  /** Caddy Log notes: what each shot really did. */
+  log: LogEntry[]
   /** Past rounds imported from another app. */
   history: PastRound[]
   settings: Settings
@@ -31,6 +35,7 @@ export function defaults(): AppData {
     rounds: [],
     bag: defaultBag(),
     shots: [],
+    log: [],
     history: [],
     settings: DEFAULT_SETTINGS,
   }
@@ -48,6 +53,9 @@ const isLngLat = (v: unknown) =>
 const MAX_SHOTS = 50000
 const MAX_HISTORY = 5000
 const MAX_ROUNDS = 5000
+const MAX_LOG = 50000
+/** A foursome and then some. */
+export const MAX_GROUP = 5
 /** Names that would clash with built-in object keys. */
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const inRange = (v: unknown, lo: number, hi: number): v is number => finite(v) && v >= lo && v <= hi
@@ -176,6 +184,47 @@ function cleanShot(s: unknown): Shot | undefined {
   return shot
 }
 
+const LOG_KIND_IDS = LOG_KINDS.map(([k]) => k)
+
+function cleanLogEntry(v: unknown): LogEntry | undefined {
+  if (!isObj(v) || typeof v.id !== 'string' || v.id.length > 80 || typeof v.roundId !== 'string' || v.roundId.length > 80) return undefined
+  if (!finite(v.at) || !inRange(v.hole, 1, 27) || !Number.isInteger(v.hole)) return undefined
+  const kind = LOG_KIND_IDS.find((k) => k === v.kind) as LogKind | undefined
+  if (!kind) return undefined
+  const tags = Array.isArray(v.tags) ? [...new Set(v.tags.filter((t): t is LogTag => ALL_TAGS.includes(t as LogTag)))] : []
+  const e: LogEntry = { id: v.id, roundId: v.roundId, hole: v.hole, at: v.at, kind, tags }
+  if (typeof v.club === 'string' && v.club.trim()) e.club = v.club.slice(0, 40)
+  if (typeof v.plan === 'string' && v.plan.trim()) e.plan = v.plan.slice(0, MAX_PLAN)
+  if (inRange(v.yards, 0, 500)) e.yards = Math.round(v.yards)
+  if (typeof v.note === 'string' && v.note.trim()) e.note = v.note.slice(0, MAX_NOTE)
+  if (typeof v.shotId === 'string' && v.shotId.length <= 80) e.shotId = v.shotId
+  if (typeof v.courseId === 'string' && v.courseId.length <= 120) e.courseId = v.courseId
+  if (inRange(v.nine, 0, 26) && Number.isInteger(v.nine)) e.nine = v.nine
+  if (inRange(v.holeNumber, 1, 27) && Number.isInteger(v.holeNumber)) e.holeNumber = v.holeNumber
+  // A note with nothing in it isn't worth keeping.
+  if (!e.tags.length && !e.note && e.yards === undefined) return undefined
+  return e
+}
+
+/** The others in a round's group: names and strokes that look right, nothing else. */
+function cleanGroup(v: unknown, holes: number): GroupPlayer[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const seen = new Set<string>()
+  const out = v
+    .filter((p): p is Record<string, unknown> => isObj(p) && typeof p.id === 'string' && p.id.length <= 80 && typeof p.name === 'string' && p.name.trim().length > 0)
+    .filter((p) => !seen.has(p.id as string) && Boolean(seen.add(p.id as string)))
+    .slice(0, MAX_GROUP)
+    .map((p) => ({
+      id: p.id as string,
+      name: (p.name as string).trim().slice(0, 30),
+      strokes: Array.from({ length: holes }, (_, i) => {
+        const n = Array.isArray(p.strokes) ? p.strokes[i] : undefined
+        return inRange(n, 1, 30) && Number.isInteger(n) ? n : null
+      }),
+    }))
+  return out.length ? out : undefined
+}
+
 function cleanMiss(m: unknown): MissCounts | undefined {
   if (!isObj(m)) return undefined
   const keys = ['hit', 'left', 'right', 'short', 'long', 'tracked'] as const
@@ -247,14 +296,20 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     d.rounds = ok
       .filter((r) => d.courses.some((c) => c.id === r.courseId) || r.finishedAt)
       .slice(0, MAX_ROUNDS)
-      .map((r) => ({
-        ...r,
-        current: typeof r.current === 'number' ? r.current : 0,
-        courseName: r.courseName ?? '',
-        tee: typeof r.tee === 'string' ? r.tee.slice(0, 40) : '',
-        nineOrder: r.nineOrder.filter((n) => Number.isInteger(n) && n >= 0 && n < 27),
-        scores: Array.from(r.scores, cleanScore),
-      }))
+      .map((r) => {
+        const { group, ...rest } = r
+        const out: Round = {
+          ...rest,
+          current: typeof r.current === 'number' ? r.current : 0,
+          courseName: r.courseName ?? '',
+          tee: typeof r.tee === 'string' ? r.tee.slice(0, 40) : '',
+          nineOrder: r.nineOrder.filter((n) => Number.isInteger(n) && n >= 0 && n < 27),
+          scores: Array.from(r.scores, cleanScore),
+        }
+        const g = cleanGroup(group, out.scores.length)
+        if (g) out.group = g
+        return out
+      })
   }
   if (Array.isArray(src.bag)) {
     const ok = src.bag.filter(validClub).map(cleanClub)
@@ -265,6 +320,11 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     const ok = src.shots.slice(0, MAX_SHOTS).map(cleanShot).filter((s): s is Shot => Boolean(s))
     if (ok.length < src.shots.length) dropped.push(`${src.shots.length - ok.length} shot(s)`)
     d.shots = ok
+  }
+  if (Array.isArray(src.log)) {
+    const ok = src.log.slice(0, MAX_LOG).map(cleanLogEntry).filter((e): e is LogEntry => Boolean(e))
+    if (ok.length < src.log.length) dropped.push(`${src.log.length - ok.length} Caddy Log note(s)`)
+    d.log = ok
   }
   if (Array.isArray(src.history)) {
     const ok = src.history.slice(0, MAX_HISTORY).map(cleanPastRound).filter((r): r is PastRound => Boolean(r))

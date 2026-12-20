@@ -5,6 +5,7 @@ import type { CaddyAnswer } from '../state/ask'
 import { caddyContext, practiceInput } from '../state/caddyContext'
 import { useStore } from '../state/store'
 import { SpeakButton } from './Speak'
+import { logPatterns, TAG_NAMES } from '../domain/caddyLog'
 
 type Entry = CaddyAnswer & { id: number }
 /** A long answer shows this many lines until you ask for more. */
@@ -59,6 +60,7 @@ export function CaddyHome() {
     asked.current = false
   }, [chat])
   const latest = chat[chat.length - 1]
+  const log = useMemo(() => logPatterns(data.log), [data.log])
 
   return (
     <div className="page">
@@ -124,6 +126,23 @@ export function CaddyHome() {
         {suggestions.map((s) => <button key={s} className="chip" onClick={() => ask(s)}>{s}</button>)}
       </div>
       <p className="footnote">Answers come from your own rounds, shots and bag, worked out on this phone.</p>
+
+      {log.notes > 0 && (
+        <>
+          <h2 className="group-label">Caddy Log</h2>
+          <section className="card log-card">
+            <p className="body">
+              {log.notes} note{log.notes === 1 ? '' : 's'} from {log.rounds} round{log.rounds === 1 ? '' : 's'}
+              {log.top.length ? `. Most often: ${log.top.slice(0, 3).map((t) => `${TAG_NAMES[t.tag].toLowerCase()} (${t.count})`).join(', ')}.` : '.'}
+            </p>
+            {log.tips.length > 0 ? (
+              <ul className="ask-lines">{log.tips.slice(0, 3).map((t) => <li key={t}>{t}</li>)}</ul>
+            ) : (
+              <p className="footnote flush">A few more notes with the same club and I&rsquo;ll start spotting habits.</p>
+            )}
+          </section>
+        </>
+      )}
 
       <h2 className="group-label">Practice plan</h2>
       {plan.focus.length === 0 ? (
