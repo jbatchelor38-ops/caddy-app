@@ -8,7 +8,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 const base = process.env.BASE ?? '/caddy-app/'
 
 const IMAGERY_HOSTS = 'https://server.arcgisonline.com https://basemap.nationalmap.gov'
-const OSM_HOSTS = 'https://overpass-api.de https://overpass.private.coffee'
+// Overpass for hole maps; Nominatim to find a course by name.
+const OSM_HOSTS = 'https://overpass-api.de https://overpass.private.coffee https://nominatim.openstreetmap.org'
 // Weather (Open-Meteo) and ground height (USGS) for plays-like distances.
 const CONDITIONS_HOSTS = 'https://api.open-meteo.com https://epqs.nationalmap.gov'
 

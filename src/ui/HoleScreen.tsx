@@ -25,7 +25,7 @@ type TapMode = 'target' | 'practice' | 'hazard' | EditPoint
 
 const screenAwake = createScreenAwake()
 
-export function HoleScreen({ onAskCaddy, onCourses }: { onAskCaddy: () => void; onCourses: () => void }) {
+export function HoleScreen({ onAskCaddy, onCourses }: { onAskCaddy: () => void; onCourses: (courseId?: string) => void }) {
   const { data } = useStore()
   const round = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const course = round && data.courses.find((c) => c.id === round.courseId)
@@ -33,7 +33,7 @@ export function HoleScreen({ onAskCaddy, onCourses }: { onAskCaddy: () => void; 
   return <HoleView round={round} course={course} onAskCaddy={onAskCaddy} />
 }
 
-function StartRound({ onCourses }: { onCourses: () => void }) {
+function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   const { data, update } = useStore()
   const [courseId, setCourseId] = useState(data.courses[0]?.id ?? '')
   const course = data.courses.find((c) => c.id === courseId)
@@ -105,7 +105,12 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
         <label className="row-item">
           <span>Course</span>
           <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            {data.courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {data.courses.filter((c) => !c.unplaced).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {data.courses.some((c) => c.unplaced) && (
+              <optgroup label="Not on the map yet">
+                {data.courses.filter((c) => c.unplaced).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </optgroup>
+            )}
           </select>
         </label>
         <label className="row-item">
@@ -120,18 +125,33 @@ function StartRound({ onCourses }: { onCourses: () => void }) {
             {course.tees.map((t) => <option key={t}>{t}</option>)}
           </select>
         </label>
-        <button className="row-item link" onClick={() => setShowPlan(true)}>
-          <span>Preview Game Plan</span>
-          <ChevronRight size={16} />
-        </button>
+        {!course.unplaced && (
+          <button className="row-item link" onClick={() => setShowPlan(true)}>
+            <span>Preview Game Plan</span>
+            <ChevronRight size={16} />
+          </button>
+        )}
       </div>
-      <button className="btn-filled" onClick={start}>Start Round</button>
+      {course.unplaced ? (
+        <>
+          <button className="btn-filled" onClick={() => onCourses(course.id)}>Find Course on the Map</button>
+          <p className="footnote">
+            This course came from your 18Birdies rounds. Find it on the map once, and then you can map its greens
+            and play it here.
+          </p>
+        </>
+      ) : (
+        <button className="btn-filled" onClick={start}>Start Round</button>
+      )}
+      {course.parsUnchecked && !course.unplaced && (
+        <p className="footnote warn">The pars here are stand-ins. Check them in Courses &amp; Settings so the caddy plays each hole right.</p>
+      )}
       <p className="footnote">
         A hole that isn't mapped yet shows a button to map it. Map it from home by tapping the
         satellite photo, or on the course by standing on the spot.
       </p>
       <div className="group">
-        <button className="row-item link" onClick={onCourses}>
+        <button className="row-item link" onClick={() => onCourses()}>
           <span>Courses &amp; Settings</span>
           <ChevronRight size={16} />
         </button>

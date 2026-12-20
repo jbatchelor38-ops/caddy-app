@@ -78,17 +78,29 @@ export function parseOsm(elements: OsmElement[]): OsmHole[] {
  * Copies OSM positions onto holes that have not been mapped by hand.
  * Hole refs 1-9 go to the first nine, 10-18 to the second.
  */
-export function applyOsmHoles(course: Course, osm: OsmHole[]): { course: Course; filled: number } {
+export function applyOsmHoles(course: Course, osm: OsmHole[]): { course: Course; filled: number; pars: number } {
   let filled = 0
+  let pars = 0
+  const holeCount = course.nines.reduce((n, x) => n + x.holes.length, 0)
   const nines = course.nines.map((nine, n) => ({
     ...nine,
     holes: nine.holes.map((h) => {
       const match = osm.find((o) => o.ref === n * 9 + h.number) ??
         (course.nines.length === 1 ? osm.find((o) => o.ref === h.number) : undefined)
-      if (!match || h.tee || h.green.front || h.green.middle || h.green.back) return h
+      if (!match) return h
+      let out = h
+      // Stand-in pars (a course from your 18Birdies rounds) take OpenStreetMap's.
+      if (course.parsUnchecked && match.par && match.par >= 3 && match.par <= 6) {
+        pars++
+        out = { ...out, par: match.par }
+      }
+      if (h.tee || h.green.front || h.green.middle || h.green.back) return out
       filled++
-      return { ...h, tee: match.tee, green: match.green }
+      return { ...out, tee: match.tee, green: match.green }
     }),
   }))
-  return { course: { ...course, nines, updatedAt: Date.now() }, filled }
+  const next: Course = { ...course, nines, updatedAt: Date.now() }
+  // Every par filled in: they're real now.
+  if (course.parsUnchecked && pars === holeCount) delete next.parsUnchecked
+  return { course: next, filled, pars }
 }

@@ -1,0 +1,126 @@
+import type { LngLat } from '../domain/types'
+
+/**
+ * Looks a course up by name in OpenStreetMap's place search (Nominatim), to
+ * find where a course from your 18Birdies rounds is. Only the name you
+ * search for is sent. It runs only when you tap Find, once per tap, which
+ * keeps well inside Nominatim's usage policy (at most one search a second).
+ */
+const SEARCH_URL = 'https://nominatim.openstreetmap.org/search'
+const MAX_RESULTS = 6
+
+export interface PlaceMatch {
+  /** The place's own name, e.g. "Star Hill Golf Club". */
+  name: string
+  /** Where it is, e.g. "Cape Carteret, Carteret County, North Carolina". */
+  where: string
+  center: LngLat
+  /** OpenStreetMap calls it a golf course. */
+  golf: boolean
+}
+
+interface NominatimPlace {
+  lat?: string
+  lon?: string
+  name?: string
+  display_name?: string
+  category?: string
+  class?: string
+  type?: string
+}
+
+/** Turns Nominatim's answer into places, golf courses first. */
+export function parsePlaces(json: unknown): PlaceMatch[] {
+  if (!Array.isArray(json)) return []
+  const out: PlaceMatch[] = []
+  const seen = new Set<string>()
+  for (const p of json as NominatimPlace[]) {
+    if (typeof p !== 'object' || p === null) continue
+    const lat = Number(p.lat)
+    const lon = Number(p.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue
+    const display = typeof p.display_name === 'string' ? p.display_name : ''
+    const parts = display.split(',').map((s) => s.trim()).filter(Boolean)
+    const name = (typeof p.name === 'string' && p.name.trim()) || parts[0] || 'Unnamed place'
+    // Drop the name, the postcode and the country, which say little here.
+    const where = parts
+      .filter((s, i) => !(i === 0 && s === name) && !/^\d[\d -]*$/.test(s) && s !== 'United States')
+      .slice(-4)
+      .join(', ')
+    const key = `${lat.toFixed(3)},${lon.toFixed(3)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      name: name.slice(0, 80),
+      where: where.slice(0, 120),
+      center: [lon, lat],
+      golf: (p.category ?? p.class) === 'leisure' && p.type === 'golf_course',
+    })
+  }
+  return out.sort((a, b) => Number(b.golf) - Number(a.golf)).slice(0, MAX_RESULTS)
+}
+
+/** Both lists, golf courses first, without the same place twice. */
+export function mergePlaces(a: PlaceMatch[], b: PlaceMatch[]): PlaceMatch[] {
+  const seen = new Set<string>()
+  return [...a, ...b]
+    .filter((p) => {
+      const key = `${p.center[1].toFixed(3)},${p.center[0].toFixed(3)}`
+      return !seen.has(key) && Boolean(seen.add(key))
+    })
+    .sort((x, y) => Number(y.golf) - Number(x.golf))
+    .slice(0, MAX_RESULTS)
+}
+
+/** Shorter names to try when the full one finds nothing: "Ayden Golf & Country Club" → "Ayden golf". */
+export function fallbackQuery(name: string): string | undefined {
+  const core = name
+    .replace(/&/g, ' ')
+    .replace(/\b(golf|country|club|course|and|the|cc|gc|center|centre|lodge|tennis|swim|resort)\b/gi, ' ')
+    .replace(/[^\p{L}\p{N}' ]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const q = core ? `${core} golf` : ''
+  return q && q.toLowerCase() !== name.toLowerCase() ? q : undefined
+}
+
+async function search(q: string, signal?: AbortSignal): Promise<PlaceMatch[]> {
+  const url = `${SEARCH_URL}?${new URLSearchParams({ q, format: 'jsonv2', limit: '10' })}`
+  const res = await fetch(url, { signal, headers: { Accept: 'application/json' } })
+  if (!res.ok) throw new Error(`The map search answered ${res.status}. Try again in a minute.`)
+  return parsePlaces(await res.json())
+}
+
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const t = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => {
+      clearTimeout(t)
+      reject(new DOMException('Aborted', 'AbortError'))
+    })
+  })
+
+/** Searches for a course by name, then by a shorter name if that finds no golf course. */
+export async function findCourse(name: string, signal?: AbortSignal): Promise<PlaceMatch[]> {
+  const q = name.trim().slice(0, 120)
+  if (!q) return []
+  let found: PlaceMatch[]
+  try {
+    found = await search(q, signal)
+  } catch (e) {
+    if (signal?.aborted) throw e
+    throw new Error("Couldn't reach the map search. Check your signal and try again.")
+  }
+  if (found.some((p) => p.golf)) return found
+  const shorter = fallbackQuery(q)
+  if (!shorter) return found
+  // Nominatim asks for no more than one search a second.
+  await wait(1100, signal)
+  try {
+    const more = await search(shorter, signal)
+    return mergePlaces(more, found)
+  } catch (e) {
+    if (signal?.aborted) throw e
+    return found
+  }
+}

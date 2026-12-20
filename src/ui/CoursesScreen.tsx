@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { findCourse } from '../data/findCourse'
+import type { PlaceMatch } from '../data/findCourse'
 import { applyOsmHoles, fetchOsmHoles } from '../data/osm'
-import type { Course, Settings, TeeRating } from '../domain/types'
+import { roundsAt } from '../data/playedCourses'
+import { currentPosition } from '../platform/location'
+import type { Course, LngLat, PastRound, Settings, TeeRating } from '../domain/types'
 import { greenMiddle } from '../geo/geo'
 import { validTeeRating } from '../state/data'
 import { useStore } from '../state/store'
@@ -11,16 +15,19 @@ import { Backup } from './Backup'
 import { VoiceSettings } from './VoiceSettings'
 import { ChevronLeft, ChevronRight } from './icons'
 
-export function CoursesScreen({ onBack }: { onBack: () => void }) {
+export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; initialOpen?: string }) {
   const { data, update } = useStore()
-  const [openId, setOpenId] = useState<string | undefined>()
+  const [openId, setOpenId] = useState<string | undefined>(initialOpen)
   const open = data.courses.find((c) => c.id === openId)
   if (open) return <CourseEditor course={open} onClose={() => setOpenId(undefined)} />
 
   const setSettings = (patch: Partial<Settings>) =>
     update((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
 
-  const nines = data.courses.flatMap((c) => c.nines)
+  // Courses from 18Birdies you haven't started mapping go in their own list.
+  const isPlayedOnly = (c: Course) => c.source === '18birdies' && !c.nines.some((n) => n.holes.some((h) => greenMiddle(h.green)))
+  const yours = data.courses.filter((c) => !isPlayedOnly(c))
+  const played = data.courses.filter(isPlayedOnly)
 
   return (
     <div className="page">
@@ -31,26 +38,22 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
           <div className="chips">
             <span className="chip">{data.courses.length} {data.courses.length === 1 ? 'course' : 'courses'}</span>
             <span className="chip">
-              {nines.filter((n) => n.holes.length > 0 && n.holes.every((h) => greenMiddle(h.green))).length} of {nines.length} nines ready to play
+              {yours.flatMap((c) => c.nines).filter((n) => n.holes.length > 0 && n.holes.every((h) => greenMiddle(h.green))).length} of {yours.flatMap((c) => c.nines).length} nines ready to play
             </span>
           </div>
         </div>
       </header>
-      <div className="group">
-        {data.courses.map((c) => {
-          const all = c.nines.flatMap((n) => n.holes)
-          const mapped = all.filter((h) => greenMiddle(h.green)).length
-          return (
-            <button key={c.id} className="row-item link" onClick={() => setOpenId(c.id)}>
-              <span className="stack">
-                <span>{c.name}</span>
-                <span className="secondary small">{c.nines.map((n) => n.name).join(' / ')} · {mapped}/{all.length} greens mapped</span>
-              </span>
-              <ChevronRight size={16} />
-            </button>
-          )
-        })}
-      </div>
+      <CourseRows courses={yours} history={data.history} onOpen={setOpenId} />
+      {played.length > 0 && (
+        <>
+          <span className="group-label">Played Before</span>
+          <CourseRows courses={played} history={data.history} onOpen={setOpenId} />
+          <p className="footnote">
+            Every course in your 18Birdies rounds. Open one to find it on the map, then map its greens like Star Hill
+            to play it with the caddy.
+          </p>
+        </>
+      )}
 
       <span className="group-label">Settings</span>
       <div className="group">
@@ -131,6 +134,31 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
   )
 }
 
+function CourseRows({ courses, history, onOpen }: { courses: Course[]; history: PastRound[]; onOpen: (id: string) => void }) {
+  return (
+    <div className="group">
+      {courses.map((c) => {
+        const all = c.nines.flatMap((n) => n.holes)
+        const mapped = all.filter((h) => greenMiddle(h.green)).length
+        const times = roundsAt(c, history)
+        const parts = c.unplaced
+          ? ['Not found on the map yet']
+          : [c.source === '18birdies' && mapped === 0 ? `${all.length} holes` : c.nines.map((n) => n.name).join(' / '), `${mapped}/${all.length} greens mapped`]
+        if (times) parts.unshift(`${times} ${times === 1 ? 'round' : 'rounds'}`)
+        return (
+          <button key={c.id} className="row-item link" onClick={() => onOpen(c.id)}>
+            <span className="stack">
+              <span>{c.name}</span>
+              <span className="secondary small">{parts.join(' · ')}</span>
+            </span>
+            <ChevronRight size={16} />
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function CourseEditor({ course, onClose }: { course: Course; onClose: () => void }) {
   const { update } = useStore()
   const [status, setStatus] = useState('')
@@ -140,23 +168,27 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
   useEffect(() => () => abort.current?.abort(), [])
   const save = (c: Course) => update((d) => withCourse(d, { ...c, updatedAt: Date.now() }))
 
-  const checkOsm = async () => {
+  const checkOsm = async (where: Course = course) => {
     setStatus('Checking OpenStreetMap…')
     try {
-      const holes = await fetchOsmHoles(course)
+      const holes = await fetchOsmHoles(where)
       if (holes.length === 0) {
         setStatus('OpenStreetMap has no holes or greens for this course yet. Map them on the Play tab.')
         return
       }
       // Apply to the latest copy, so edits made while this ran are kept.
       let filled = 0
+      let pars = 0
       update((d) => {
-        const latest = d.courses.find((c) => c.id === course.id) ?? course
+        const latest = d.courses.find((c) => c.id === course.id) ?? where
         const result = applyOsmHoles(latest, holes)
         filled = result.filled
+        pars = result.pars
         return withCourse(d, result.course)
       })
-      setStatus(`Found ${holes.length} holes. Filled in ${filled} that weren't mapped yet. Map data © OpenStreetMap contributors.`)
+      setStatus(
+        `Found ${holes.length} holes. Filled in ${filled} that weren't mapped yet${pars ? ` and ${pars} pars` : ''}. Map data © OpenStreetMap contributors.`,
+      )
     } catch (e) {
       setStatus((e as Error).message)
     }
@@ -204,6 +236,20 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
     }
   }
 
+  const [finding, setFinding] = useState(Boolean(course.unplaced))
+  const place = (center: LngLat) => {
+    const { unplaced: _, ...rest } = course
+    const placed: Course = { ...rest, center, updatedAt: Date.now() }
+    update((d) => {
+      const latest = d.courses.find((c) => c.id === course.id) ?? course
+      const { unplaced: __, ...keep } = latest
+      return withCourse(d, { ...keep, center, updatedAt: Date.now() })
+    })
+    setFinding(false)
+    // Fill in what OpenStreetMap knows about the holes there.
+    void checkOsm(placed)
+  }
+
   const setHoleField = (n: number, h: number, field: 'par' | 'handicap', v: number) =>
     save({
       ...course,
@@ -239,6 +285,25 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
         </div>
       </header>
       {course.note && <p className="footnote">{course.note}</p>}
+      {finding ? (
+        <FindOnMap course={course} onPlace={place} onCancel={course.unplaced ? undefined : () => setFinding(false)} />
+      ) : course.source === '18birdies' ? (
+        <button className="text-btn" onClick={() => setFinding(true)}>Wrong Spot? Find It Again</button>
+      ) : null}
+      {course.parsUnchecked && (
+        <>
+          <p className="footnote">
+            The pars below are stand-ins
+            {course.historyPar ? `. Your 18Birdies scores say this course is par ${course.historyPar} for ${course.nines.length * 9} holes` : ''}.
+            {course.unplaced
+              ? ' Once the course is found, OpenStreetMap may fill them in. Or enter them from the club\'s scorecard.'
+              : ' Check OpenStreetMap or enter them from the club\'s scorecard, so the caddy plays each hole right.'}
+          </p>
+          <button className="btn-tinted" onClick={() => save({ ...course, parsUnchecked: undefined })}>These Pars Are Right</button>
+        </>
+      )}
+      {!course.unplaced && (
+      <>
       <button className="btn-tinted" onClick={() => void checkOsm()}>Check OpenStreetMap for Hole Maps</button>
       <p className="footnote">Only fills holes you haven't mapped. Map data © OpenStreetMap contributors (ODbL).</p>
       {status && <p className="footnote">{status}</p>}
@@ -246,6 +311,8 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
         {saving ? 'Saving…' : lastSaved(course.id) ? 'Save Again for No Signal' : 'Save for No Signal'}
       </button>
       <p className="footnote" role="status" aria-live="polite">{offline || savedNote(course.id)}</p>
+      </>
+      )}
 
       {course.nines.map((nine, n) => (
         <div key={n}>
@@ -324,6 +391,89 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
         Course Rating, and their Slopes average to the 18-hole Slope. The handicap uses them.
       </p>
     </div>
+  )
+}
+
+/** Finds where a course from your 18Birdies rounds is: by name in OpenStreetMap, or where you're standing. */
+function FindOnMap({ course, onPlace, onCancel }: { course: Course; onPlace: (center: LngLat) => void; onCancel?: () => void }) {
+  const [query, setQuery] = useState(course.name)
+  const [results, setResults] = useState<PlaceMatch[] | undefined>()
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const abort = useRef<AbortController | undefined>(undefined)
+  useEffect(() => () => abort.current?.abort(), [])
+
+  const search = async () => {
+    if (busy) return
+    abort.current?.abort()
+    const ctl = new AbortController()
+    abort.current = ctl
+    setBusy(true)
+    setMsg('Searching…')
+    try {
+      const found = await findCourse(query, ctl.signal)
+      if (ctl.signal.aborted) return
+      setResults(found)
+      setMsg(
+        found.length === 0
+          ? 'Nothing found. Try a shorter name or add the town, like "Pinecrest Golf Rockville". Or stand on the course and tap Use Where I Am.'
+          : found.some((p) => p.golf)
+            ? 'Tap the right one.'
+            : 'No golf course by that name, but these places came up. Tap one only if it is the course.',
+      )
+    } catch (e) {
+      if (!ctl.signal.aborted) setMsg((e as Error).message)
+    } finally {
+      if (!ctl.signal.aborted) setBusy(false)
+    }
+  }
+
+  const here = async () => {
+    setMsg('Finding where you are…')
+    try {
+      onPlace(await currentPosition())
+    } catch (e) {
+      setMsg((e as Error).message)
+    }
+  }
+
+  return (
+    <>
+      <span className="group-label">Find on the Map</span>
+      <div className="group">
+        <label className="row-item">
+          <span>Name</span>
+          <input
+            value={query}
+            maxLength={120}
+            enterKeyHint="search"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void search()
+            }}
+          />
+        </label>
+        {results?.map((p) => (
+          <button key={`${p.center[0]},${p.center[1]}`} className="row-item link" onClick={() => onPlace(p.center)}>
+            <span className="stack">
+              <span>{p.name}</span>
+              <span className="secondary small">{[p.golf ? 'Golf course' : '', p.where].filter(Boolean).join(' · ')}</span>
+            </span>
+            <ChevronRight size={16} />
+          </button>
+        ))}
+      </div>
+      <div className="btn-row">
+        <button className={busy ? 'btn-filled busy' : 'btn-filled'} disabled={busy || !query.trim()} onClick={() => void search()}>
+          {busy ? 'Searching…' : 'Search'}
+        </button>
+        <button className="btn-tinted" onClick={() => void here()}>Use Where I Am</button>
+        {onCancel && <button className="btn-tinted" onClick={onCancel}>Cancel</button>}
+      </div>
+      <p className="footnote" role="status" aria-live="polite">
+        {msg || "Search sends only the name to OpenStreetMap's place search. Use Where I Am when you're at the course."}
+      </p>
+    </>
   )
 }
 
