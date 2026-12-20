@@ -926,3 +926,83 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 .gap-issue.big, .gap-issue.overlap { box-shadow: inset 4px 0 0 var(--red); }
 .gap-issue .card-title { font-size: 1rem; margin: 0; }
 .segmented button:disabled { color: var(--placeholder); }
+
+/*
+ * Hole tab, decluttered: the distance sits up top with the hole, the sheet
+ * holds the caddy's line, one shot button and a folded score row.
+ */
+.hole-bar { height: auto; min-height: 64px; padding: 6px; gap: 4px; }
+.hole-bar .hole-title { align-items: flex-start; padding-left: 2px; }
+.hole-bar .hole-meta { padding: 0; line-height: 1.25; }
+.hole-dist { display: flex; flex-direction: column; align-items: flex-end; padding-right: 2px; flex: none; }
+.hole-dist b { font-family: var(--rounded); font-weight: 700; font-variant-numeric: tabular-nums; font-size: min(2.5882rem, 52px); line-height: 0.95; letter-spacing: -0.5px; }
+.hole-dist > span { font-family: var(--rounded); font-size: min(0.8235rem, 18px); font-weight: 600; color: var(--secondary); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.hole-dist.stale b { color: var(--placeholder); text-decoration: line-through; text-decoration-thickness: 2px; }
+.status { top: calc(92px + env(safe-area-inset-top)); }
+.advice-line { margin: -6px 0; }
+
+.tracker { display: flex; flex-direction: column; gap: 6px; }
+.track-row { display: flex; gap: 10px; align-items: stretch; }
+.ball-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; font-size: 1.0588rem; }
+.ball-btn:disabled { opacity: 0.45; }
+.mic-btn { width: 52px; min-height: 52px; flex: none; border-radius: 26px; display: grid; place-items: center; background: var(--gold-tint); color: var(--on-gold); }
+.mic-btn:active { opacity: 0.6; }
+.mic-wide { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--gold-tint); color: var(--on-gold); }
+.track-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.track-status-wrap { display: flex; align-items: center; gap: 6px; }
+.track-status-wrap > :first-child { flex: 1; }
+.club-pick {
+  font: inherit; font-weight: 600; color: var(--green-text); background: var(--green-tint); border: 0; border-radius: 10px;
+  padding: 6px 24px 6px 10px; min-height: 44px; appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 13px) 55%, calc(100% - 9px) 55%; background-size: 4px 4px; background-repeat: no-repeat;
+}
+
+.score-bar { border-top: 0.5px solid var(--separator); padding-top: 6px; display: flex; flex-direction: column; gap: 8px; }
+.score-sum { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; background: none; color: var(--label); font: inherit; text-align: left; padding: 0; }
+.score-sum:active { opacity: 0.6; }
+.score-sum .today { display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; }
+.score-sum .today b { font-family: var(--rounded); font-size: min(1.5294rem, 32px); font-weight: 800; font-variant-numeric: tabular-nums; }
+.score-sum .today b.under { color: var(--red-text); }
+.score-sum .this-hole { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.score-sum .strong { font-weight: 700; }
+.score-chev { width: 32px; height: 32px; border-radius: 16px; background: var(--fill); display: grid; place-items: center; color: var(--secondary); flex: none; }
+.row-link { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px; background: none; color: var(--green-text); font: inherit; font-weight: 600; font-size: 0.9412rem; }
+
+/* Voice note */
+.voice-live { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0; text-align: center; }
+.voice-dot { width: 72px; height: 72px; border-radius: 36px; display: grid; place-items: center; background: var(--fill); color: var(--secondary); }
+.voice-dot.on { background: #ff3b30; color: #fff; animation: voice-pulse 1.4s ease-in-out infinite; }
+@keyframes voice-pulse { 50% { box-shadow: 0 0 0 12px rgba(255, 59, 48, 0.18); } }
+@media (prefers-reduced-motion: reduce) { .voice-dot.on { animation: none; } }
+.voice-state { font-weight: 600; font-variant-numeric: tabular-nums; }
+.voice-words { margin: 0; min-height: 3.6em; font-size: 1.0588rem; line-height: 1.35; }
+.voice-words.empty { color: var(--secondary); font-size: 0.9412rem; }
+.voice-msg { margin: 8px 0; }
+.play-note { width: 36px; height: 36px; flex: none; border-radius: 18px; background: var(--gold-tint); color: var(--on-gold); display: grid; place-items: center; margin-right: 10px; }
+
+/* The tab bar, minimized to one button on the map (upright phone). */
+.tab-mini, .tab-scrim { display: none; }
+@media (orientation: portrait), (max-width: 599px) {
+  .app.on-map .tabbar.minimizable { display: none; }
+  .app.on-map .tabbar.minimizable.open { display: grid; bottom: calc(var(--tabbar-gap) + 66px + env(safe-area-inset-bottom)); z-index: 22; }
+  .tab-mini {
+    display: flex; position: fixed; z-index: 22; left: 10px; bottom: calc(var(--tabbar-gap) + env(safe-area-inset-bottom));
+    width: 56px; height: 56px; border-radius: 28px; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+    color: var(--on-gold); font-size: 10px; font-weight: 600;
+  }
+  .tab-mini svg { width: 22px; height: 22px; }
+  .tab-scrim { display: block; position: fixed; inset: 0; z-index: 21; background: rgba(0, 0, 0, 0.12); }
+  .app.on-map .sheet { left: 74px; right: 10px; bottom: calc(var(--tabbar-gap) + env(safe-area-inset-bottom)); max-height: 66%; padding: 6px 14px 12px; }
+  .app.on-map .banner { bottom: calc(var(--tabbar-gap) + 76px + env(safe-area-inset-bottom)); }
+}
+@media (orientation: landscape) and (min-width: 600px) {
+  .hole-bar { height: auto; }
+  .status { top: calc(14px + env(safe-area-inset-top)); }
+}
+@media (orientation: landscape) and (min-width: 600px) {
+  .sheet { padding-top: 94px; }
+}
+.hole-dist i { font-style: normal; font-weight: 500; font-size: 0.85em; margin-right: 2px; color: var(--tertiary); }
+.app.on-map .tabbar.minimizable.open { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow); }
+.tab-scrim { background: rgba(0, 0, 0, 0.3); }

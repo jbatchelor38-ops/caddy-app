@@ -202,12 +202,13 @@ function cleanLogEntry(v: unknown): LogEntry | undefined {
   if (typeof v.plan === 'string' && v.plan.trim()) e.plan = v.plan.slice(0, MAX_PLAN)
   if (inRange(v.yards, 0, 500)) e.yards = Math.round(v.yards)
   if (typeof v.note === 'string' && v.note.trim()) e.note = v.note.slice(0, MAX_NOTE)
+  if (v.voice === true) e.voice = true
   if (typeof v.shotId === 'string' && v.shotId.length <= 80) e.shotId = v.shotId
   if (typeof v.courseId === 'string' && v.courseId.length <= 120) e.courseId = v.courseId
   if (inRange(v.nine, 0, 26) && Number.isInteger(v.nine)) e.nine = v.nine
   if (inRange(v.holeNumber, 1, 27) && Number.isInteger(v.holeNumber)) e.holeNumber = v.holeNumber
   // A note with nothing in it isn't worth keeping.
-  if (!e.tags.length && !e.note && e.yards === undefined) return undefined
+  if (!e.tags.length && !e.note && e.yards === undefined && !e.voice) return undefined
   return e
 }
 

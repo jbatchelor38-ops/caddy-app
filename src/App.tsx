@@ -9,7 +9,7 @@ import { BagScreen } from './ui/BagScreen'
 import { CaddyScreen } from './ui/CaddyScreen'
 import { CoursesScreen } from './ui/CoursesScreen'
 import { HoleScreen } from './ui/HoleScreen'
-import { BagIcon, CardIcon, FlagIcon, SparkleIcon } from './ui/icons'
+import { BagIcon, CardIcon, CloseIcon, FlagIcon, SparkleIcon } from './ui/icons'
 import { ScorecardScreen } from './ui/ScorecardScreen'
 
 type Tab = 'hole' | 'caddy' | 'card' | 'bag'
@@ -30,6 +30,8 @@ export default function App() {
     setCourseToOpen(id)
     setCourses(true)
   }
+  // On the map, the tab bar shrinks to one button (the way iOS minimizes it) until you tap it.
+  const [tabsOpen, setTabsOpen] = useState(false)
   const [updateReady, setUpdateReady] = useState(false)
   useEffect(() => onUpdateReady(setUpdateReady), [])
   const appearance = data.settings.appearance
@@ -41,6 +43,7 @@ export default function App() {
   const go = (t: Tab) => {
     setCourses(false)
     setTab(t)
+    setTabsOpen(false)
   }
   const onMap = tab === 'hole' && inRound && !courses
 
@@ -68,14 +71,26 @@ export default function App() {
             <CoursesScreen key={courseToOpen ?? ''} initialOpen={courseToOpen} onBack={() => setCourses(false)} />
           ) : (
             <>
-              {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={openCourses} />}
+              {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={openCourses} onCard={() => go('card')} />}
               {tab === 'caddy' && <CaddyScreen onCourses={() => openCourses()} />}
               {tab === 'card' && <ScorecardScreen onPlay={() => go('hole')} onCourses={() => openCourses()} />}
               {tab === 'bag' && <BagScreen />}
             </>
           )}
         </main>
-        <nav className="tabbar glass" aria-label="Main">
+        {onMap && (
+          <button
+            className="tab-mini glass"
+            aria-expanded={tabsOpen}
+            aria-controls="main-tabs"
+            aria-label={tabsOpen ? 'Hide tabs' : 'Show tabs: Hole, Caddy, Card, Bag'}
+            onClick={() => setTabsOpen(!tabsOpen)}
+          >
+            {tabsOpen ? <CloseIcon size={18} /> : <><FlagIcon /><span aria-hidden="true">Hole</span></>}
+          </button>
+        )}
+        {onMap && tabsOpen && <div className="tab-scrim" onClick={() => setTabsOpen(false)} aria-hidden="true" />}
+        <nav id="main-tabs" className={onMap ? (tabsOpen ? 'tabbar glass minimizable open' : 'tabbar glass minimizable') : 'tabbar glass'} aria-label="Main">
           {TABS.map(([id, label, icon]) => (
             <button key={id} aria-current={tab === id && !courses ? 'page' : undefined} onClick={() => go(id)}>
               {icon}

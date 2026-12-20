@@ -16,8 +16,8 @@ export function whereInRound(round: Round, course: Course | undefined, hole: num
  * Saves a note. A bad strike tied to a GPS shot also keeps that shot out of
  * the club's distances, the same as tapping Mishit.
  */
-export function addLogEntry(d: AppData, entry: Omit<LogEntry, 'id' | 'at'>, now = Date.now()): AppData {
-  const e: LogEntry = { ...entry, id: newId('log'), at: now }
+export function addLogEntry(d: AppData, entry: Omit<LogEntry, 'id' | 'at'>, now = Date.now(), id = newId('log')): AppData {
+  const e: LogEntry = { ...entry, id, at: now }
   const shots = e.shotId && isMishit(e) ? d.shots.map((s) => (s.id === e.shotId ? { ...s, excluded: true } : s)) : d.shots
   return { ...d, log: [...d.log, e], shots }
 }

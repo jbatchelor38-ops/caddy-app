@@ -22,6 +22,8 @@ function contentSecurityPolicy(): Plugin {
     `img-src 'self' data: blob: ${IMAGERY_HOSTS}`,
     `connect-src 'self' ${IMAGERY_HOSTS} ${OSM_HOSTS} ${CONDITIONS_HOSTS}`,
     "worker-src 'self' blob:",
+    // Playing back a spoken Caddy Log note, kept on the phone.
+    "media-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
   ].join('; ')
