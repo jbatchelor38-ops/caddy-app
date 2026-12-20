@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Course, GreenPoints, Hazard, HazardKind, Hole, HoleScore, LngLat, Round } from '../domain/types'
-import { HAZARD_NAMES, hazardLabel } from '../domain/strategy'
+import { HAZARD_NAMES } from '../domain/strategy'
 import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
 import { useOnline } from '../platform/network'
 import { createScreenAwake } from '../platform/wakeLock'
@@ -10,31 +10,32 @@ import { useLive } from '../state/live'
 import { BackupNudge, RestoreMapsCard } from './Backup'
 import { FAR_AWAY_YARDS, holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
-import { lastFinished, markShot, pendingShot } from '../state/game'
+import { shotForNote } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { awayText, planWords, unitShort } from './format'
-import { ChevronLeft, ChevronRight, CloseIcon, NoteIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
+import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
 import { newPlayer } from '../state/log'
-import { LastShot } from './LastShot'
+import { ShotTracker } from './ShotTracker'
+import { ScoreBar } from './ScoreBar'
+import { VoiceNoteSheet } from './VoiceNote'
 import { MapView } from './MapView'
 import { ResetCard } from './ResetCard'
 import { LearnMore } from './LearnMore'
-import { ScoreEntry } from './ScoreEntry'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
 type TapMode = 'target' | 'practice' | 'hazard' | EditPoint
 
 const screenAwake = createScreenAwake()
 
-export function HoleScreen({ onAskCaddy, onCourses }: { onAskCaddy: () => void; onCourses: (courseId?: string) => void }) {
+export function HoleScreen({ onAskCaddy, onCourses, onCard }: { onAskCaddy: () => void; onCourses: (courseId?: string) => void; onCard: () => void }) {
   const { data } = useStore()
   const round = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const course = round && data.courses.find((c) => c.id === round.courseId)
   if (!round || !course) return <StartRound onCourses={onCourses} />
-  return <HoleView round={round} course={course} onAskCaddy={onAskCaddy} />
+  return <HoleView round={round} course={course} onAskCaddy={onAskCaddy} onCard={onCard} />
 }
 
 function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
@@ -152,7 +153,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   )
 }
 
-function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course; onAskCaddy: () => void }) {
+function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course: Course; onAskCaddy: () => void; onCard: () => void }) {
   const { data, update } = useStore()
   const { loc, target, setTarget } = useLive()
   const { fix, quality, error, denied, retry, practice, setPractice } = loc
@@ -170,6 +171,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const [draft, setDraft] = useState<LngLat | undefined>()
   const [screenOn, setScreenOn] = useState(true)
   const [logOpen, setLogOpen] = useState(false)
+  const [voiceOpen, setVoiceOpen] = useState(false)
 
   // A target belongs to one hole: drop it when the hole changes.
   if (shownHole !== idx) {
@@ -191,8 +193,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
   const { advice, farAway, playsLike, plan, hazards, chosen, picked, onTee } = useCaddy(view)
-  const pending = pendingShot(data, round, idx + 1)
-  const finished = pending ? undefined : lastFinished(data, round, idx + 1)
+  const noteShot = shotForNote(data, round, idx + 1)
 
   // Look up the height of every tee and green in this round while there's
   // signal: once per round, and again when mapping moves a spot.
@@ -206,6 +207,8 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spotsKey, data.settings.useElevation])
   const mapped = Boolean(middle)
+  const showYards = mapped && !editing && !(denied && !practice) && !(farAway && player)
+  const toGreen = player && middle ? yardsBetween(player, middle) : undefined
   const u = unitShort(units)
   const cardYards = hole.yards?.[round.tee]
 
@@ -282,7 +285,8 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
           playerStale={!trusted}
           target={target}
           aim={!editing && plan && !farAway && plan.exact && (plan.kind === 'tee' || Math.abs(plan.shift) >= 3) ? plan.at : undefined}
-          hazards={hole.hazards}
+          // Hazards are drawn only while mapping: the caddy calls them out instead.
+          hazards={editing ? hole.hazards : undefined}
           flash={flash}
           draftHazard={draft && editing && mode === 'hazard' ? { id: 'draft', kind: hazardKind, a: draft } : undefined}
           imagery={data.settings.imagery}
@@ -297,10 +301,20 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
           <div className="hole-title">
             <span className="hole-num">Hole {idx + 1}</span>
             <span className="hole-meta">
-              {nine.name} {hole.number} · Par {hole.par}
-              {cardYards ? `, ${units === 'yards' ? cardYards : Math.round(cardYards * 0.9144)} ${u}` : ''}
+              Par {hole.par}
+              {cardYards ? ` · ${units === 'yards' ? cardYards : Math.round(cardYards * 0.9144)} ${u}` : ''}
             </span>
+            <span className="hole-meta">{nine.name} {hole.number}</span>
           </div>
+          {showYards && (
+            // Distance to the middle, big, with the front and back under it.
+            <div className={trusted ? 'hole-dist' : 'hole-dist stale'} role="group" aria-label={`Distances to the green, in ${units}`}>
+              <b aria-label={`Middle ${dist(middle) ?? 'unknown'}`}>{dist(middle) ?? '–'}</b>
+              <span aria-label={`Front ${dist(hole.green.front) ?? 'unknown'}, back ${dist(hole.green.back) ?? 'unknown'}`}>
+                <span aria-hidden="true"><i>F</i>{dist(hole.green.front) ?? '–'} · <i>B</i>{dist(hole.green.back) ?? '–'}</span>
+              </span>
+            </div>
+          )}
           <button className="nav" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
         </header>
 
@@ -404,20 +418,14 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
             </>
           ) : (
             <>
-              {farAway && player && middle ? (
+              {farAway && player && middle && (
                 // Miles from the green isn't a yardage: say how far, without the big numbers.
                 <div className="away" role="status">
                   <b>{awayText(player, middle, units)}</b>
                   <span>Yardages show within {units === 'yards' ? `${FAR_AWAY_YARDS} yd` : `${Math.round(FAR_AWAY_YARDS * 0.9144)} m`} of the green.</span>
                 </div>
-              ) : (
-                <div className={trusted ? 'yardages' : 'yardages stale'} aria-label={`Distances to the green, in ${units}`}>
-                  <div className="yd side"><b>{dist(hole.green.front) ?? '–'}</b><span>Front</span></div>
-                  <div className="yd main"><b>{dist(middle) ?? '–'}</b><span>Middle</span></div>
-                  <div className="yd side"><b>{dist(hole.green.back) ?? '–'}</b><span>Back</span></div>
-                </div>
               )}
-              {advice && (
+              {advice && !farAway && (
                 // The caddy's pick, which opens the Caddy tab for the rest.
                 <button type="button" className="advice-line" onClick={onAskCaddy}>
                   <SparkleIcon size={18} />
@@ -426,89 +434,60 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                     {picked && <span className="secondary"> (your pick)</span>}
                     <span className="secondary">
                       {playsLike && !makesNoDifference(playsLike)
-                        ? ` · plays like ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)} ${u}`
+                        ? ` · plays ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)}`
                         : ''}
-                      {target ? ' to your target' : ' to the middle'}
                       {plan && Math.abs(plan.shift) >= 3
                         ? plan.exact
-                          ? ` · aim ${units === 'yards' ? Math.abs(plan.shift) : Math.round(Math.abs(plan.shift) * 0.9144)} ${u} ${plan.shift > 0 ? 'right' : 'left'}`
-                          : ` · favor the ${plan.shift > 0 ? 'right' : 'left'}`
+                          ? ` · aim ${units === 'yards' ? Math.abs(plan.shift) : Math.round(Math.abs(plan.shift) * 0.9144)} ${plan.shift > 0 ? 'right' : 'left'}`
+                          : ` · favor ${plan.shift > 0 ? 'right' : 'left'}`
                         : ''}
+                      {hazards.length > 0 ? ` · ${hazards.length} hazard${hazards.length === 1 ? '' : 's'}` : ''}
                     </span>
                   </span>
-                  <span className="visually-hidden">. Open the Caddy tab.</span>
+                  <span className="visually-hidden">. Open the Caddy tab for the plan and hazards.</span>
                   <ChevronRight size={16} />
                 </button>
               )}
-              {hazards.length > 0 && (
-                <div className="hazard-line">
-                  {hazards.slice(0, 2).map((r) => {
-                    const n = (y: number) => (units === 'yards' ? Math.round(y) : Math.round(y * 0.9144))
-                    const reach = n(r.reachPlays ?? r.reach)
-                    const clear = n(r.clearPlays ?? r.clear)
-                    return (
-                      <button
-                        key={r.hazard.id}
-                        type="button"
-                        className="hazard-tap"
-                        onClick={() => setFlash((f) => ({ id: r.hazard.id, n: (f?.n ?? 0) + 1 }))}
-                      >
-                        <i className={`hz hz-${r.hazard.kind}`} aria-hidden="true" /> {hazardLabel(r)}{' '}
-                        {r.side === 'across' ? (
-                          <><b>{reach}–{clear}</b> {u}<span className="visually-hidden"> to reach, then to clear</span></>
-                        ) : r.spot ? (
-                          <><b>{reach}</b> {u}</>
-                        ) : r.alongside ? (
-                          <>to <b>{n(r.clear)}</b> {u}</>
-                        ) : (
-                          <><b>{reach}–{n(r.clear)}</b> {u}<span className="visually-hidden"> where it starts and ends</span></>
-                        )}
-                        <span className="visually-hidden">. Tap to show it on the map.</span>
-                      </button>
-                    )
-                  })}
-                  {hazards.length > 2 && (
-                    <button className="link-btn" onClick={onAskCaddy}>+{hazards.length - 2} more on the Caddy tab</button>
-                  )}
-                </div>
-              )}
-              {pending && (() => {
-                const canMark = Boolean(player && trusted && !fix?.simulated && yardsBetween(pending.from, player) >= 5)
-                return (
-                  <div className="pending-shot">
-                    <span className="small">
-                      Your {pending.clubName}
-                      {player && trusted && !fix?.simulated ? `: ${dist(pending.from) ?? '–'} ${u} from where you hit` : ''}
-                    </span>
-                    <button
-                      className="btn-small"
-                      disabled={!canMark}
-                      onClick={() => player && canMark && update((d) => markShot(d, pending.id, player))}
-                    >{canMark ? "Ball's Here" : fix?.simulated ? 'Needs GPS' : 'Walk to your ball'}</button>
-                  </div>
-                )
-              })()}
-              {finished && <LastShot shot={finished} units={units} />}
+              <ShotTracker
+                round={round}
+                idx={idx}
+                player={player}
+                gpsOk={Boolean(player && trusted && !fix?.simulated)}
+                practice={Boolean(practice)}
+                middle={middle}
+                target={target}
+                club={chosen ?? advice?.club}
+                playsLike={playsLike?.playsLike}
+                onTee={onTee}
+                onVoice={() => setVoiceOpen(true)}
+              />
             </>
           )}
           {!editing && !(denied && !practice) && <ResetCard round={round} holes={holes} idx={idx} compact />}
           {!editing && !(denied && !practice) && (
-            <div className="sheet-score">
-              <ScoreEntry
-                key={idx}
-                hole={hole}
-                score={round.scores[idx] ?? {}}
-                onChange={setScore}
-                compact
-                extra={
-                  <button type="button" className="icon-action log-action" onClick={() => setLogOpen(true)} aria-label="Caddy Log: note what this shot really did">
-                    <span className="icon-circle"><NoteIcon size={20} /></span>
-                    <span className="label" aria-hidden="true">Log</span>
-                  </button>
-                }
-                more={<GroupScores round={round} idx={idx} hole={hole} holes={holes} compact />}
-              />
-            </div>
+            <ScoreBar
+              round={round}
+              holes={holes}
+              idx={idx}
+              hole={hole}
+              onChange={setScore}
+              nearGreen={toGreen !== undefined && toGreen < 40}
+              onCard={onCard}
+              more={<GroupScores round={round} idx={idx} hole={hole} holes={holes} compact />}
+            />
+          )}
+          {voiceOpen && (
+            <VoiceNoteSheet
+              round={round}
+              course={course}
+              hole={idx + 1}
+              par={hole.par}
+              onTee={onTee}
+              shot={noteShot}
+              club={chosen?.name ?? advice?.club?.name}
+              onType={() => { setVoiceOpen(false); setLogOpen(true) }}
+              onClose={() => setVoiceOpen(false)}
+            />
           )}
           {logOpen && (
             <CaddyLogSheet
@@ -520,7 +499,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                 club: chosen?.name ?? advice?.club?.name,
                 plan: farAway ? undefined : planWords(chosen?.name ?? advice?.club?.name, trusted ? plan : undefined, units, Boolean(target)),
                 onTee,
-                shot: pending ?? finished,
+                shot: noteShot,
               }}
               onClose={() => setLogOpen(false)}
             />

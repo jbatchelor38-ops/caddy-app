@@ -37,6 +37,8 @@ export interface LogEntry {
   /** How far it really went, in yards, when you say so. */
   yards?: number
   note?: string
+  /** Spoken: a recording kept on this phone (the note holds what it heard). */
+  voice?: boolean
   /** The GPS shot it's about, when there was one. */
   shotId?: string
   /** Which hole of which course, so "last time here" works whatever nines you play. */
@@ -85,7 +87,7 @@ export const MISHITS: LogTag[] = ['topped', 'fat', 'thin', 'shank', 'skied']
 export const isMishit = (e: Pick<LogEntry, 'tags'>) => e.tags.some((t) => MISHITS.includes(t))
 
 /** Notes this long are plenty: a sentence or two. */
-export const MAX_NOTE = 280
+export const MAX_NOTE = 500
 export const MAX_PLAN = 160
 
 /** "Topped, left · went 50 yd" */
@@ -235,4 +237,53 @@ export function guessKind(onHole: LogEntry[], par: number, onTee: boolean, yards
   const last = onHole[onHole.length - 1]
   if (last.kind === 'putt' || last.kind === 'short') return 'putt'
   return par === 3 && last.kind === 'tee' ? 'short' : 'approach'
+}
+
+/** Words that mean each tag when you say them. Checked in this order. */
+const SPOKEN: [LogTag, RegExp][] = [
+  ['topped', /\b(top|topped|topping|tops|worm ?burner)\b/],
+  ['fat', /\b(fat|chunk|chunked|chunky|heavy|duff|duffed)\b/],
+  ['thin', /\b(thin|thinned|bladed|blade|skull|skulled)\b/],
+  ['shank', /\b(shank|shanked|hosel)\b/],
+  ['skied', /\b(sky|skied|skyed|popped up|pop up)\b/],
+  ['left', /\b(left|pull|pulled|hook|hooked|yanked)\b/],
+  ['right', /\b(right|push|pushed|slice|sliced|blocked)\b/],
+  ['short', /\b(short)\b/],
+  ['long', /\b(long|over the green|flew the green|through the green)\b/],
+  ['water', /\b(water|wet|lake|pond|creek|splash)\b/],
+  ['ob', /\b(out of bounds|o\.? ?b|lost)\b/],
+  ['bunker', /\b(bunker|sand|trap)\b/],
+  ['trees', /\b(tree|trees|woods|pine|pines)\b/],
+  ['good', /\b(good|great|pure|pured|perfect|nice|flush|solid|striped|stuck it)\b/],
+]
+
+/**
+ * What a spoken note says, as tags the caddy can learn from: "pulled it
+ * left into the bunker, about 140" reads as left, bunker, 140 yards.
+ * "Not left" and "didn't top it" don't count.
+ */
+export function readSpoken(text: string): { tags: LogTag[]; yards?: number } {
+  const t = ` ${text.toLowerCase().replace(/[’']/g, '')} `
+  const negated = (m: RegExpExecArray) => /\b(not|no|didnt|wasnt|never|without)\s+(\w+\s+)?$/.test(t.slice(Math.max(0, m.index - 18), m.index))
+  const tags: LogTag[] = []
+  for (const [tag, re] of SPOKEN) {
+    const g = new RegExp(re.source, 'g')
+    let m: RegExpExecArray | null
+    while ((m = g.exec(t))) {
+      if (!negated(m)) {
+        tags.push(tag)
+        break
+      }
+    }
+  }
+  // "Lost" on a putt or "left" as in "had 100 left" aren't directions.
+  const out = tags.filter((x) => !(x === 'left' && /\b\d+\s*(yards?|yds?)?\s+left\b/.test(t)))
+  // A mishit isn't a good shot, and one side wins.
+  const bad = out.some((x) => MISHITS.includes(x))
+  const final = out.filter((x) => !(bad && x === 'good'))
+  if (final.includes('left') && final.includes('right')) final.splice(final.indexOf('right'), 1)
+  if (final.includes('short') && final.includes('long')) final.splice(final.indexOf('long'), 1)
+  const y = /\b(?:went|carried|flew|hit it|about|only|maybe|like)?\s*(\d{2,3})\s*(?:yards?|yds?|out)\b/.exec(t) ?? /\b(?:went|carried|flew)\s+(?:about\s+)?(\d{2,3})\b/.exec(t)
+  const yards = y ? Number(y[1]) : undefined
+  return { tags: final, ...(yards !== undefined && yards > 0 && yards <= 500 ? { yards } : {}) }
 }

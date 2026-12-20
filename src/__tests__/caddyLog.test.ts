@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clubLogRead, clubLogTip, guessKind, lastTimeHere, lastTimeLine, logPatterns, whatHappened } from '../domain/caddyLog'
+import { clubLogRead, clubLogTip, guessKind, lastTimeHere, lastTimeLine, logPatterns, MAX_NOTE, whatHappened } from '../domain/caddyLog'
 import type { LogEntry, LogTag } from '../domain/caddyLog'
 import { bestShot, buildRecap } from '../domain/recap'
 import type { Hole, HoleScore, LngLat, Round, Shot } from '../domain/types'
@@ -133,7 +133,7 @@ describe('saved data', () => {
   it('keeps good notes and drops broken ones', () => {
     const { data, dropped } = sanitize({
       log: [
-        { id: 'a', roundId: 'r', hole: 2, at: 5, kind: 'approach', tags: ['left', 'nope', 'left'], club: '7 Iron', yards: 140.4, note: 'x'.repeat(400) },
+        { id: 'a', roundId: 'r', hole: 2, at: 5, kind: 'approach', tags: ['left', 'nope', 'left'], club: '7 Iron', yards: 140.4, note: 'x'.repeat(700) },
         { id: 'b', roundId: 'r', hole: 2, at: 5, kind: 'flying', tags: ['left'] },
         { id: 'c', roundId: 'r', hole: 99, at: 5, kind: 'tee', tags: ['left'] },
         { id: 'd', roundId: 'r', hole: 1, at: 5, kind: 'tee', tags: [] },
@@ -142,7 +142,7 @@ describe('saved data', () => {
     expect(data.log).toHaveLength(1)
     expect(data.log[0].tags).toEqual(['left'])
     expect(data.log[0].yards).toBe(140)
-    expect(data.log[0].note).toHaveLength(280)
+    expect(data.log[0].note).toHaveLength(MAX_NOTE)
     expect(dropped).toContain('3 Caddy Log note(s)')
   })
   it('cleans the group on a round', () => {

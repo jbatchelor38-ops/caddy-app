@@ -9,7 +9,8 @@ import { addLogEntry, holeLog, removeLogEntry, whereInRound } from '../state/log
 import { lastTimeHere } from '../domain/caddyLog'
 import { useStore } from '../state/store'
 import { unitShort } from './format'
-import { CloseIcon } from './icons'
+import { CloseIcon, PlayIcon, StopIcon } from './icons'
+import { loadRecording, removeRecording } from '../platform/voiceNotes'
 
 export interface LogDefaults {
   /** The club the caddy picked, or yours. */
@@ -212,7 +213,7 @@ export function CaddyLogSheet({ round, course, hole, par, defaults = {}, onClose
           <>
             <span className="group-label">This hole</span>
             <div className="group">
-              {onHole.map((e) => <LogRow key={e.id} entry={e} fmt={fmt} onDelete={() => update((d) => removeLogEntry(d, e.id))} />)}
+              {onHole.map((e) => <LogRow key={e.id} entry={e} fmt={fmt} onDelete={() => { if (e.voice) void removeRecording(e.id); update((d) => removeLogEntry(d, e.id)) }} />)}
             </div>
           </>
         )}
@@ -228,6 +229,7 @@ export function LogRow({ entry: e, fmt, onDelete }: { entry: LogEntry; fmt: (y: 
   const what = whatHappened(e, fmt)
   return (
     <div className="row-item log-row-item">
+      {e.voice && <PlayNote id={e.id} name={shotName(e)} />}
       <span className="stack">
         <span>{shotName(e)}{what ? <>: <b>{what}</b></> : null}</span>
         {e.plan && <span className="secondary small">Plan: {e.plan}</span>}
@@ -237,5 +239,41 @@ export function LogRow({ entry: e, fmt, onDelete }: { entry: LogEntry; fmt: (y: 
         <button className="icon-btn subtle" aria-label={`Delete note: ${shotName(e)}`} onClick={onDelete}><CloseIcon size={12} /></button>
       )}
     </div>
+  )
+}
+
+// One note plays at a time.
+let playing: HTMLAudioElement | undefined
+
+/** Plays a spoken note back from the phone. */
+function PlayNote({ id, name }: { id: string; name: string }) {
+  const [on, setOn] = useState(false)
+  const [gone, setGone] = useState(false)
+  const play = async () => {
+    if (on) {
+      playing?.pause()
+      setOn(false)
+      return
+    }
+    const blob = await loadRecording(id).catch(() => undefined)
+    if (!blob) return setGone(true)
+    playing?.pause()
+    const url = URL.createObjectURL(blob)
+    const a = new Audio(url)
+    playing = a
+    const stop = () => {
+      setOn(false)
+      URL.revokeObjectURL(url)
+    }
+    a.onended = stop
+    a.onpause = stop
+    setOn(true)
+    a.play().catch(stop)
+  }
+  if (gone) return null
+  return (
+    <button className="play-note" onClick={() => void play()} aria-label={on ? `Stop voice note: ${name}` : `Play voice note: ${name}`}>
+      {on ? <StopIcon size={14} /> : <PlayIcon size={14} />}
+    </button>
   )
 }

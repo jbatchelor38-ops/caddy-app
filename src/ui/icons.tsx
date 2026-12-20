@@ -66,3 +66,12 @@ export const ShareIcon = ({ size = 18 }: { size?: number }) => (
 export const PeopleIcon = ({ size = 18 }: { size?: number }) => (
   <svg {...base} width={size} height={size}><circle cx="9" cy="8" r="3.2" /><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5" /><circle cx="17" cy="9" r="2.4" /><path d="M16.5 14.6c2.4.2 4 1.9 4.5 4.4" /></svg>
 )
+export const MicIcon = ({ size = 22 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0" /><path d="M12 17.5V21" /></svg>
+)
+export const BallIcon = ({ size = 22 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><circle cx="12" cy="10" r="6.5" fill="currentColor" /><path d="M12 16.5V21M9 21h6" /></svg>
+)
+export const PlayIcon = ({ size = 16 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>
+)

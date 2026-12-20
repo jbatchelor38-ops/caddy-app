@@ -501,7 +501,7 @@ function LogShot({ clubName, logged, onLog, onUndo, pending }: {
   if (logged) {
     return (
       <div className="logged">
-        <span>Logged your {logged.clubName}. At your ball, tap <b>Ball's Here</b> on the Hole tab.</span>
+        <span>Logged your {logged.clubName}. At your ball, tap <b>At My Ball</b> on the Hole tab.</span>
         <button className="text-btn strong" onClick={() => onUndo(logged.id)}>Undo</button>
       </div>
     )

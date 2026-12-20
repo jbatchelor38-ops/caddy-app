@@ -167,3 +167,100 @@ export function removeShot(d: AppData, id: string): AppData {
 export function shotsForClub(d: AppData, club: Club): Shot[] {
   return d.shots.filter((s) => s.clubId === club.id || matchClub(s.clubName, [club])).sort((a, b) => b.at - a.at)
 }
+
+/** Closer to the green than this, what's left is chipping and putting: no shot to track. */
+export const TRACK_MIN_YARDS = 50
+
+export interface BallPress {
+  data: AppData
+  /** The shot started from where you're standing. */
+  started?: string
+  /** The shot that finished where you're standing. */
+  finished?: string
+}
+
+/**
+ * "At My Ball": one tap when you reach your ball and set up. The shot you
+ * were walking after finishes here, and the next one starts here with the
+ * club in hand. Near the green it only finishes the last one.
+ */
+export function atMyBall(
+  d: AppData,
+  round: Round,
+  press: { hole: number; here: LngLat; club?: Club; aim?: LngLat; aimYards?: number; playsLike?: number; startNew: boolean },
+  yardsFrom: (a: LngLat, b: LngLat) => number,
+  now = Date.now(),
+): BallPress {
+  const prev = pendingShot(d, round, press.hole, now)
+  // Tapped again from the same spot: you're still at this ball.
+  if (prev && yardsFrom(prev.from, press.here) < MIN_SHOT_YARDS) return { data: d }
+  let data = d
+  let finished: string | undefined
+  if (prev) {
+    const gone = yardsFrom(prev.from, press.here)
+    if (gone <= MAX_UNMARKED_YARDS) {
+      data = markShot(data, prev.id, press.here)
+      finished = prev.id
+    }
+  }
+  if (!press.startNew || !press.club) return { data, finished }
+  const next: Shot = {
+    id: newId('shot'),
+    source: 'app',
+    at: now,
+    roundId: round.id,
+    hole: press.hole,
+    clubName: press.club.name,
+    clubId: press.club.id,
+    from: press.here,
+  }
+  if (press.aim) next.aim = press.aim
+  if (press.aimYards !== undefined) next.aimYards = Math.round(press.aimYards)
+  if (press.playsLike !== undefined) next.playsLike = press.playsLike
+  return { data: { ...data, shots: [...data.shots, next] }, started: next.id, finished }
+}
+
+/** Takes back an "At My Ball" tap: the new shot goes, and the last one is waiting again. */
+export function undoBallPress(d: AppData, press: Omit<BallPress, 'data'>): AppData {
+  if (press.started) return undoShot(d, press.started)
+  if (!press.finished) return d
+  return {
+    ...d,
+    shots: d.shots.map((s) => {
+      if (s.id !== press.finished) return s
+      const { to: _to, ...rest } = s
+      return rest
+    }),
+  }
+}
+
+/**
+ * You hit a different club than the caddy's pick. The aim stays only if it
+ * still makes sense for this club: a spot you tapped, or a green it reaches.
+ */
+export function setShotClub(d: AppData, id: string, club: Club, tappedTarget: boolean): AppData {
+  return {
+    ...d,
+    shots: d.shots.map((s) => {
+      if (s.id !== id) return s
+      const out: Shot = { ...s, clubName: club.name, clubId: club.id }
+      const reaches = s.aimYards !== undefined && Math.abs(s.aimYards - club.carry) <= club.carry * 0.15
+      if (!tappedTarget && !reaches) {
+        delete out.aim
+        delete out.aimYards
+        delete out.playsLike
+      }
+      return out
+    }),
+  }
+}
+
+/**
+ * The shot a note you're about to speak is most likely about: the one you
+ * just hit (started a little while ago), or else the last one that finished.
+ */
+export function shotForNote(d: AppData, round: Round | undefined, hole: number, now = Date.now()): Shot | undefined {
+  const p = pendingShot(d, round, hole, now)
+  if (p && now - p.at >= 15_000) return p
+  return lastFinished(d, round, hole, now) ?? p
+}
