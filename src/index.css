@@ -754,3 +754,55 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 .game-val.empty { color: var(--placeholder); }
 .game-msg { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--gold-tint); font-size: 15px; line-height: 1.35; }
 .more-games { align-self: flex-start; font-size: 15px; margin-left: 8px; }
+
+/* ---------------------------------------------------------- tee time planner */
+.tt-card { text-align: left; color: var(--label); gap: 8px; width: 100%; }
+.tt-card:active { background: var(--fill); }
+.tt-card .card-head svg { color: var(--chevron); }
+.tt-top { display: flex; flex-direction: column; gap: 2px; }
+.tt-when { display: inline-flex; align-items: center; gap: 8px; }
+.tt-when b { font-family: var(--rounded); font-size: 20px; }
+.tt-foot { margin: 0; }
+.tt-pill { border-radius: 10px; padding: 2px 9px; font-size: 13px; font-weight: 600; flex: none; }
+.tt-pill.great { background: var(--green); color: #fff; }
+.tt-pill.good { background: var(--green-tint); color: var(--green-text); }
+.tt-pill.fair { background: var(--gold-tint); color: var(--on-gold); }
+.tt-pill.poor { background: rgba(215, 0, 21, 0.12); color: var(--red-text); }
+.tt-best-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tt-best-text .secondary { font-size: 14px; }
+.tt-days { display: flex; flex-direction: column; gap: 10px; }
+.tt-day { gap: 6px; padding: 12px 14px 12px; border-radius: 16px; }
+.tt-day-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 17px; }
+.tt-time { font-family: var(--rounded); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tt-strip { display: flex; gap: 3px; margin-top: 4px; }
+.tt-hour { flex: 1 1 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
+.tt-hour small { font-size: 11px; color: var(--secondary); height: 13px; line-height: 13px; white-space: nowrap; }
+.tt-cell { display: block; height: 22px; border-radius: 5px; }
+.tt-hour.best .tt-cell { box-shadow: 0 0 0 2px var(--gold); }
+.tt-cell.great { background: var(--green); }
+.tt-cell.good { background: var(--green); opacity: 0.45; }
+.tt-cell.fair { background: var(--gold); opacity: 0.85; }
+.tt-cell.poor { background: var(--red); opacity: 0.7; }
+.tt-key { display: flex; gap: 14px; justify-content: center; font-size: 13px; color: var(--secondary); }
+.tt-key span { display: inline-flex; align-items: center; gap: 5px; }
+.tt-key .tt-cell { width: 14px; height: 10px; border-radius: 3px; }
+
+/* ---------------------------------------------------------- club gapping */
+.tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gap-club { font-weight: 500; border-bottom: 0; min-height: 40px; }
+.gap-carry { display: inline-flex; align-items: baseline; gap: 5px; }
+.gap-carry b { font-family: var(--rounded); font-size: 20px; font-variant-numeric: tabular-nums; }
+.gap-carry b.mine { color: var(--blue-text); }
+.gap-src { font-size: 12px; color: var(--blue-text); }
+.gap-step { display: flex; align-items: center; gap: 8px; min-height: 22px; margin-left: 16px; padding: 0 16px 0 10px; font-size: 13px; color: var(--secondary); }
+.gap-line { width: 3px; align-self: stretch; border-radius: 2px; background: var(--green-tint); }
+.gap-step.overlap .gap-line, .gap-step.big .gap-line { background: var(--red); }
+.gap-step.wide .gap-line { background: var(--gold); }
+.gap-yards { font-variant-numeric: tabular-nums; font-weight: 600; }
+.gap-tag { border-radius: 8px; padding: 1px 7px; font-size: 12px; font-weight: 600; }
+.gap-tag.wide { background: var(--gold-tint); color: var(--on-gold); }
+.gap-tag.big, .gap-tag.overlap { background: rgba(215, 0, 21, 0.12); color: var(--red-text); }
+.gap-issue { gap: 6px; box-shadow: inset 4px 0 0 var(--gold); }
+.gap-issue.big, .gap-issue.overlap { box-shadow: inset 4px 0 0 var(--red); }
+.gap-issue .card-title { font-size: 17px; margin: 0; }
+.segmented button:disabled { color: var(--placeholder); }

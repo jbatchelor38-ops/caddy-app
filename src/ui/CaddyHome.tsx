@@ -8,6 +8,7 @@ import { Coach } from './Coach'
 import { PracticeGames } from './PracticeGames'
 import { SpeakButton } from './Speak'
 import { PRE_SHOT_ROUTINE } from '../domain/mental'
+import { PlannerCard, TeePlannerScreen } from './TeePlanner'
 
 type Entry = CaddyAnswer & { id: number }
 /** A long answer shows this many lines until you ask for more. */
@@ -64,6 +65,8 @@ export function CaddyHome() {
   const latest = chat[chat.length - 1]
   const [coach, setCoach] = useState(false)
   const focusAreas = useMemo(() => plan.focus.map((f) => f.area), [plan])
+  const [planner, setPlanner] = useState(false)
+  if (planner) return <TeePlannerScreen onBack={() => setPlanner(false)} />
 
   return (
     <div className="page">
@@ -73,6 +76,8 @@ export function CaddyHome() {
           Ask about your game or plan your practice. Start a round on the Play tab and I&rsquo;ll pick a club for every shot.
         </p>
       </header>
+
+      <PlannerCard onOpen={() => setPlanner(true)} />
 
       <h2 className="group-label">Ask your caddy</h2>
       <div className="visually-hidden" role="status">{latest ? [latest.text, ...(latest.lines ?? [])].join(' ') : ''}</div>
