@@ -55,6 +55,14 @@ export interface Course {
   tees: string[]
   note?: string
   updatedAt: number
+  /** Added from the courses in your 18Birdies rounds. */
+  source?: '18birdies'
+  /** Where it is isn't known yet, so `center` is a stand-in: find it on the map before playing. */
+  unplaced?: boolean
+  /** Pars are stand-ins (all 4s) until OpenStreetMap or you fill them in. */
+  parsUnchecked?: boolean
+  /** Total par for 18 (or 9) holes, worked out from your imported scores. */
+  historyPar?: number
 }
 
 export type FairwayResult = 'hit' | 'left' | 'right' | 'short' | 'long'

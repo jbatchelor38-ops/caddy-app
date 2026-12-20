@@ -1,3 +1,4 @@
+import { addPlayedCourses } from '../data/playedCourses'
 import { addMissingStarHillNines, addMissingStarHillRatings, starHillCourse } from '../data/starHill'
 import { defaultBag } from '../domain/bag'
 import type { Club, Course, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
@@ -68,6 +69,17 @@ function validCourse(c: unknown): c is Course {
         n.holes.every((h) => isObj(h) && typeof h.number === 'number' && typeof h.par === 'number' && isObj(h.green)),
     )
   )
+}
+
+/** The flags a course from your 18Birdies rounds carries: kept only when they look right. */
+function cleanCourseFlags(c: Course): Course {
+  const { source, unplaced, parsUnchecked, historyPar, ...rest } = c
+  const out: Course = { ...rest }
+  if (source === '18birdies') out.source = source
+  if (unplaced === true) out.unplaced = true
+  if (parsUnchecked === true) out.parsUnchecked = true
+  if (inRange(historyPar, 27, 90)) out.historyPar = historyPar
+  return out
 }
 
 const HAZARD_KINDS: HazardKind[] = ['water', 'bunker', 'trees', 'ob']
@@ -223,7 +235,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     const ok = src.courses.filter(validCourse)
     if (ok.length < src.courses.length) dropped.push(`${src.courses.length - ok.length} course(s)`)
     if (ok.length)
-      d.courses = ok.map((c) =>
+      d.courses = ok.map(cleanCourseFlags).map((c) =>
         addMissingStarHillRatings(
           addMissingStarHillNines({ ...c, tees: c.tees.filter((t): t is string => typeof t === 'string' && t.length <= 40 && !BAD_KEYS.has(t)), nines: c.nines.map((n) => cleanNine({ ...n, holes: n.holes.map(cleanHole) })) }),
         ),
@@ -275,6 +287,9 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
     if (typeof s.lastBackupAt === 'number' && Number.isFinite(s.lastBackupAt)) d.settings.lastBackupAt = s.lastBackupAt
     if (typeof s.lastBackupSig === 'string') d.settings.lastBackupSig = s.lastBackupSig
   }
+  // Every course in your imported rounds goes in the course list, including
+  // for rounds imported before the list did this.
+  d.courses = addPlayedCourses(d.courses, d.history, d.shots)
   if (typeof src.activeRoundId === 'string' && d.rounds.some((r) => r.id === src.activeRoundId && !r.finishedAt)) {
     d.activeRoundId = src.activeRoundId
   }

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { mergeImport, parse18Birdies } from '../data/import18birdies'
+import { addPlayedCourses } from '../data/playedCourses'
 import type { Import18Result } from '../data/import18birdies'
 import { KEEP_NEW_SHOTS, measureShot, rollYards, statsForClub } from '../domain/learning'
 import type { ClubStats } from '../domain/learning'
@@ -332,11 +333,15 @@ function Import18() {
               onClick={() => {
                 // Count against what's saved now; the update merges the same way.
                 const added = mergeImport(data, pending)
-                update((d) => mergeImport(d, pending).data)
+                const newCourses = addPlayedCourses(data.courses, added.data.history, added.data.shots).length - data.courses.length
+                update((d) => {
+                  const merged = mergeImport(d, pending).data
+                  return { ...merged, courses: addPlayedCourses(merged.courses, merged.history, merged.shots) }
+                })
                 setPending(undefined)
                 setMsg(
                   added.rounds || added.shots
-                    ? `Added ${added.rounds} rounds and ${added.shots} shots. Save a backup so they're safe.`
+                    ? `Added ${added.rounds} rounds and ${added.shots} shots${newCourses > 0 ? `, and ${newCourses} ${newCourses === 1 ? 'course' : 'courses'} to your course list` : ''}. Save a backup so they're safe.`
                     : 'Those rounds were already here, so nothing changed.',
                 )
               }}

@@ -24,6 +24,12 @@ export default function App() {
   const { data, ready, storageError } = useStore()
   const [tab, setTab] = useState<Tab>('hole')
   const [courses, setCourses] = useState(false)
+  // A course to open straight away, from New Round's Find button.
+  const [courseToOpen, setCourseToOpen] = useState<string | undefined>()
+  const openCourses = (id?: string) => {
+    setCourseToOpen(id)
+    setCourses(true)
+  }
   const [updateReady, setUpdateReady] = useState(false)
   useEffect(() => onUpdateReady(setUpdateReady), [])
   const appearance = data.settings.appearance
@@ -53,13 +59,13 @@ export default function App() {
         )}
         <main>
           {courses ? (
-            <CoursesScreen onBack={() => setCourses(false)} />
+            <CoursesScreen key={courseToOpen ?? ''} initialOpen={courseToOpen} onBack={() => setCourses(false)} />
           ) : (
             <>
-              {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={() => setCourses(true)} />}
-              {tab === 'caddy' && <CaddyScreen onHole={() => go('hole')} onCourses={() => setCourses(true)} />}
+              {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={openCourses} />}
+              {tab === 'caddy' && <CaddyScreen onHole={() => go('hole')} onCourses={() => openCourses()} />}
               {tab === 'card' && <ScorecardScreen onPlay={() => go('hole')} />}
-              {tab === 'bag' && <BagScreen onCourses={() => setCourses(true)} />}
+              {tab === 'bag' && <BagScreen onCourses={() => openCourses()} />}
             </>
           )}
         </main>

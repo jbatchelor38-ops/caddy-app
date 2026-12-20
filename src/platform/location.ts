@@ -104,3 +104,18 @@ function describeError(err: GeolocationPositionError): string {
 export function createLocationProvider(): LocationProvider {
   return new WebLocationProvider()
 }
+
+/** One reading of where you are, for setting a course's spot while standing on it. */
+export function currentPosition(): Promise<LngLat> {
+  return new Promise((resolve, reject) => {
+    if (!('geolocation' in navigator)) {
+      reject(new Error('This device has no GPS access in the browser.'))
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve([p.coords.longitude, p.coords.latitude]),
+      (err) => reject(new Error(describeError(err))),
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 },
+    )
+  })
+}
