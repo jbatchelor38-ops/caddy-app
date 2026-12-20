@@ -73,10 +73,10 @@ export function CaddyHome() {
   return (
     <div className="page">
       <header className="page-head">
-        <h1 className="large-title">Caddy</h1>
-        <p className="secondary">
-          Ask about your game or plan your practice. Start a round on the Play tab and I&rsquo;ll pick a club for every shot.
-        </p>
+        <div className="stack">
+          <h1 className="large-title">Caddy</h1>
+          <span className="secondary">Ask about your game or plan your practice</span>
+        </div>
       </header>
 
       <PlannerCard onOpen={() => setPlanner(true)} />

@@ -4,7 +4,7 @@ import type { Course, HoleScore, Round } from '../domain/types'
 import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
 import { useStore } from '../state/store'
-import { CardIcon, ChevronLeft, ChevronRight, NoteIcon, ShareIcon } from './icons'
+import { ChevronLeft, ChevronRight, NoteIcon, ShareIcon } from './icons'
 import { CaddyLogSheet, LogRow } from './CaddyLog'
 import { GroupScores } from './GroupScores'
 import { RecapCard } from './RecapCard'
@@ -14,8 +14,10 @@ import { Debrief } from './Debrief'
 import { SafeBoundary } from './SafeBoundary'
 import { PastRoundCard, RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
+import { MyGameScreen } from './MyGame'
+import { StatsScreen } from './StatsScreen'
 
-export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
+export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; onCourses?: () => void } = {}) {
   const { data, update } = useStore()
   const [viewId, setViewId] = useState<string | undefined>()
   const [confirmDelete, setConfirmDelete] = useState<string | undefined>()
@@ -24,9 +26,28 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
   const active = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const shown = data.rounds.find((r) => r.id === viewId) ?? active
   const [pastId, setPastId] = useState<string | undefined>()
+  const [page, setPage] = useState<'game' | 'stats'>()
   const courseOf = (r: Round) => data.courses.find((c) => c.id === r.courseId)
   const imported = data.history.find((h) => h.id === pastId)
   const history = <RoundHistory onOpenApp={(id) => { setPastId(undefined); setViewId(id) }} onOpenPast={setPastId} />
+
+  if (page === 'stats') return <StatsScreen onBack={() => setPage('game')} />
+  if (page === 'game') return <MyGameScreen onBack={() => setPage(undefined)} onStats={() => setPage('stats')} />
+  // Your game and the app's settings: one place for each, reachable before, during and after a round.
+  const more = (
+    <div className="group spaced">
+      <button className="row-item link" onClick={() => setPage('game')}>
+        <span>My Game</span>
+        <ChevronRight size={16} />
+      </button>
+      {onCourses && (
+        <button className="row-item link" onClick={onCourses}>
+          <span>Courses &amp; Settings</span>
+          <ChevronRight size={16} />
+        </button>
+      )}
+    </div>
+  )
 
   if (imported) return <PastRoundCard past={imported} onBack={() => setPastId(undefined)} />
   if (recap && shown?.finishedAt) return <RecapCard round={shown} course={courseOf(shown)} onBack={() => setRecap(false)} />
@@ -35,16 +56,19 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
     return (
       <div className="page">
         <header className="page-head">
-          <h1 className="large-title">Scorecard</h1>
-          {/* Sits in the band beside the status pill, so the past rounds start higher. */}
-          <div className="head-row">
-            <div className="chips">
-              <span className="chip"><CardIcon /> No Round Going</span>
-            </div>
-            {onPlay && <button className="btn-pill" onClick={onPlay}>Set Up a Round</button>}
+          <div className="stack">
+            <h1 className="large-title">Scorecard</h1>
+            <span className="secondary">No round going</span>
           </div>
+          {/* Sits in the band beside the status pill, so the past rounds start higher. */}
+          {onPlay && (
+            <div className="head-row">
+              <button className="btn-pill" onClick={onPlay}>Set Up a Round</button>
+            </div>
+          )}
         </header>
         {history}
+        {more}
       </div>
     )
   }
@@ -151,6 +175,7 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
       </div>
 
       {isActive && history}
+      {isActive && more}
     </div>
   )
 }

@@ -22,6 +22,7 @@ import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
 import { MapView } from './MapView'
 import { ResetCard } from './ResetCard'
+import { LearnMore } from './LearnMore'
 import { ScoreEntry } from './ScoreEntry'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
@@ -89,9 +90,9 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
     <div className="page">
       <header className="page-head">
         <div className="head-art-row">
-          <div className="head-art-text">
-            <span className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
+          <div className="stack head-art-text">
             <h1 className="large-title">New Round</h1>
+            <span className="secondary">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
           </div>
           {/* Photo of a ball on the green at sunset: decoration only. */}
           <img className="head-art" src={`${import.meta.env.BASE_URL}tee-shot.webp`} alt="" width={150} height={78} />
@@ -154,10 +155,9 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
       {course.parsUnchecked && !course.unplaced && (
         <p className="footnote warn">The pars here are stand-ins. Check them in Courses &amp; Settings so the caddy plays each hole right.</p>
       )}
-      <p className="footnote">
-        A hole that isn't mapped yet shows a button to map it. Map it from home by tapping the
-        satellite photo, or on the course by standing on the spot.
-      </p>
+      <LearnMore short="Holes that aren't mapped yet show a Map This Hole button.">
+        Map one from home by tapping the satellite photo, or on the course by standing on the spot.
+      </LearnMore>
       <div className="group">
         <button className="row-item link" onClick={() => onCourses()}>
           <span>Courses &amp; Settings</span>

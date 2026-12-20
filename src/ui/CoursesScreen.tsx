@@ -12,6 +12,7 @@ import { withCourse } from '../state/helpers'
 import { lastSaved, saveCourseMaps } from '../platform/offlineMaps'
 import { prefetchHoleHeights } from '../state/useCaddy'
 import { Backup } from './Backup'
+import { Import18 } from './MyGame'
 import { VoiceSettings } from './VoiceSettings'
 import { ChevronLeft, ChevronRight } from './icons'
 
@@ -122,6 +123,8 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
       </p>
 
       <VoiceSettings />
+
+      <Import18 />
 
       <span className="group-label">Backup</span>
       <p className="footnote">

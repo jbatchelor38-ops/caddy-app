@@ -15,7 +15,7 @@ const mean = (vs: number[]) => (vs.length ? Math.round((vs.reduce((a, v) => a + 
 /** Everything over time: scores, handicap, putting, fairways and greens, by year, and strokes for every set of tees. */
 export function StatsScreen({ onBack }: { onBack: () => void }) {
   const { data } = useStore()
-  // Open at the top, not wherever the Bag page was scrolled to.
+  // Open at the top, not wherever the last page was scrolled to.
   useEffect(() => {
     document.querySelector('.app main')?.scrollTo(0, 0)
   }, [])
@@ -41,7 +41,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
   return (
     <div className="page">
       <header className="page-head">
-        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Bag</button></div>
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> My Game</button></div>
         <h1 className="large-title">Stats &amp; Trends</h1>
         <p className="secondary">{rounds.length} rounds, {full18(rounds).length} of them full 18s</p>
       </header>
