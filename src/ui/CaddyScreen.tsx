@@ -13,7 +13,7 @@ import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
 import { awayText, planWords, unitShort } from './format'
-import { ChevronLeft, ChevronRight, NoteIcon } from './icons'
+import { ChevronRight, NoteIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { logAdvice } from '../state/log'
 import { CaddyHome } from './CaddyHome'
@@ -22,12 +22,13 @@ import { ResetCard } from './ResetCard'
 import { SafeBoundary } from './SafeBoundary'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
+import { LearnMore } from './LearnMore'
 import { SpeakButton } from './Speak'
 
 /** A wind reading this old gets a warning under the big number. */
 const STALE_WIND_MIN = 15
 
-export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCourses: () => void }) {
+export function CaddyScreen({ onCourses }: { onCourses: () => void }) {
   const { data } = useStore()
   const [showPlan, setShowPlan] = useState(false)
   const active = activeRound(data)
@@ -47,7 +48,7 @@ export function CaddyScreen({ onHole, onCourses }: { onHole: () => void; onCours
       </PlanBoundary>
     )
   }
-  return <CaddyView view={holeView(active.round, active.course)} course={active.course} onHole={onHole} onCourses={onCourses} onPlan={() => setShowPlan(true)} />
+  return <CaddyView view={holeView(active.round, active.course)} course={active.course} onCourses={onCourses} onPlan={() => setShowPlan(true)} />
 }
 
 /** Yards in the user's units, rounded. */
@@ -91,10 +92,9 @@ function aimText(yards: number, units: Units): string | undefined {
   return `Aim ${inUnits(Math.abs(r), units)} ${unitShort(units)} ${side}`
 }
 
-function CaddyView({ view, course, onHole, onCourses, onPlan }: {
+function CaddyView({ view, course, onCourses, onPlan }: {
   view: ReturnType<typeof holeView>
   course: Course
-  onHole: () => void
   onCourses: () => void
   onPlan: () => void
 }) {
@@ -119,7 +119,9 @@ function CaddyView({ view, course, onHole, onCourses, onPlan }: {
   const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, plan: chosenPlan, choices, chosen, picked, choose, onTee } = useCaddy(view)
   const [logOpen, setLogOpen] = useState(false)
   const middle = greenMiddle(hole.green)
-  const show = (to?: [number, number]) => (player && to && !farAway ? `${displayDistance(player, to, units)} ${u}` : '–')
+  // Say why there's no number, rather than a lone dash.
+  const show = (to?: [number, number]) =>
+    !to ? 'Not mapped' : farAway ? 'Too far' : player ? `${displayDistance(player, to, units)} ${u}` : 'Finding you'
   const good = loc.quality === 'good'
   // Your last shot here, once measured, so a chunk can be marked as a mishit.
   const lastShot = lastFinished(data, round, idx + 1)
@@ -192,9 +194,6 @@ function CaddyView({ view, course, onHole, onCourses, onPlan }: {
   return (
     <div className="page">
       <header className="page-head">
-        <div className="nav-row">
-          <button className="text-btn" onClick={onHole}><ChevronLeft size={22} /> Map</button>
-        </div>
         <h1 className="large-title">Caddy</h1>
         <div className="head-row">
           <div className="chips">
@@ -209,11 +208,15 @@ function CaddyView({ view, course, onHole, onCourses, onPlan }: {
         <div className="hero-top">
           <div className="stack">
             <span className="label">Hit</span>
-            <span className="hero-club">{chosen?.name ?? advice?.label ?? '–'}</span>
+            {chosen?.name ?? advice?.label
+              ? <span className="hero-club">{chosen?.name ?? advice?.label}</span>
+              : <span className="hero-club empty">No pick yet</span>}
           </div>
           <div className="stack end">
             <span className="label">{showPl ? 'Plays like' : target ? 'To target' : 'To middle'}</span>
-            <span className="hero-yards">{pickYards !== undefined && good && !farAway ? inUnits(showPl ? pickYards : (yardsRounded ?? 0), units) : '–'}</span>
+            {pickYards !== undefined && good && !farAway
+              ? <span className="hero-yards">{inUnits(showPl ? pickYards : (yardsRounded ?? 0), units)}</span>
+              : <span className="hero-yards empty">{farAway ? 'Too far' : 'No yardage'}</span>}
             {showPl && good && !farAway && yardsRounded !== undefined && (
               <span className="hero-sub">{d(yardsRounded)} {target ? 'to target' : 'to middle'}</span>
             )}
@@ -409,12 +412,12 @@ function CaddyView({ view, course, onHole, onCourses, onPlan }: {
           <button className="inline-link" onClick={onCourses}>Turn them on in Settings</button>
         </p>
       ) : (
-        <p className="footnote">
-          Club picks use the carry distances in your bag. Plays-like is an estimate: wind and temperature
+        <LearnMore short={<>Plays-like is an estimate.{weather ? ` Weather as of ${clock(weather.at)}.` : ''}</>}>
+          Club picks use the carry distances in your bag. Wind and temperature come
           from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>, ground height
-          from USGS, the rules of thumb caddies use.{weather ? ` Weather as of ${clock(weather.at)}.` : ''} Forecast
-          wind can differ under the trees, so check the treetops and the flag too.
-        </p>
+          from USGS, with the rules of thumb caddies use. Forecast wind can differ under the trees, so check the
+          treetops and the flag too.
+        </LearnMore>
       )}
     </div>
   )
@@ -476,10 +479,10 @@ function PlaysLikeMath({ pl, units, target, missing, retry }: {
         )}
         <div className="row-item"><span><b>Plays like</b></span><b className="accent">{total} {u}</b></div>
       </div>
-      <p className="footnote">
+      <LearnMore short="How it's worked out.">
         Headwind adds about 1% per mph, tailwind takes off about half that. Every 3 ft up adds a yard.
         Each 10°F under 70 adds about 1%.
-      </p>
+      </LearnMore>
     </>
   )
 }
@@ -508,7 +511,7 @@ function LogShot({ clubName, logged, onLog, onUndo, pending }: {
       <button className="btn-filled" onClick={onLog}>Log This Shot: {clubName}</button>
       <p className="footnote">
         {pending ? 'Your last shot will be marked as finishing where you stand now. ' : ''}
-        Tap just before a full swing, from where the ball is. The caddy learns how far each club really goes and which way you miss.
+        Tap just before a full swing, from the ball.
       </p>
     </>
   )

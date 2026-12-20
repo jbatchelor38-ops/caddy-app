@@ -6,9 +6,8 @@ import { newId } from '../state/helpers'
 import { useStore } from '../state/store'
 import { BackupNudge } from './Backup'
 import { ChevronRight } from './icons'
-import { ClubShots, GameTiles } from './MyGame'
+import { CarrySuggestions, ClubShots } from './MyGame'
 import { GappingScreen } from './Gapping'
-import { StatsScreen } from './StatsScreen'
 
 /** Fewer good shots than this and a club's tracked average isn't shown. */
 const MIN_FOR_AVERAGE = 3
@@ -17,7 +16,7 @@ const AXIS_MIN = 30
 const AXIS_MAX = 280
 const pct = (y: number) => `${(Math.min(Math.max(y, AXIS_MIN), AXIS_MAX) - AXIS_MIN) / (AXIS_MAX - AXIS_MIN) * 100}%`
 
-export function BagScreen({ onCourses }: { onCourses: () => void }) {
+export function BagScreen() {
   const { data, update } = useStore()
   const [editing, setEditing] = useState(false)
   const [openClub, setOpenClub] = useState<string | undefined>()
@@ -39,10 +38,8 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
     return st && st.count >= MIN_FOR_AVERAGE ? st : undefined
   }
   const anyMine = shown.some((c) => mine(c))
-  const [stats, setStats] = useState(false)
   const [gapping, setGapping] = useState(false)
   const open = data.bag.find((c) => c.id === openClub)
-  if (stats) return <StatsScreen onBack={() => setStats(false)} />
   if (gapping) {
     return (
       <GappingScreen
@@ -148,19 +145,11 @@ export function BagScreen({ onCourses }: { onCourses: () => void }) {
         </div>
       )}
 
-      {!editing && <GameTiles game={game} onOpenClub={setOpenClub} />}
+      {!editing && <CarrySuggestions game={game} onOpenClub={setOpenClub} />}
 
       <div className="group spaced">
         <button className="row-item link" onClick={() => setGapping(true)}>
           <span>Club Gapping</span>
-          <ChevronRight size={16} />
-        </button>
-        <button className="row-item link" onClick={() => setStats(true)}>
-          <span>Stats &amp; Trends</span>
-          <ChevronRight size={16} />
-        </button>
-        <button className="row-item link" onClick={onCourses}>
-          <span>Courses &amp; Settings</span>
           <ChevronRight size={16} />
         </button>
       </div>

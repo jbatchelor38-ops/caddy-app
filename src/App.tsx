@@ -63,9 +63,9 @@ export default function App() {
           ) : (
             <>
               {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={openCourses} />}
-              {tab === 'caddy' && <CaddyScreen onHole={() => go('hole')} onCourses={() => openCourses()} />}
-              {tab === 'card' && <ScorecardScreen onPlay={() => go('hole')} />}
-              {tab === 'bag' && <BagScreen onCourses={() => openCourses()} />}
+              {tab === 'caddy' && <CaddyScreen onCourses={() => openCourses()} />}
+              {tab === 'card' && <ScorecardScreen onPlay={() => go('hole')} onCourses={() => openCourses()} />}
+              {tab === 'bag' && <BagScreen />}
             </>
           )}
         </main>

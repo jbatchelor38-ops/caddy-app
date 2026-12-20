@@ -34,7 +34,7 @@ export function RoundHistory({ onOpenApp, onOpenPast }: { onOpenApp: (id: string
     <>
       <span className="group-label">Past Rounds{entries.length ? ` · ${entries.length}` : ''}</span>
       {entries.length === 0 ? (
-        <p className="footnote">No finished rounds yet. Rounds you import from 18Birdies on the Bag tab show up here too.</p>
+        <p className="footnote">No finished rounds yet. Rounds you import from 18Birdies in Courses &amp; Settings show up here too.</p>
       ) : (
         [...years].map(([year, list]) => (
           <div key={year} className="history-year">

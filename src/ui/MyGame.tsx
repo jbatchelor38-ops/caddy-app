@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { mergeImport, parse18Birdies } from '../data/import18birdies'
 import { addPlayedCourses } from '../data/playedCourses'
 import type { Import18Result } from '../data/import18birdies'
@@ -8,20 +8,17 @@ import type { Club } from '../domain/types'
 import { MIN_SG_HOLES, SG_CATEGORIES } from '../domain/strokesGained'
 import { gameSummary, setShotExcluded, shotsForClub } from '../state/game'
 import { useStore } from '../state/store'
-import { ChevronLeft } from './icons'
+import { LearnMore } from './LearnMore'
+import { ChevronLeft, ChevronRight } from './icons'
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 
 /** What the caddy has learned from your rounds and shots, shown as tiles under the bag. */
-export function GameTiles({ game, onOpenClub }: { game: ReturnType<typeof gameSummary>; onOpenClub: (id: string) => void }) {
-  const { data, update } = useStore()
+/** Carry changes the caddy suggests from logged shots. Lives on the Bag tab, beside the clubs. */
+export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof gameSummary>; onOpenClub: (id: string) => void }) {
+  const { update } = useStore()
   // The last "Use N" or "Keep N" tap, so it can be taken back.
   const [changed, setChanged] = useState<{ id: string; name: string; from: number; to: number; kept?: boolean }>()
-  const { scoring: sc, fairways, greens } = game
-  const fwPct = fairways.tracked ? Math.round((fairways.hit / fairways.tracked) * 100) : undefined
-  const girPct = greens.tracked ? Math.round((greens.hit / greens.tracked) * 100) : undefined
-  // Nothing learned yet: importing old rounds is the quickest start.
-  const empty = data.shots.length === 0 && data.history.length === 0
   const setCarry = (id: string, carry: number) =>
     update((d) => ({ ...d, bag: d.bag.map((x) => (x.id === id ? { ...x, carry } : x)) }))
   const setKept = (id: string, kept: Club['kept']) =>
@@ -34,32 +31,8 @@ export function GameTiles({ game, onOpenClub }: { game: ReturnType<typeof gameSu
       }),
     }))
   const suggestions = game.suggestions.filter((s) => s.club.enabled && s.club.id !== changed?.id)
-
   return (
     <>
-      <span className="group-label">My Game</span>
-      {empty ? (
-        <p className="footnote">
-          Log shots from the Caddy tab and import your 18Birdies rounds below. Your averages,
-          fairways, greens and misses will show up here.
-        </p>
-      ) : (
-        <>
-          <div className="tiles">
-            <div className="tile"><span>Avg score</span><b>{sc.average ?? '–'}</b></div>
-            <div className="tile"><span>Fairways</span><b>{fwPct !== undefined ? `${fwPct}%` : '–'}</b></div>
-            <div className="tile"><span>GIR</span><b>{girPct !== undefined ? `${girPct}%` : '–'}</b></div>
-            <div className="tile"><span>Putts/rd</span><b>{sc.puttsPerRound ?? '–'}</b></div>
-          </div>
-          <p className="footnote">
-            From your last 10 full 18-hole rounds{sc.best ? `. Best: ${sc.best}` : ''}. {sc.rounds} round{sc.rounds === 1 ? '' : 's'} and{' '}
-            {data.shots.length} shot{data.shots.length === 1 ? '' : 's'} so far.
-          </p>
-        </>
-      )}
-
-      <TrackingTiles t={game.tracking} />
-
       {changed && (
         <div className="group sugg-card">
           <span className="small">
@@ -100,6 +73,55 @@ export function GameTiles({ game, onOpenClub }: { game: ReturnType<typeof gameSu
         </div>
       ))}
 
+    </>
+  )
+}
+
+/** The My Game page, opened from the Card tab: scoring, handicap, short game and what stands out. */
+export function MyGameScreen({ onBack, onStats }: { onBack: () => void; onStats: () => void }) {
+  const { data } = useStore()
+  const game = useMemo(() => gameSummary(data), [data])
+  // Open at the top, not wherever the Card page was scrolled to.
+  useEffect(() => {
+    document.querySelector('.app main')?.scrollTo(0, 0)
+  }, [])
+  const { scoring: sc, fairways, greens } = game
+  const fwPct = fairways.tracked ? Math.round((fairways.hit / fairways.tracked) * 100) : undefined
+  const girPct = greens.tracked ? Math.round((greens.hit / greens.tracked) * 100) : undefined
+  // Nothing learned yet.
+  const empty = data.shots.length === 0 && data.history.length === 0
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Scorecard</button></div>
+        <div className="stack">
+          <h1 className="large-title">My Game</h1>
+          <span className="secondary">What your rounds and shots say</span>
+        </div>
+      </header>
+      <span className="group-label">Scoring</span>
+      {empty ? (
+        <p className="footnote">
+          Finish rounds or log shots and your averages, fairways, greens and misses show up here.
+          You can import your old 18Birdies rounds in Courses &amp; Settings.
+        </p>
+      ) : (
+        <>
+          <div className="tiles">
+            <div className="tile"><span>Avg score</span><b>{sc.average ?? '–'}</b></div>
+            <div className="tile"><span>Fairways</span><b>{fwPct !== undefined ? `${fwPct}%` : '–'}</b></div>
+            <div className="tile"><span>GIR</span><b>{girPct !== undefined ? `${girPct}%` : '–'}</b></div>
+            <div className="tile"><span>Putts/rd</span><b>{sc.puttsPerRound ?? '–'}</b></div>
+          </div>
+          <p className="footnote">
+            From your last 10 full 18-hole rounds{sc.best ? `. Best: ${sc.best}` : ''}. {sc.rounds} round{sc.rounds === 1 ? '' : 's'} and{' '}
+            {data.shots.length} shot{data.shots.length === 1 ? '' : 's'} so far.
+          </p>
+        </>
+      )}
+
+      <TrackingTiles t={game.tracking} />
+
       {game.insights.length > 0 && (
         <div className="tiles insights">
           {game.insights.map((i) => (
@@ -111,8 +133,13 @@ export function GameTiles({ game, onOpenClub }: { game: ReturnType<typeof gameSu
         </div>
       )}
 
-      <Import18 />
-    </>
+      <div className="group spaced">
+        <button className="row-item link" onClick={onStats}>
+          <span>Stats &amp; Trends</span>
+          <ChevronRight size={16} />
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -139,17 +166,20 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
         <div className="tile"><span>Scrambling</span><b>{pct(short.scrambles, short.scrambleChances)}</b></div>
         <div className="tile"><span>3-putts/rd</span><b>{short.puttHoles >= 9 ? ((short.threePutts / short.puttHoles) * 18).toFixed(1) : '–'}</b></div>
       </div>
-      <p className="footnote">
+      <LearnMore
+        short={h.index !== undefined
+          ? `An estimate from your last ${h.recent.length} score${h.recent.length === 1 ? '' : 's'}, not an official index.${t.nextCourseHandicap ? ` On ${t.nextCourseHandicap.where} you get ${t.nextCourseHandicap.strokes} strokes.` : ''}`
+          : 'Three scores are needed for a handicap.'}
+      >
         {h.index !== undefined
-          ? `Worked out the World Handicap System way from your last ${h.recent.length} score${h.recent.length === 1 ? '' : 's'}${imported ? ` (${imported} from 18Birdies)` : ''}: the best ${h.recent.filter((l) => l.counts).length} count. An estimate, not an official index.`
-          : 'Three scores are needed for a handicap. Finish rounds on rated tees, or import your 18Birdies rounds.'}
-        {t.nextCourseHandicap ? ` On ${t.nextCourseHandicap.where} you get ${t.nextCourseHandicap.strokes} strokes.` : ''}
+          ? `Worked out the World Handicap System way${imported ? ` (${imported} scores from 18Birdies)` : ''}: the best ${h.recent.filter((l) => l.counts).length} count.`
+          : 'Finish rounds on rated tees, or import your 18Birdies rounds in Courses & Settings.'}
         {t.nextCourseHandicap?.lowerWith ? ` A ${t.nextCourseHandicap.lowerWith} or better there would lower your index.` : ''}
         {t.unrated ? ` ${t.unrated} round${t.unrated === 1 ? ' is' : 's are'} left out because those tees have no rating; add it on the course page.` : ''}
         {h.ninesWaiting ? ' One nine-hole round is waiting for another nine to make an 18.' : ''}
         {' '}Tap Handicap for the scores behind it. Up and down: on in one from off the green, then one putt (or holed it).
         Scrambling: par or better after missing the green.
-      </p>
+      </LearnMore>
       {showScores && h.recent.length > 0 && (
         <div className="group">
           {(showAll ? h.recent : h.recent.filter((l) => l.counts)).map((l) => (
@@ -186,14 +216,18 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
           )
         })}
       </div>
-      <p className="footnote">
-        {sg.level !== undefined
-          ? `Strokes a round better (+) or worse (\u2212) than a typical ${Math.round(sg.level)} handicap. `
-          : 'Strokes a round gained or lost against a tour pro, until you have a handicap to compare with. '}
-        {sg.weakest ? `${SG_NAMES[sg.weakest]} is where you lose the most for your level: the part to practice. ` : ''}
+      <LearnMore
+        short={sg.weakest
+          ? `${SG_NAMES[sg.weakest]} is where you lose the most for your level: the part to practice.`
+          : sg.level !== undefined
+            ? `Strokes a round better (+) or worse (\u2212) than a typical ${Math.round(sg.level)} handicap.`
+            : 'Strokes a round gained or lost against a tour pro.'}
+      >
+        {sg.weakest && sg.level !== undefined ? `Numbers are strokes a round better (+) or worse (\u2212) than a typical ${Math.round(sg.level)} handicap. ` : ''}
+        {sg.level === undefined ? 'Once you have a handicap, it compares you with golfers at your level instead. ' : ''}
         {waiting.length > 0 &&
           `Still to come: ${waiting.map((k) => `${SG_NAMES[k].toLowerCase()} (${sg.holes[k]} of ${MIN_SG_HOLES[k]} ${k === 'offTee' || k === 'approach' ? 'par 4s and 5s' : 'holes'})`).join(', ')}. It needs putts and the first putt on each hole. For the tee and approach on par 4s and 5s, also log your drive with the Caddy tab's shot logging and mark Tee shot on the card.`}
-      </p>
+      </LearnMore>
     </>
   )
 }
@@ -261,7 +295,8 @@ export function ClubShots({ club, stats, onBack }: { club: Club; stats: ClubStat
 }
 
 /** Picks an 18Birdies data file, shows what's in it, and adds it after a tap. */
-function Import18() {
+/** Import past rounds from an 18Birdies data file. Lives in Courses & Settings. */
+export function Import18() {
   const { data, update } = useStore()
   const input = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<Import18Result>()
@@ -295,18 +330,17 @@ function Import18() {
     <>
       <span className="group-label">Import from 18Birdies</span>
       {imported.length > 0 ? (
-        <p className="footnote">
-          <b>{imported.length} {imported.length === 1 ? 'round' : 'rounds'} and {importedShots} {importedShots === 1 ? 'shot' : 'shots'} imported{lastImport ? ` on ${day(lastImport)}` : ''}.</b> They're
-          saved in this app on this device, so there's no need to import again unless you have new
+        <LearnMore short={<b>{imported.length} {imported.length === 1 ? 'round' : 'rounds'} and {importedShots} {importedShots === 1 ? 'shot' : 'shots'} imported{lastImport ? ` on ${day(lastImport)}` : ''}.</b>}>
+          They're saved in this app on this device, so there's no need to import again unless you have new
           rounds to add. Each device (and Safari versus the Home Screen app) keeps its own copy: use
           Save Backup and Restore to move them.
-        </p>
+        </LearnMore>
       ) : (
-        <p className="footnote">
+        <LearnMore short="Bring in your past rounds once, from your 18Birdies data file.">
           On 18birdies.com/download-account-data, sign in and tap Request My Data. Then pick the
           18Birdies_archive.json file here. Only your rounds and shots are read, on this phone. Your
-          account details, friends and chats in that file are ignored. You only need to do this once.
-        </p>
+          account details, friends and chats in that file are ignored.
+        </LearnMore>
       )}
       <button className="btn-tinted" onClick={() => input.current?.click()}>{imported.length ? 'Import Newer Rounds' : 'Choose 18Birdies File'}</button>
       <input
