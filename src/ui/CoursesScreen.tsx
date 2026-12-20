@@ -14,11 +14,15 @@ import { prefetchHoleHeights } from '../state/useCaddy'
 import { Backup } from './Backup'
 import { Import18 } from './MyGame'
 import { VoiceSettings } from './VoiceSettings'
-import { ChevronLeft, ChevronRight } from './icons'
+import { ChevronDown, ChevronLeft, ChevronRight } from './icons'
+
+/** Whether Played Before is open, kept while the app is open so opening a course and coming back keeps it. */
+let playedOpen = false
 
 export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; initialOpen?: string }) {
   const { data, update } = useStore()
   const [openId, setOpenId] = useState<string | undefined>(initialOpen)
+  const [showPlayed, setShowPlayed] = useState(playedOpen)
   const open = data.courses.find((c) => c.id === openId)
   if (open) return <CourseEditor course={open} onClose={() => setOpenId(undefined)} />
 
@@ -47,8 +51,16 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
       <CourseRows courses={yours} history={data.history} onOpen={setOpenId} />
       {played.length > 0 && (
         <>
-          <span className="group-label">Played Before</span>
-          <CourseRows courses={played} history={data.history} onOpen={setOpenId} />
+          <CourseRows
+            courses={played}
+            history={data.history}
+            onOpen={setOpenId}
+            fold={{
+              name: 'Played Before',
+              open: showPlayed,
+              toggle: () => setShowPlayed((playedOpen = !showPlayed)),
+            }}
+          />
           <p className="footnote">
             Every course in your 18Birdies rounds. Open one to find it on the map, then map its greens like Star Hill
             to play it with the caddy.
@@ -137,10 +149,24 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
   )
 }
 
-function CourseRows({ courses, history, onOpen }: { courses: Course[]; history: PastRound[]; onOpen: (id: string) => void }) {
+function CourseRows({ courses, history, onOpen, fold }: {
+  courses: Course[]
+  history: PastRound[]
+  onOpen: (id: string) => void
+  /** Fold the list into one row that opens it. */
+  fold?: { name: string; open: boolean; toggle: () => void }
+}) {
+  const shown = !fold || fold.open
   return (
     <div className="group">
-      {courses.map((c) => {
+      {fold && (
+        <button className="row-item link fold-row" aria-expanded={fold.open} onClick={fold.toggle}>
+          <span className="fold-name">{fold.name}</span>
+          <span className="secondary fold-sum">{courses.length} {courses.length === 1 ? 'course' : 'courses'}</span>
+          <ChevronDown size={16} className="disclosure" />
+        </button>
+      )}
+      {shown && courses.map((c) => {
         const all = c.nines.flatMap((n) => n.holes)
         const mapped = all.filter((h) => greenMiddle(h.green)).length
         const times = roundsAt(c, history)

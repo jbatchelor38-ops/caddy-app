@@ -18,7 +18,6 @@ import { ChevronLeft, ChevronRight, CloseIcon, NoteIcon, PencilIcon, PinIcon, Sp
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
 import { newPlayer } from '../state/log'
-import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
 import { MapView } from './MapView'
 import { ResetCard } from './ResetCard'
@@ -46,7 +45,6 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   const [length, setLength] = useState<9 | 18>(data.rounds[0]?.nineOrder.length === 1 ? 9 : 18)
   const [order, setOrder] = useState('0,1')
   const [tee, setTee] = useState(course?.tees[1] ?? course?.tees[0] ?? '')
-  const [showPlan, setShowPlan] = useState(false)
   const [players, setPlayers] = useState<string[]>([])
 
   const orders = useMemo(() => {
@@ -61,14 +59,6 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   const holesCount = has18 ? length : 9
   const shown = orders.filter((o) => o.group === holesCount)
   const orderValue = shown.some((o) => o.v === order) ? order : (shown[0]?.v ?? '0')
-
-  if (showPlan) {
-    return (
-      <PlanBoundary onBack={() => setShowPlan(false)}>
-        <GamePlan course={course} nineOrder={orderValue.split(',').map(Number)} tee={tee} onBack={() => setShowPlan(false)} backLabel="New Round" />
-      </PlanBoundary>
-    )
-  }
 
   const start = () => {
     const nineOrder = orderValue.split(',').map(Number)
@@ -133,12 +123,6 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
             {course.tees.map((t) => <option key={t}>{t}</option>)}
           </select>
         </label>
-        {!course.unplaced && (
-          <button className="row-item link" onClick={() => setShowPlan(true)}>
-            <span>Preview Game Plan</span>
-            <ChevronRight size={16} />
-          </button>
-        )}
       </div>
       {!course.unplaced && <GroupSetup names={players} setNames={setPlayers} />}
       {course.unplaced ? (
@@ -434,21 +418,27 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                 </div>
               )}
               {advice && (
-                <p className="advice-line">
-                  <SparkleIcon size={18} /> <b>{picked && chosen ? chosen.name : advice.label}</b>
-                  {picked && <span className="secondary"> (your pick)</span>}
-                  <span className="secondary">
-                    {playsLike && !makesNoDifference(playsLike)
-                      ? ` · plays like ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)} ${u}`
-                      : ''}
-                    {target ? ' to your target' : ' to the middle'}
-                    {plan && Math.abs(plan.shift) >= 3
-                      ? plan.exact
-                        ? ` · aim ${units === 'yards' ? Math.abs(plan.shift) : Math.round(Math.abs(plan.shift) * 0.9144)} ${u} ${plan.shift > 0 ? 'right' : 'left'}`
-                        : ` · favor the ${plan.shift > 0 ? 'right' : 'left'}`
-                      : ''}
+                // The caddy's pick, which opens the Caddy tab for the rest.
+                <button type="button" className="advice-line" onClick={onAskCaddy}>
+                  <SparkleIcon size={18} />
+                  <span className="advice-text">
+                    <b>{picked && chosen ? chosen.name : advice.label}</b>
+                    {picked && <span className="secondary"> (your pick)</span>}
+                    <span className="secondary">
+                      {playsLike && !makesNoDifference(playsLike)
+                        ? ` · plays like ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)} ${u}`
+                        : ''}
+                      {target ? ' to your target' : ' to the middle'}
+                      {plan && Math.abs(plan.shift) >= 3
+                        ? plan.exact
+                          ? ` · aim ${units === 'yards' ? Math.abs(plan.shift) : Math.round(Math.abs(plan.shift) * 0.9144)} ${u} ${plan.shift > 0 ? 'right' : 'left'}`
+                          : ` · favor the ${plan.shift > 0 ? 'right' : 'left'}`
+                        : ''}
+                    </span>
                   </span>
-                </p>
+                  <span className="visually-hidden">. Open the Caddy tab.</span>
+                  <ChevronRight size={16} />
+                </button>
               )}
               {hazards.length > 0 && (
                 <div className="hazard-line">
@@ -511,10 +501,10 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                 onChange={setScore}
                 compact
                 extra={
-                  <span className="score-actions">
-                    <button className="btn-pill ask-pill" onClick={onAskCaddy}><SparkleIcon size={18} /> Ask Caddy</button>
-                    <button className="btn-pill log-pill" onClick={() => setLogOpen(true)} aria-label="Caddy Log: note what this shot really did"><NoteIcon size={18} /> Log</button>
-                  </span>
+                  <button type="button" className="icon-action log-action" onClick={() => setLogOpen(true)} aria-label="Caddy Log: note what this shot really did">
+                    <span className="icon-circle"><NoteIcon size={20} /></span>
+                    <span className="label" aria-hidden="true">Log</span>
+                  </button>
                 }
                 more={<GroupScores round={round} idx={idx} hole={hole} holes={holes} compact />}
               />

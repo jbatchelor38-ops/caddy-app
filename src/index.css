@@ -320,11 +320,13 @@ input, select { font-size: 1rem; }
 .yd.main b { font-weight: 700; font-size: min(3.7647rem, 86px); line-height: 0.95; letter-spacing: -1px; }
 .yd.main span { color: var(--label); font-weight: 700; margin-top: 2px; }
 .away { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 2px; text-align: center; }
-.away b { font-family: var(--rounded); font-size: min(2rem, 46px); font-weight: 700; line-height: 1; color: var(--tertiary); }
+.away b { font-family: var(--rounded); font-size: min(1.6471rem, 38px); font-weight: 700; line-height: 1; color: var(--tertiary); }
 .away span { font-size: 0.8824rem; color: var(--secondary); }
 .yardages.stale b { color: var(--placeholder); text-decoration: line-through; text-decoration-thickness: 2px; }
-.advice-line { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.8824rem; }
-.advice-line svg { color: var(--green-text); }
+.advice-line { display: flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 0.8824rem; color: var(--label); background: none; padding: 0; min-height: 44px; margin: -8px 0; text-align: center; }
+.advice-line > svg:first-child { color: var(--green-text); flex: none; }
+.advice-line > svg:last-child { color: var(--chevron); flex: none; }
+.advice-line:active { opacity: 0.6; }
 
 /* Map markers */
 .marker { border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
@@ -598,6 +600,12 @@ h2.group-label { margin-top: 6px; margin-bottom: -4px; }
 
 /* Round history on the Card tab */
 .history-year { display: contents; }
+/* A folding section header (a year of rounds, a list of courses): chevron points right when shut, down when open. */
+.fold-row .fold-name, .year-row .year-name { font-weight: 600; }
+.fold-row .fold-sum, .year-row .year-sum { margin-left: auto; text-align: right; }
+.disclosure { transition: transform 0.2s ease; }
+[aria-expanded='false'] > .disclosure { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .disclosure { transition: none; } }
 .history-score { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; padding-right: 6px; }
 .history-score b { font-family: var(--rounded); font-size: 1.0588rem; }
 .stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -671,18 +679,19 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 .chip svg { width: 15px; height: 15px; flex: none; }
 .page-head .head-row .btn-pill { white-space: nowrap; }
 
-/* Score on the Play map: one slim row for score and putts, then Ask Caddy and More Stats */
+/* Score on the Play map: one slim row with score, putts, Log and the rest of the stats */
 .sheet-score { border-top: 0.5px solid var(--separator); padding-top: 8px; }
 .score.compact { gap: 6px; }
-.score.compact .score-row { gap: 12px; }
-.score.compact .stepper { flex-direction: row; align-items: center; gap: 6px; min-width: 0; }
-.score.compact .stepper > div { flex: 1; gap: 2px; max-width: 170px; }
-.score.compact .stepper .label { font-size: 0.7059rem; }
+.score-row.slim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.stepper.stacked > div { gap: 2px; max-width: none; }
+.stepper.stacked .val { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 1.5294rem; min-width: 40px; min-height: 44px; }
+.stepper.stacked .val .label, .icon-action .label { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; font-size: 0.6471rem; font-weight: 600; line-height: 1.1; color: var(--secondary); letter-spacing: 0; }
 .score.compact .round-btn { width: 44px; height: 44px; font-size: 1.4118rem; }
-.score.compact .stepper .val { font-size: 1.5294rem; min-width: 34px; min-height: 44px; }
-.score-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.score.compact .more-score { min-height: 44px; font-size: 0.8824rem; font-weight: 600; color: var(--green-text); }
-.btn-pill.ask-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--green); color: #fff; }
+.icon-action { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 44px; padding: 0; background: none; color: var(--label); }
+.icon-action .icon-circle { width: 44px; height: 36px; border-radius: 18px; display: grid; place-items: center; background: var(--fill); }
+.icon-action.log-action .icon-circle { background: var(--gold-tint); color: var(--on-gold); }
+.icon-action.more-score .icon-circle { color: var(--green-text); }
+.icon-action:active .icon-circle { opacity: 0.6; }
 @media (max-height: 720px) {
   .away b { font-size: min(1.6471rem, 38px); }
   .away span { font-size: 0.7647rem; }
@@ -697,16 +706,10 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
   .app.on-map .maplibregl-ctrl-bottom-right { right: 330px; }
   .yd.main b { font-size: min(3.0588rem, 70px); }
   .yd.side b { font-size: 1.4118rem; }
-  /* The panel is narrow: labels go above the steppers. */
-  .score.compact .stepper { flex-direction: column; align-items: stretch; gap: 2px; }
 }
 
-/* Caddy Log: Ask Caddy and Log side by side under the score */
-.score-actions { display: inline-flex; gap: 8px; min-width: 0; }
-.btn-pill.log-pill { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0 16px; background: var(--gold-tint); color: var(--on-gold); }
-@media (orientation: landscape) and (min-width: 600px) {
-  .score-actions .btn-pill { padding: 0 12px; }
-}
+/* Log and the stats button, side by side after putts */
+.score-actions { display: inline-flex; gap: 8px; margin-left: auto; }
 
 /* The Caddy Log sheet slides up over the page, above the tab bar */
 .log-backdrop {
@@ -873,9 +876,9 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 .more-games { align-self: flex-start; font-size: 0.8824rem; margin-left: 8px; }
 
 /* ---------------------------------------------------------- tee time planner */
-.tt-card { text-align: left; color: var(--label); gap: 8px; width: 100%; }
-.tt-card:active { background: var(--fill); }
-.tt-card .card-head svg { color: var(--chevron); }
+.tt-card, .plan-card { text-align: left; color: var(--label); gap: 8px; width: 100%; }
+.tt-card:active, .plan-card:active { background: var(--fill); }
+.tt-card .card-head svg, .plan-card .card-head svg { color: var(--chevron); }
 .tt-top { display: flex; flex-direction: column; gap: 2px; }
 .tt-when { display: inline-flex; align-items: center; gap: 8px; }
 .tt-when b { font-family: var(--rounded); font-size: 1.1765rem; }

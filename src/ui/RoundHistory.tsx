@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { roundHoles, toParLabel, totals } from '../domain/scoring'
 import type { Course, PastRound, Round } from '../domain/types'
 import { useStore } from '../state/store'
-import { ChevronLeft, ChevronRight } from './icons'
+import { ChevronDown, ChevronLeft, ChevronRight } from './icons'
 
 /** One line in the history: a round played in the app, or one imported from 18Birdies. */
 type Entry =
@@ -11,9 +11,14 @@ type Entry =
 
 const toPar = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `\u2212${-n}`)
 
+/** Which years are open, kept while the app is open so a look at a round doesn't fold them. */
+let openYears: Set<number> | undefined
+
 /**
  * Every finished round, newest first and grouped by year: the ones played
- * in the app and the ones imported from 18Birdies, side by side.
+ * in the app and the ones imported from 18Birdies, side by side. Each year
+ * folds into one row that opens its rounds, so years of imported rounds
+ * aren't one long list.
  */
 export function RoundHistory({ onOpenApp, onOpenPast }: { onOpenApp: (id: string) => void; onOpenPast: (id: string) => void }) {
   const { data } = useStore()
@@ -29,6 +34,27 @@ export function RoundHistory({ onOpenApp, onOpenPast }: { onOpenApp: (id: string
     years.set(y, [...(years.get(y) ?? []), e])
   }
   const date = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  const [open, setOpen] = useState<Set<number>>(() => openYears ?? new Set())
+  const toggle = (y: number) =>
+    setOpen((o) => {
+      const n = new Set(o)
+      if (n.has(y)) n.delete(y)
+      else n.add(y)
+      return (openYears = n)
+    })
+  // The year's average for full 18-hole rounds, the way most golfers count.
+  const average = (list: Entry[]) => {
+    const scores = list.flatMap((e) => {
+      if (e.kind === 'past') {
+        const p = e.past
+        return p.holeStrokes.length === 18 && p.holeStrokes.every((h) => h !== null) && p.strokes ? [p.strokes] : []
+      }
+      const r = e.round
+      const t = totals(roundHoles(r, courseOf(r)), r.scores)
+      return r.scores.length === 18 && t.holesPlayed === 18 ? [t.strokes] : []
+    })
+    return scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : undefined
+  }
 
   return (
     <>
@@ -36,11 +62,24 @@ export function RoundHistory({ onOpenApp, onOpenPast }: { onOpenApp: (id: string
       {entries.length === 0 ? (
         <p className="footnote">No finished rounds yet. Rounds you import from 18Birdies in Courses &amp; Settings show up here too.</p>
       ) : (
-        [...years].map(([year, list]) => (
+        [...years].map(([year, list]) => {
+          const isOpen = open.has(year)
+          const avg = average(list)
+          return (
           <div key={year} className="history-year">
-            <span className="group-label">{year}</span>
             <div className="group">
-              {list.map((e) => {
+              <button
+                className="row-item link year-row"
+                aria-expanded={isOpen}
+                onClick={() => toggle(year)}
+              >
+                <span className="year-name">{year}</span>
+                <span className="secondary year-sum">
+                  {list.length} {list.length === 1 ? 'round' : 'rounds'}{avg ? ` · avg ${avg}` : ''}
+                </span>
+                <ChevronDown size={16} className="disclosure" />
+              </button>
+              {isOpen && list.map((e) => {
                 if (e.kind === 'app') {
                   const r = e.round
                   const c = courseOf(r)
@@ -81,7 +120,8 @@ export function RoundHistory({ onOpenApp, onOpenPast }: { onOpenApp: (id: string
               })}
             </div>
           </div>
-        ))
+          )
+        })
       )}
     </>
   )

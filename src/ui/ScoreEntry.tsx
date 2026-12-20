@@ -2,12 +2,14 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { tap } from '../platform/haptics'
 import { missedGreen } from '../domain/scoring'
+import { ChevronDown, ChevronUp } from './icons'
 import { FIRST_PUTT_BUCKETS } from '../domain/strokesGained'
 import type { FairwayResult, Hole, HoleScore } from '../domain/types'
 
 /**
  * Score entry for one hole. `compact` (on the Play map) shows just score and
- * putts, with the rest one tap away, so the map stays in view.
+ * putts in one slim row with `extra` beside them, and the rest one tap away,
+ * so the map stays in view.
  */
 export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreContent }: {
   hole: Hole
@@ -21,24 +23,36 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
   const fw: [FairwayResult, string][] = [['left', 'Left'], ['hit', 'Fairway'], ['right', 'Right']]
   const [more, setMore] = useState(false)
   const short = compact && !more
+  const strokes = (
+    <Stepper
+      label="Score"
+      value={score.strokes}
+      start={hole.par}
+      min={1}
+      stacked={compact}
+      onChange={(v) => onChange(tidy({ ...score, strokes: v, putts: v !== undefined && score.putts !== undefined ? Math.min(score.putts, v) : score.putts }, hole, score))}
+    />
+  )
+  const putts = <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} stacked={compact} onChange={(v) => onChange(tidy({ ...score, putts: v }, hole, score))} />
   return (
     <div className={compact ? 'score compact' : 'score'}>
-      <div className="score-row">
-        <Stepper
-          label="Score"
-          value={score.strokes}
-          start={hole.par}
-          min={1}
-          onChange={(v) => onChange(tidy({ ...score, strokes: v, putts: v !== undefined && score.putts !== undefined ? Math.min(score.putts, v) : score.putts }, hole, score))}
-        />
-        <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} onChange={(v) => onChange(tidy({ ...score, putts: v }, hole, score))} />
-      </div>
-      {compact && (
-        <div className="score-foot">
-          {extra}
-          <button type="button" className="text-btn more-score" aria-expanded={more} onClick={() => setMore(!more)}>
-            {more ? 'Less' : 'More Stats'}
-          </button>
+      {compact ? (
+        // On the map: score, putts and the other buttons share one slim row.
+        <div className="score-row slim">
+          {strokes}
+          {putts}
+          <span className="score-actions">
+            {extra}
+            <button type="button" className="icon-action more-score" aria-expanded={more} onClick={() => setMore(!more)}>
+              <span className="icon-circle">{more ? <ChevronDown size={20} /> : <ChevronUp size={20} />}</span>
+              <span className="label">{more ? 'Less' : 'Stats'}</span>
+            </button>
+          </span>
+        </div>
+      ) : (
+        <div className="score-row">
+          {strokes}
+          {putts}
         </div>
       )}
       {!short && hole.par > 3 && (
@@ -123,6 +137,8 @@ export function Stepper(props: {
   max?: number
   /** The label is only read out (the row already names it). */
   hideLabel?: boolean
+  /** Put the label small under the number, for a slim row. */
+  stacked?: boolean
   onChange: (v: number | undefined) => void
 }) {
   const v = props.value
@@ -139,8 +155,8 @@ export function Stepper(props: {
   }
   const up = () => set(clamp(v === undefined ? props.start + 1 : v + 1))
   return (
-    <div className="stepper">
-      <span className={props.hideLabel ? 'visually-hidden' : 'label'}>{props.label}</span>
+    <div className={props.stacked ? 'stepper stacked' : 'stepper'}>
+      {!props.stacked && <span className={props.hideLabel ? 'visually-hidden' : 'label'}>{props.label}</span>}
       <div>
         <button type="button" className="round-btn" aria-label={`Less ${props.label}`} onClick={down}>−</button>
         <button
@@ -150,6 +166,7 @@ export function Stepper(props: {
           onClick={() => v === undefined && props.onChange(clamp(props.start))}
         >
           {v ?? '–'}
+          {props.stacked && <span className="label" aria-hidden="true">{props.label}</span>}
         </button>
         <button type="button" className="round-btn" aria-label={`More ${props.label}`} onClick={up}>+</button>
       </div>
