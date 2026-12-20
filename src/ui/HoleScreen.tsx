@@ -13,8 +13,11 @@ import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
 import { lastFinished, markShot, pendingShot } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
-import { awayText, unitShort } from './format'
-import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
+import { awayText, planWords, unitShort } from './format'
+import { ChevronLeft, ChevronRight, CloseIcon, NoteIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
+import { CaddyLogSheet } from './CaddyLog'
+import { GroupScores, GroupSetup } from './GroupScores'
+import { newPlayer } from '../state/log'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
 import { MapView } from './MapView'
@@ -43,6 +46,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   const [order, setOrder] = useState('0,1')
   const [tee, setTee] = useState(course?.tees[1] ?? course?.tees[0] ?? '')
   const [showPlan, setShowPlan] = useState(false)
+  const [players, setPlayers] = useState<string[]>([])
 
   const orders = useMemo(() => {
     if (!course) return []
@@ -77,6 +81,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
       scores: Array.from({ length: nineOrder.length * 9 }, () => ({})),
       current: 0,
     }
+    if (players.length) round.group = players.map((n) => newPlayer(n, round.scores.length))
     update((d) => ({ ...d, rounds: [round, ...d.rounds], activeRoundId: round.id }))
   }
 
@@ -133,6 +138,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
           </button>
         )}
       </div>
+      {!course.unplaced && <GroupSetup names={players} setNames={setPlayers} />}
       {course.unplaced ? (
         <>
           <button className="btn-filled" onClick={() => onCourses(course.id)}>Find Course on the Map</button>
@@ -178,6 +184,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const [hazardKind, setHazardKind] = useState<HazardKind>('water')
   const [draft, setDraft] = useState<LngLat | undefined>()
   const [screenOn, setScreenOn] = useState(true)
+  const [logOpen, setLogOpen] = useState(false)
 
   // A target belongs to one hole: drop it when the hole changes.
   if (shownHole !== idx) {
@@ -198,7 +205,7 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
   const player = fix?.position
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
-  const { advice, farAway, playsLike, plan, hazards, chosen, picked } = useCaddy(view)
+  const { advice, farAway, playsLike, plan, hazards, chosen, picked, onTee } = useCaddy(view)
   const pending = pendingShot(data, round, idx + 1)
   const finished = pending ? undefined : lastFinished(data, round, idx + 1)
 
@@ -502,9 +509,30 @@ function HoleView({ round, course, onAskCaddy }: { round: Round; course: Course;
                 score={round.scores[idx] ?? {}}
                 onChange={setScore}
                 compact
-                extra={<button className="btn-pill ask-pill" onClick={onAskCaddy}><SparkleIcon size={18} /> Ask Caddy</button>}
+                extra={
+                  <span className="score-actions">
+                    <button className="btn-pill ask-pill" onClick={onAskCaddy}><SparkleIcon size={18} /> Ask Caddy</button>
+                    <button className="btn-pill log-pill" onClick={() => setLogOpen(true)} aria-label="Caddy Log: note what this shot really did"><NoteIcon size={18} /> Log</button>
+                  </span>
+                }
+                more={<GroupScores round={round} idx={idx} hole={hole} holes={holes} compact />}
               />
             </div>
+          )}
+          {logOpen && (
+            <CaddyLogSheet
+              round={round}
+              course={course}
+              hole={idx + 1}
+              par={hole.par}
+              defaults={{
+                club: chosen?.name ?? advice?.club?.name,
+                plan: farAway ? undefined : planWords(chosen?.name ?? advice?.club?.name, trusted ? plan : undefined, units, Boolean(target)),
+                onTee,
+                shot: pending ?? finished,
+              }}
+              onClose={() => setLogOpen(false)}
+            />
           )}
         </div>
       </div>

@@ -7,6 +7,7 @@ import { useStore } from '../state/store'
 import { Coach } from './Coach'
 import { PracticeGames } from './PracticeGames'
 import { SpeakButton } from './Speak'
+import { logPatterns, TAG_NAMES } from '../domain/caddyLog'
 import { PRE_SHOT_ROUTINE } from '../domain/mental'
 import { PlannerCard, TeePlannerScreen } from './TeePlanner'
 
@@ -63,6 +64,7 @@ export function CaddyHome() {
     asked.current = false
   }, [chat])
   const latest = chat[chat.length - 1]
+  const log = useMemo(() => logPatterns(data.log), [data.log])
   const [coach, setCoach] = useState(false)
   const focusAreas = useMemo(() => plan.focus.map((f) => f.area), [plan])
   const [planner, setPlanner] = useState(false)
@@ -135,6 +137,22 @@ export function CaddyHome() {
       </div>
       <p className="footnote">Answers come from your own rounds, shots and bag, worked out on this phone.</p>
 
+      {log.notes > 0 && (
+        <>
+          <h2 className="group-label">Caddy Log</h2>
+          <section className="card log-card">
+            <p className="body">
+              {log.notes} note{log.notes === 1 ? '' : 's'} from {log.rounds} round{log.rounds === 1 ? '' : 's'}
+              {log.top.length ? `. Most often: ${log.top.slice(0, 3).map((t) => `${TAG_NAMES[t.tag].toLowerCase()} (${t.count})`).join(', ')}.` : '.'}
+            </p>
+            {log.tips.length > 0 ? (
+              <ul className="ask-lines">{log.tips.slice(0, 3).map((t) => <li key={t}>{t}</li>)}</ul>
+            ) : (
+              <p className="footnote flush">A few more notes with the same club and I&rsquo;ll start spotting habits.</p>
+            )}
+          </section>
+        </>
+      )}
       <h2 className="group-label">Mental game</h2>
       <section className="card routine-card">
         <div className="card-head">

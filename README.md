@@ -17,11 +17,25 @@ a scorecard, and your club distances.
 - **Scorecard**: front/back nine card with score symbols, totals, to par, putts,
   fairways and greens in regulation. Past rounds are kept.
 - **Bag**: carry distance per club, used for club advice.
+- **Caddy Log**: tap **Log** under the score on the map (or on the Caddy and
+  Card tabs) to note what a shot really did next to what the caddy planned:
+  one tap for Topped, Fat, Left, Short, Water and so on, plus how far it went
+  and a note. A bad strike tied to a logged GPS shot keeps it out of that
+  club's distance. The caddy reads the log back: habits with each club on the
+  Caddy tab, "last time here" on each hole and in the Game Plan, and "What
+  does my Caddy Log say?" in Ask your caddy.
+- **Your group**: add the people you play with on New Round (or on the Card
+  tab) and keep their scores hole by hole. Their scores never count in your
+  stats or handicap.
+- **Recap card**: a finished round's scorecard has *Share Recap Card*, a
+  picture of your score, a dot per hole, stats, best shot and the group's
+  scores, made on the phone to share or save.
 - **Courses**: edit pars and handicaps, rename nines, check OpenStreetMap for
   hole data (fills only holes you haven't mapped), units, imagery, and
   backup/restore to a file.
 
-Your rounds, maps and bag are stored only on the phone (IndexedDB), and your
+Your rounds, maps, bag, Caddy Log notes and your group's names and scores are
+stored only on the phone (IndexedDB), and your
 live position is never saved. The one exception is shot logging: when you tap
 Log This Shot or Ball's Here, the spot you hit from, where the ball finished
 and where you aimed are kept on the phone (and in backups you save), so the

@@ -680,6 +680,102 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
   .score.compact .stepper { flex-direction: column; align-items: stretch; gap: 2px; }
 }
 
+/* Caddy Log: Ask Caddy and Log side by side under the score */
+.score-actions { display: inline-flex; gap: 8px; min-width: 0; }
+.btn-pill.log-pill { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0 16px; background: var(--gold-tint); color: var(--on-gold); }
+@media (orientation: landscape) and (min-width: 600px) {
+  .score-actions .btn-pill { padding: 0 12px; }
+}
+
+/* The Caddy Log sheet slides up over the page, above the tab bar */
+.log-backdrop {
+  position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.35);
+  display: flex; align-items: flex-end; justify-content: center;
+  animation: log-fade 0.2s ease-out;
+}
+.log-sheet {
+  width: 100%; max-width: 640px; max-height: calc(100% - 24px - env(safe-area-inset-top));
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  background: var(--bg); border-radius: 22px 22px 0 0;
+  padding: 6px 16px calc(20px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 12px;
+  box-shadow: var(--shadow); outline: none;
+  animation: log-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.log-sheet > * { flex-shrink: 0; }
+.log-sheet .grabber { margin: 0 auto 2px; }
+@keyframes log-up { from { transform: translateY(40px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+@keyframes log-fade { from { background: rgba(0, 0, 0, 0); } }
+@media (prefers-reduced-motion: reduce) { .log-backdrop, .log-sheet { animation: none; } }
+/* Unfolded: a centered card instead of a sheet across the whole width. */
+@media (orientation: landscape) and (min-width: 600px) {
+  .log-backdrop { align-items: center; }
+  .log-sheet { max-width: 560px; border-radius: 22px; max-height: calc(100% - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}
+.log-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.close-btn { width: 44px; height: 44px; border-radius: 22px; background: var(--fill); color: var(--secondary); display: grid; place-items: center; }
+.log-last { margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--gold-tint); color: var(--label); font-size: 15px; line-height: 1.35; }
+.log-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.log-field .label { margin-left: 4px; }
+.log-field input {
+  min-height: 44px; border: 0; border-radius: 12px; background: var(--card); padding: 0 14px; color: var(--label);
+}
+.log-field input::placeholder { color: var(--placeholder); }
+.log-field input[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--red-text); }
+.log-row { display: flex; gap: 10px; }
+.log-row .yards { flex: 0 0 104px; }
+.log-row .yards input { text-align: center; font-family: var(--rounded); font-weight: 700; font-size: 20px; }
+.log-row .grow { flex: 1; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag {
+  min-height: 40px; padding: 0 14px; border-radius: 20px; background: var(--card); color: var(--label);
+  font-size: 15px; font-weight: 600; white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  transition: background 0.12s, color 0.12s;
+}
+.tag[aria-pressed='true'] { background: var(--green); color: #fff; box-shadow: none; }
+.tag.tag-good[aria-pressed='true'] { background: var(--gold); color: #03301b; }
+.log-clubs { margin: 0 -16px; padding: 0 16px; }
+.log-clubs .tag { flex: none; }
+.log-saved { min-height: 18px; margin: -4px 0 0 4px; font-size: 13px; font-weight: 600; color: var(--green-text); }
+.log-row-item { align-items: flex-start; padding-top: 8px; padding-bottom: 8px; }
+.log-row-item .stack { gap: 2px; }
+.log-note { color: var(--tertiary); font-style: italic; }
+.icon-btn.subtle { width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; color: var(--secondary); margin: -6px -10px -6px 0; }
+.log-hole { padding-top: 8px; }
+.log-hole-num { display: block; padding: 0 16px; font-size: 13px; font-weight: 700; color: var(--green-text); }
+.log-card { gap: 6px; }
+.log-card .label { display: inline-flex; align-items: center; gap: 6px; color: var(--on-gold); }
+.plan-note.log-note { font-style: normal; color: var(--secondary); }
+.footnote.flush { margin: 0; }
+.btn-tinted svg, .btn-filled svg { flex: none; }
+
+/* Your group: everyone else's score on this hole */
+.group-scores { display: flex; flex-direction: column; gap: 6px; border-top: 0.5px solid var(--separator); padding-top: 10px; }
+.group-scores-head { display: flex; align-items: center; justify-content: space-between; }
+.group-scores-head .label { display: inline-flex; align-items: center; gap: 6px; }
+.text-btn.small-btn { font-size: 15px; font-weight: 600; min-height: 44px; }
+.player-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; }
+.player-name { flex: 1; }
+.player-name > span:first-child { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-row .stepper { flex: none; }
+.player-row .stepper > div { display: flex; align-items: center; gap: 4px; }
+.player-row .round-btn { width: 44px; height: 44px; font-size: 24px; }
+.player-row .stepper .val { font-size: 24px; min-width: 36px; min-height: 44px; font-family: var(--rounded); font-weight: 700; }
+.btn-small.destructive-small { background: var(--red); min-height: 36px; }
+.group-scores .ask-box, .group-setup .ask-box { position: static; margin: 0; }
+.group-setup { padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 10px; }
+.group-names { gap: 6px; }
+.sc .player-col { max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Recap card preview */
+.recap-frame { display: flex; justify-content: center; }
+.recap-img { display: block; height: min(calc(100dvh - 300px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 540px); min-height: 320px; width: auto; max-width: 100%; aspect-ratio: 1080 / 1350; object-fit: contain; border-radius: 22px; box-shadow: var(--shadow); background: #03301b; }
+.recap-img.loading { animation: recap-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes recap-pulse { from { opacity: 0.6; } to { opacity: 1; } }
+a.btn-filled, a.btn-tinted { text-decoration: none; }
+
+.group-scores .ask-box, .group-setup .ask-box { background: var(--fill-light); box-shadow: none; }
 /* Mental game: the breathing and routine coach, full screen over everything. */
 .coach {
   position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto;

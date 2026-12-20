@@ -4,7 +4,12 @@ import type { Course, HoleScore, Round } from '../domain/types'
 import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
 import { useStore } from '../state/store'
-import { CardIcon, ChevronLeft, ChevronRight } from './icons'
+import { CardIcon, ChevronLeft, ChevronRight, NoteIcon, ShareIcon } from './icons'
+import { CaddyLogSheet, LogRow } from './CaddyLog'
+import { GroupScores } from './GroupScores'
+import { RecapCard } from './RecapCard'
+import { deleteRound, playerTotal, roundLog } from '../state/log'
+import { unitShort } from './format'
 import { Debrief } from './Debrief'
 import { SafeBoundary } from './SafeBoundary'
 import { PastRoundCard, RoundHistory } from './RoundHistory'
@@ -15,6 +20,7 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
   const [viewId, setViewId] = useState<string | undefined>()
   const [confirmDelete, setConfirmDelete] = useState<string | undefined>()
   const [confirmFinish, setConfirmFinish] = useState(false)
+  const [recap, setRecap] = useState(false)
   const active = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const shown = data.rounds.find((r) => r.id === viewId) ?? active
   const [pastId, setPastId] = useState<string | undefined>()
@@ -23,6 +29,7 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
   const history = <RoundHistory onOpenApp={(id) => { setPastId(undefined); setViewId(id) }} onOpenPast={setPastId} />
 
   if (imported) return <PastRoundCard past={imported} onBack={() => setPastId(undefined)} />
+  if (recap && shown?.finishedAt) return <RecapCard round={shown} course={courseOf(shown)} onBack={() => setRecap(false)} />
 
   if (!shown) {
     return (
@@ -78,11 +85,17 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
 
       {isActive && course && <CurrentHole round={shown} course={course} />}
 
+      {!isActive && shown.finishedAt && all.holesPlayed > 0 && (
+        <button className="btn-filled" onClick={() => setRecap(true)}><ShareIcon /> Share Recap Card</button>
+      )}
+
       {!isActive && shown.finishedAt && (
         <SafeBoundary message="The debrief couldn\u2019t be worked out for this round. Your scores are fine.">
           <Debrief round={shown} course={course} />
         </SafeBoundary>
       )}
+
+      {!isActive && <RoundLog roundId={shown.id} />}
 
       <Card round={shown} course={course} onHole={isActive ? (i) => update((d) => withRound(d, { ...shown, current: i })) : undefined} />
 
@@ -119,16 +132,12 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
       <div className="group spaced">
         {confirmDelete === shown.id ? (
           <div className="confirm">
-            <p>Delete this round for good?</p>
+            <p>Delete this round for good? Its Caddy Log notes go with it.</p>
             <div className="btn-row">
               <button
                 className="btn-destructive"
                 onClick={() => {
-                  update((d) => ({
-                    ...d,
-                    rounds: d.rounds.filter((r) => r.id !== shown.id),
-                    activeRoundId: d.activeRoundId === shown.id ? undefined : d.activeRoundId,
-                  }))
+                  update((d) => deleteRound(d, shown.id))
                   setViewId(undefined)
                   setConfirmDelete(undefined)
                 }}
@@ -148,6 +157,7 @@ export function ScorecardScreen({ onPlay }: { onPlay?: () => void } = {}) {
 
 function CurrentHole({ round, course }: { round: Round; course: Course }) {
   const { update } = useStore()
+  const [logOpen, setLogOpen] = useState(false)
   const { holes, idx, hole } = holeView(round, course)
   const score = round.scores[idx] ?? {}
   const setScore = (s: HoleScore) => {
@@ -167,12 +177,38 @@ function CurrentHole({ round, course }: { round: Round; course: Course }) {
         <button className="round-btn" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
       </div>
       <ScoreEntry hole={hole} score={score} onChange={setScore} />
+      <button className="btn-tinted" onClick={() => setLogOpen(true)}><NoteIcon /> Caddy Log for This Hole</button>
+      <GroupScores round={round} idx={idx} hole={hole} holes={holes} />
+      {logOpen && <CaddyLogSheet round={round} course={course} hole={idx + 1} par={hole.par} onClose={() => setLogOpen(false)} />}
     </div>
+  )
+}
+
+/** A finished round's Caddy Log, hole by hole. */
+function RoundLog({ roundId }: { roundId: string }) {
+  const { data } = useStore()
+  const notes = roundLog(data, roundId)
+  if (!notes.length) return null
+  const units = data.settings.units
+  const fmt = (y: number) => `${units === 'yards' ? Math.round(y) : Math.round(y * 0.9144)} ${unitShort(units)}`
+  const holes = [...new Set(notes.map((e) => e.hole))].sort((a, b) => a - b)
+  return (
+    <>
+      <h2 className="group-label">Caddy Log · {notes.length} note{notes.length === 1 ? '' : 's'}</h2>
+      {holes.map((h) => (
+        <div key={h} className="group log-hole">
+          <span className="log-hole-num">Hole {h}</span>
+          {notes.filter((e) => e.hole === h).map((e) => <LogRow key={e.id} entry={e} fmt={fmt} />)}
+        </div>
+      ))}
+    </>
   )
 }
 
 function Card({ round, course, onHole }: { round: Round; course?: Course; onHole?: (i: number) => void }) {
   const holes = roundHoles(round, course)
+  const group = round.group ?? []
+  const first = (n: string) => n.split(/\s+/)[0]
   const halves = holes.length > 9 ? [[0, 9], [9, 18]] : [[0, holes.length]]
   return (
     <>
@@ -184,7 +220,10 @@ function Card({ round, course, onHole }: { round: Round; course?: Course; onHole
             <table className="sc">
               <caption>{name}</caption>
               <thead>
-                <tr><th scope="col">Hole</th><th scope="col">Par</th><th scope="col">Score</th><th scope="col">Putts</th></tr>
+                <tr>
+                  <th scope="col">Hole</th><th scope="col">Par</th><th scope="col">{group.length ? 'You' : 'Score'}</th><th scope="col">Putts</th>
+                  {group.map((p) => <th key={p.id} scope="col" className="player-col" title={p.name}>{first(p.name)}</th>)}
+                </tr>
               </thead>
               <tbody>
                 {holes.slice(a, b).map((h, i) => {
@@ -201,12 +240,19 @@ function Card({ round, course, onHole }: { round: Round; course?: Course; onHole
                       <td className="secondary">{h.par}</td>
                       <td>{s.strokes ? <span className={`sn ${scoreName(s.strokes, h.par)}`}>{s.strokes}</span> : ''}</td>
                       <td>{s.putts ?? ''}</td>
+                      {group.map((p) => {
+                        const v = p.strokes[n]
+                        return <td key={p.id} className="player-col">{v ? <span className={`sn ${scoreName(v, h.par)}`}>{v}</span> : ''}</td>
+                      })}
                     </tr>
                   )
                 })}
               </tbody>
               <tfoot>
-                <tr><th scope="row">{hi ? 'In' : 'Out'}</th><td>{t.par}</td><td>{t.strokes || ''}</td><td>{t.putts || ''}</td></tr>
+                <tr>
+                  <th scope="row">{hi ? 'In' : 'Out'}</th><td>{t.par}</td><td>{t.strokes || ''}</td><td>{t.putts || ''}</td>
+                  {group.map((p) => <td key={p.id} className="player-col">{playerTotal(p, a, b).strokes || ''}</td>)}
+                </tr>
               </tfoot>
             </table>
           </div>

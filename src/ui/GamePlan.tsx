@@ -6,6 +6,7 @@ import { planForCourse, planIndex, planMisses } from '../state/plan'
 import { useStore } from '../state/store'
 import { unitShort } from './format'
 import { ChevronLeft } from './icons'
+import { lastTimeHere, lastTimeLine } from '../domain/caddyLog'
 
 const MODE_LABEL: Record<HoleMode, string> = { attack: 'Attack', steady: 'Steady', safe: 'Play safe' }
 
@@ -43,6 +44,18 @@ export function GamePlan({ course, nineOrder, tee, current, onBack, backLabel }:
     // inUnits and u follow units; the plan reads only these parts of data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [course, orderKey, tee, data.bag, data.rounds, index, misses, units],
+  )
+
+  // What you wrote in the Caddy Log the last time you played each hole.
+  const lastTimes = useMemo(
+    () =>
+      plan.holes.map((h) => {
+        const nine = orderKey.split(',').map(Number)[Math.floor(h.index / 9)]
+        const fmt = (y: number) => `${inUnits(y)} ${u}`
+        return nine === undefined ? undefined : lastTimeLine(lastTimeHere(data.log, { courseId: course.id, nine, holeNumber: h.hole.number }, data.activeRoundId), fmt)
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [plan, data.log, course.id, orderKey, data.activeRoundId, units],
   )
 
   const counts = { attack: 0, steady: 0, safe: 0 }
@@ -102,6 +115,7 @@ export function GamePlan({ course, nineOrder, tee, current, onBack, backLabel }:
             </p>
           )}
           {h.mapped && h.notes.map((n, i) => <p key={n} className={i === 0 ? 'plan-note first' : 'plan-note'}>{n}</p>)}
+          {lastTimes[h.index] && <p className="plan-note log-note">{lastTimes[h.index]}</p>}
         </section>
       ))}
     </div>

@@ -70,6 +70,7 @@ export function Backup() {
           (hazards ? `, ${hazards} mapped hazard(s)` : '') +
           (clean.shots.length ? `, ${clean.shots.length} logged shot(s)` : '') +
           (clean.history.length ? `, ${clean.history.length} past round(s)` : '') +
+          (clean.log.length ? `, ${clean.log.length} Caddy Log note(s)` : '') +
           '.' +
           (dropped.length ? ` Skipping damaged parts: ${dropped.join(', ')}.` : ''),
       })
