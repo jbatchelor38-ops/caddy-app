@@ -9,7 +9,7 @@ import { BagScreen } from './ui/BagScreen'
 import { CaddyScreen } from './ui/CaddyScreen'
 import { CoursesScreen } from './ui/CoursesScreen'
 import { HoleScreen } from './ui/HoleScreen'
-import { BagIcon, CardIcon, CloseIcon, FlagIcon, SparkleIcon } from './ui/icons'
+import { BagIcon, CardIcon, CloseIcon, FlagIcon, SparkleIcon, TabsIcon } from './ui/icons'
 import { ScorecardScreen } from './ui/ScorecardScreen'
 
 type Tab = 'hole' | 'caddy' | 'card' | 'bag'
@@ -80,13 +80,13 @@ export default function App() {
         </main>
         {onMap && (
           <button
-            className="tab-mini glass"
+            className={tabsOpen ? 'tab-mini glass circle on' : 'tab-mini glass circle'}
             aria-expanded={tabsOpen}
             aria-controls="main-tabs"
             aria-label={tabsOpen ? 'Hide tabs' : 'Show tabs: Hole, Caddy, Card, Bag'}
             onClick={() => setTabsOpen(!tabsOpen)}
           >
-            {tabsOpen ? <CloseIcon size={18} /> : <><FlagIcon /><span aria-hidden="true">Hole</span></>}
+            {tabsOpen ? <CloseIcon size={18} /> : <TabsIcon />}
           </button>
         )}
         {onMap && tabsOpen && <div className="tab-scrim" onClick={() => setTabsOpen(false)} aria-hidden="true" />}

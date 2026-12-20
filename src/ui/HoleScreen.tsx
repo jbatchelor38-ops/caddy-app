@@ -18,8 +18,8 @@ import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon 
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
 import { newPlayer } from '../state/log'
-import { ShotTracker } from './ShotTracker'
-import { ScoreBar } from './ScoreBar'
+import { useShotTracker } from './ShotTracker'
+import { ScoreChip, ScorePanel, useScoreOpen } from './ScoreBar'
 import { VoiceNoteSheet } from './VoiceNote'
 import { MapView } from './MapView'
 import { ResetCard } from './ResetCard'
@@ -194,6 +194,24 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
   const { advice, farAway, playsLike, plan, hazards, chosen, picked, onTee } = useCaddy(view)
   const noteShot = shotForNote(data, round, idx + 1)
+  const nearGreenNow = Boolean(player && middle && yardsBetween(player, middle) < 40)
+  const score = useScoreOpen(round, idx, nearGreenNow)
+  const scoreChip = <ScoreChip round={round} holes={holes} idx={idx} open={score.open} onToggle={score.toggle} />
+  const tracker = useShotTracker({
+    round,
+    idx,
+    player,
+    gpsOk: Boolean(player && trusted && !fix?.simulated),
+    practice: Boolean(practice),
+    middle,
+    target,
+    club: chosen ?? advice?.club,
+    playsLike: playsLike?.playsLike,
+    onTee,
+    farAway: Boolean(farAway),
+    onVoice: () => setVoiceOpen(true),
+    lead: scoreChip,
+  })
 
   // Look up the height of every tee and green in this round while there's
   // signal: once per round, and again when mapping moves a spot.
@@ -208,7 +226,6 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
   }, [spotsKey, data.settings.useElevation])
   const mapped = Boolean(middle)
   const showYards = mapped && !editing && !(denied && !practice) && !(farAway && player)
-  const toGreen = player && middle ? yardsBetween(player, middle) : undefined
   const u = unitShort(units)
   const cardYards = hole.yards?.[round.tee]
 
@@ -297,6 +314,7 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
         />
 
         <header className="hole-bar glass">
+          <div className="hole-row">
           <button className="nav" disabled={idx === 0} onClick={() => go(idx - 1)} aria-label="Previous hole"><ChevronLeft /></button>
           <div className="hole-title">
             <span className="hole-num">Hole {idx + 1}</span>
@@ -316,9 +334,45 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
             </div>
           )}
           <button className="nav" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
+          </div>
+          {!editing && !(denied && !practice) && mapped && (
+            <div className="hole-sub">
+              {farAway && player && middle && (
+                // Miles from the green isn't a yardage: say how far, without the big numbers.
+                <div className="away" role="status">
+                  <b>{awayText(player, middle, units)}</b>
+                  <span>Yardages show within {units === 'yards' ? `${FAR_AWAY_YARDS} yd` : `${Math.round(FAR_AWAY_YARDS * 0.9144)} m`} of the green.</span>
+                </div>
+              )}
+              {advice && !farAway && (
+                // The caddy's pick, which opens the Caddy tab for the rest.
+                <button type="button" className="advice-line" onClick={onAskCaddy}>
+                  <SparkleIcon size={18} />
+                  <span className="advice-text">
+                    <b>{picked && chosen ? chosen.name : advice.label}</b>
+                    {picked && <span className="secondary"> (your pick)</span>}
+                    <span className="secondary">
+                      {playsLike && !makesNoDifference(playsLike)
+                        ? ` · plays ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)}`
+                        : ''}
+                      {plan && Math.abs(plan.shift) >= 3
+                        ? plan.exact
+                          ? ` · aim ${units === 'yards' ? Math.abs(plan.shift) : Math.round(Math.abs(plan.shift) * 0.9144)} ${plan.shift > 0 ? 'right' : 'left'}`
+                          : ` · favor ${plan.shift > 0 ? 'right' : 'left'}`
+                        : ''}
+                      {hazards.length > 0 ? ` · ${hazards.length} hazard${hazards.length === 1 ? '' : 's'}` : ''}
+                    </span>
+                  </span>
+                  <span className="visually-hidden">. Open the Caddy tab for the plan and hazards.</span>
+                  <ChevronRight size={16} />
+                </button>
+              )}
+            </div>
+          )}
         </header>
 
         <div className="status">
+          {!editing && tracker.status}
           {practice && (
             <button className="pill warn" onClick={() => setPractice(null)}>Practice spot · tap for GPS</button>
           )}
@@ -360,7 +414,6 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
         </div>
 
         <div className="sheet glass">
-          <div className="grabber" aria-hidden="true" />
           {denied && !practice ? (
             <>
               <p><b>Location is off for this app.</b> Yardages need it.</p>
@@ -409,72 +462,28 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
                 setDraft(undefined)
               }}
             />
-          ) : !mapped ? (
-            <>
-              <p className="sheet-msg">This hole isn't mapped yet.</p>
-              <button className="btn-filled" onClick={() => { setEditing(true); setMode(hole.tee ? 'front' : 'tee') }}>
-                Map This Hole
-              </button>
-            </>
           ) : (
             <>
-              {farAway && player && middle && (
-                // Miles from the green isn't a yardage: say how far, without the big numbers.
-                <div className="away" role="status">
-                  <b>{awayText(player, middle, units)}</b>
-                  <span>Yardages show within {units === 'yards' ? `${FAR_AWAY_YARDS} yd` : `${Math.round(FAR_AWAY_YARDS * 0.9144)} m`} of the green.</span>
+              <ResetCard round={round} holes={holes} idx={idx} compact />
+              {score.open && (
+                <ScorePanel
+                  hole={hole}
+                  idx={idx}
+                  score={round.scores[idx] ?? {}}
+                  onChange={setScore}
+                  onCard={onCard}
+                  more={<GroupScores round={round} idx={idx} hole={hole} holes={holes} compact />}
+                />
+              )}
+              {mapped ? tracker.row : (
+                <div className="track-row">
+                  {scoreChip}
+                  <button className="btn-filled ball-btn" onClick={() => { setEditing(true); setMode(hole.tee ? 'front' : 'tee') }}>
+                    Map This Hole
+                  </button>
                 </div>
               )}
-              {advice && !farAway && (
-                // The caddy's pick, which opens the Caddy tab for the rest.
-                <button type="button" className="advice-line" onClick={onAskCaddy}>
-                  <SparkleIcon size={18} />
-                  <span className="advice-text">
-                    <b>{picked && chosen ? chosen.name : advice.label}</b>
-                    {picked && <span className="secondary"> (your pick)</span>}
-                    <span className="secondary">
-                      {playsLike && !makesNoDifference(playsLike)
-                        ? ` · plays ${units === 'yards' ? playsLike.playsLike : Math.round(playsLike.playsLike * 0.9144)}`
-                        : ''}
-                      {plan && Math.abs(plan.shift) >= 3
-                        ? plan.exact
-                          ? ` · aim ${units === 'yards' ? Math.abs(plan.shift) : Math.round(Math.abs(plan.shift) * 0.9144)} ${plan.shift > 0 ? 'right' : 'left'}`
-                          : ` · favor ${plan.shift > 0 ? 'right' : 'left'}`
-                        : ''}
-                      {hazards.length > 0 ? ` · ${hazards.length} hazard${hazards.length === 1 ? '' : 's'}` : ''}
-                    </span>
-                  </span>
-                  <span className="visually-hidden">. Open the Caddy tab for the plan and hazards.</span>
-                  <ChevronRight size={16} />
-                </button>
-              )}
-              <ShotTracker
-                round={round}
-                idx={idx}
-                player={player}
-                gpsOk={Boolean(player && trusted && !fix?.simulated)}
-                practice={Boolean(practice)}
-                middle={middle}
-                target={target}
-                club={chosen ?? advice?.club}
-                playsLike={playsLike?.playsLike}
-                onTee={onTee}
-                onVoice={() => setVoiceOpen(true)}
-              />
             </>
-          )}
-          {!editing && !(denied && !practice) && <ResetCard round={round} holes={holes} idx={idx} compact />}
-          {!editing && !(denied && !practice) && (
-            <ScoreBar
-              round={round}
-              holes={holes}
-              idx={idx}
-              hole={hole}
-              onChange={setScore}
-              nearGreen={toGreen !== undefined && toGreen < 40}
-              onCard={onCard}
-              more={<GroupScores round={round} idx={idx} hole={hole} holes={holes} compact />}
-            />
           )}
           {voiceOpen && (
             <VoiceNoteSheet

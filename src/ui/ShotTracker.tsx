@@ -16,7 +16,7 @@ import { unitShort } from './format'
  * with the caddy's club (change it if you hit another). The mic beside it
  * records a voice note for the Caddy Log.
  */
-export function ShotTracker(props: {
+export function useShotTracker(props: {
   round: Round
   /** Hole in the round, from 0. */
   idx: number
@@ -29,8 +29,12 @@ export function ShotTracker(props: {
   club?: Club
   playsLike?: number
   onTee: boolean
+  /** Miles from the hole: nothing to track. */
+  farAway: boolean
   onVoice: () => void
-}) {
+  /** Shown first in the row (the score). */
+  lead?: ReactNode
+}): { status: ReactNode; row: ReactNode } {
   const { data, update } = useStore()
   const { round, idx, player, gpsOk, middle, target, club } = props
   const units = data.settings.units
@@ -42,13 +46,12 @@ export function ShotTracker(props: {
   const nearGreen = toGreen !== undefined && toGreen < TRACK_MIN_YARDS
   const stillHere = Boolean(pending && player && yardsBetween(pending.from, player) < 5)
   const firstOnHole = !data.shots.some((s) => s.roundId === round.id && s.source === 'app' && s.hole === hole)
-  const anyThisRound = data.shots.some((s) => s.roundId === round.id && s.source === 'app')
   const myPress = press && press.hole === hole && press.roundId === round.id ? press : undefined
   const clubs = data.bag.filter((c) => c.enabled)
   const u = unitShort(units)
 
   // Nothing left to track by the green: just the voice note.
-  const showBall = !(nearGreen && !pending)
+  const showBall = !props.farAway && !(nearGreen && !pending)
   const label = props.onTee && firstOnHole ? 'Tee Off' : 'At My Ball'
 
   const onPress = () => {
@@ -95,48 +98,43 @@ export function ShotTracker(props: {
   let status: ReactNode = null
   if (pending) {
     status = (
-      <div className="track-status" aria-live="polite">
-        <span className="small">
-          {stillHere ? 'Hitting your ' : 'Tracking your '}{clubPicker}
-          {!stillHere && player && gpsOk ? <span className="secondary"> · {displayDistance(pending.from, player, units)} {u} so far</span> : null}
-        </span>
+      <div className="track-pill glass" aria-live="polite">
+        <span>{stillHere ? 'Hitting' : 'Tracking'}</span>
+        {clubPicker}
+        {!stillHere && player && gpsOk ? <span className="secondary">{displayDistance(pending.from, player, units)} {u}</span> : null}
         {myPress?.started === pending.id && <button className="text-btn strong" onClick={undo}>Undo</button>}
       </div>
     )
   } else if (finished) {
     status = (
-      <div className="track-status-wrap">
+      <div className="track-pill glass last">
         <LastShot shot={finished} units={units} />
         {myPress?.finished === finished.id && <button className="text-btn strong" onClick={undo}>Undo</button>}
       </div>
     )
   }
 
-  return (
-    <div className="tracker">
-      {status}
-      <div className="track-row">
-        {showBall && (
-          <button
-            className="btn-filled ball-btn"
-            disabled={!gpsOk || !player || stillHere || (!club && !pending)}
-            onClick={onPress}
-          >
-            <BallIcon size={20} />
-            {!gpsOk || !player ? (props.practice ? 'Needs Real GPS' : 'Waiting for GPS') : label}
-          </button>
-        )}
+  const row = (
+    <div className="track-row">
+      {props.lead}
+      {showBall && (
         <button
-          className={showBall ? 'mic-btn' : 'btn-tinted mic-wide'}
-          onClick={props.onVoice}
-          aria-label={showBall ? 'Voice note for the Caddy Log' : undefined}
+          className="btn-filled ball-btn"
+          disabled={!gpsOk || !player || stillHere || (!club && !pending)}
+          onClick={onPress}
         >
-          <MicIcon size={22} />{!showBall && ' Voice Note'}
+          <BallIcon size={20} />
+          {!gpsOk || !player ? (props.practice ? 'Needs GPS' : 'No GPS') : label}
         </button>
-      </div>
-      {!anyThisRound && showBall && gpsOk && (
-        <p className="footnote">Tap {label} when you're at your ball, before you hit. The caddy measures every shot from there.</p>
       )}
+      <button
+        className={showBall ? 'mic-btn' : 'btn-tinted mic-wide'}
+        onClick={props.onVoice}
+        aria-label={showBall ? 'Voice note for the Caddy Log' : undefined}
+      >
+        <MicIcon size={22} />{!showBall && ' Voice Note'}
+      </button>
     </div>
   )
+  return { status, row }
 }

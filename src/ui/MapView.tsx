@@ -180,7 +180,7 @@ export function MapView(props: MapViewProps) {
         if (props.green.back) bounds.extend(props.green.back)
         m.fitBounds(bounds, {
           bearing: bearingBetween(props.tee, middle),
-          padding: { top: 90, bottom: 60, left: 50, right: 110 },
+          padding: framePadding(m.getContainer()),
           maxZoom: 18.5,
           duration: 600,
         })
@@ -194,6 +194,33 @@ export function MapView(props: MapViewProps) {
     }
     // Camera moves work before tiles finish loading, so frame right away.
     frame()
+    // The hole card and the bottom panel can change size after that (the
+    // caddy's line arrives, the score opens): frame again, unless you've
+    // moved the map yourself since.
+    let moved = false
+    const mine = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) moved = true
+    }
+    m.on('dragstart', mine)
+    m.on('zoomstart', mine)
+    m.on('rotatestart', mine)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
+      if (moved) return
+      clearTimeout(timer)
+      timer = setTimeout(frame, 150)
+    })
+    for (const sel of ['.hole-bar', '.sheet', '.status']) {
+      const el = document.querySelector(sel)
+      if (el) ro?.observe(el)
+    }
+    return () => {
+      ro?.disconnect()
+      clearTimeout(timer)
+      m.off('dragstart', mine)
+      m.off('zoomstart', mine)
+      m.off('rotatestart', mine)
+    }
     // Only reframe when the hole changes or gets its first positions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.holeKey, props.imagery, Boolean(props.tee && middle)])
@@ -335,4 +362,49 @@ const HAZARD_COLOR: maplibregl.ExpressionSpecification = [
 
 function emptyLines(): GeoJSON.FeatureCollection {
   return { type: 'FeatureCollection', features: [] }
+}
+
+/**
+ * Room to leave around the hole so the tee and the green sit in the open
+ * map, not under the hole card, the bottom panel, the buttons or the tab
+ * rail. Measured from the screen, so it fits folded and unfolded alike.
+ */
+function framePadding(map: HTMLElement): { top: number; bottom: number; left: number; right: number } {
+  const c = map.getBoundingClientRect()
+  const pad = { top: 40, bottom: 40, left: 40, right: 40 }
+  const rect = (sel: string) => {
+    const el = document.querySelector(sel)
+    const r = el?.getBoundingClientRect()
+    return r && r.width > 0 && r.height > 0 ? r : undefined
+  }
+  const gap = 18
+  const across = (r: DOMRect) => r.width > c.width * 0.55
+  const bar = rect('.hole-bar')
+  const sheet = rect('.sheet')
+  const tools = rect('.tools')
+  const rail = rect('.tabbar')
+  if (bar && across(bar)) pad.top = Math.max(pad.top, bar.bottom - c.top + gap)
+  // Pills under the hole card (GPS, the shot being tracked).
+  const status = rect('.status')
+  if (status && status.top < c.top + c.height / 3) pad.top = Math.max(pad.top, status.bottom - c.top + 10)
+  if (sheet) {
+    if (across(sheet)) pad.bottom = Math.max(pad.bottom, c.bottom - sheet.top + gap)
+    else pad.right = Math.max(pad.right, c.right - sheet.left + gap)
+  }
+  if (tools && tools.left > c.left + c.width / 2) pad.right = Math.max(pad.right, c.right - tools.left + 8)
+  if (rail && rail.height > rail.width && rail.left < c.left + c.width / 2) pad.left = Math.max(pad.left, rail.right - c.left + gap)
+  // Never squeeze the hole into nothing on a small screen.
+  const maxV = c.height * 0.7
+  const maxH = c.width * 0.7
+  if (pad.top + pad.bottom > maxV) {
+    const k = maxV / (pad.top + pad.bottom)
+    pad.top *= k
+    pad.bottom *= k
+  }
+  if (pad.left + pad.right > maxH) {
+    const k = maxH / (pad.left + pad.right)
+    pad.left *= k
+    pad.right *= k
+  }
+  return pad
 }
