@@ -21,7 +21,7 @@ const TABS: [Tab, string, ReactNode][] = [
 ]
 
 export default function App() {
-  const { data, ready, storageError } = useStore()
+  const { data, ready, storageError, notice, dismissNotice } = useStore()
   const [tab, setTab] = useState<Tab>('hole')
   const [courses, setCourses] = useState(false)
   // A course to open straight away, from New Round's Find button.
@@ -51,6 +51,12 @@ export default function App() {
     >
       <div className={onMap ? 'app on-map' : 'app'}>
         {storageError && <div className="banner warn" role="alert">{storageError}</div>}
+        {notice && !storageError && !updateReady && (
+          <div className="banner" role="status">
+            <span>{notice}</span>
+            <button className="btn-small" onClick={dismissNotice}>OK</button>
+          </div>
+        )}
         {updateReady && (
           <div className="banner">
             <span>A new version is ready.</span>
