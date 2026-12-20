@@ -53,8 +53,14 @@
    * outer screen, iOS draws its status (time, location, Wi-Fi) as a pill
    * there, over the page. About 82 x 165 points.
    */
-  --corner-clear: 92px;
-  --corner-clear-h: 176px;
+  /*
+   * Newer iOS moved the pill to the top and reports it as a safe area, so the
+   * corner only needs clearing when the top inset is zero. --no-inset is 1px
+   * with no inset and 0 with one.
+   */
+  --no-inset: max(0px, calc(1px - env(safe-area-inset-top, 0px) * 1000));
+  --corner-clear: calc(var(--no-inset) * 92);
+  --corner-clear-h: calc(var(--no-inset) * 176);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   font-size: 17px;
   color: var(--label);
@@ -157,7 +163,7 @@ input, select { font-size: 17px; }
 /* New Round: the date and title on the left, the tee shot picture beside them. */
 .head-art-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .head-art-text { display: flex; flex-direction: column; gap: 10px; flex: none; }
-.head-art { flex: 0 1 150px; min-width: 0; max-width: 150px; height: auto; aspect-ratio: 150 / 78; object-fit: cover; border-radius: 12px; margin-top: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.head-art { flex: 1 1 150px; min-width: 0; max-width: 300px; height: auto; aspect-ratio: 150 / 78; object-fit: cover; border-radius: 12px; margin-top: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 /* Too narrow to show it well beside the title: leave it out. */
 @media (max-width: 380px) { .head-art { display: none; } }
 .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
@@ -216,7 +222,7 @@ input, select { font-size: 17px; }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; border-radius: 12px; background: var(--fill); }
 .segmented button { min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--label); }
 .segmented.compact { flex: none; width: 204px; }
-.segmented.head-seg { width: 100%; max-width: 360px; }
+.segmented.head-seg { width: 100%; }
 /* A row of small facts under a page title, and the page's button on the right. */
 .head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
@@ -276,7 +282,7 @@ input, select { font-size: 17px; }
 .hole-num { font-size: 19px; font-weight: 700; line-height: 1.1; }
 .hole-meta { font-size: 13px; font-weight: 500; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 8px; }
 .status {
-  position: absolute; z-index: 4; top: calc(78px + env(safe-area-inset-top)); left: 14px; right: calc(var(--corner-clear) + env(safe-area-inset-right));
+  position: absolute; z-index: 4; top: calc(78px + env(safe-area-inset-top)); left: 14px; right: calc(max(var(--corner-clear), 66px) + env(safe-area-inset-right));
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
 }
 .pill {
@@ -286,7 +292,7 @@ input, select { font-size: 17px; }
 }
 .pill.warn { background: rgba(201, 52, 0, 0.88); }
 .pill.accent { background: var(--green); }
-.tools { position: absolute; z-index: 4; right: calc(14px + env(safe-area-inset-right)); top: calc(var(--corner-clear-h) + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 10px; }
+.tools { position: absolute; z-index: 4; right: calc(14px + env(safe-area-inset-right)); top: calc(max(var(--corner-clear-h), 80px) + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 10px; }
 .sheet {
   position: absolute; z-index: 6; left: 10px; right: 10px;
   bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 10px + env(safe-area-inset-bottom));
@@ -347,7 +353,7 @@ input, select { font-size: 17px; }
 /* The credit stays folded into its (i) button until tapped, so it never covers the hole. */
 .maplibregl-compact-show:not(:focus-within) .maplibregl-ctrl-attrib-inner { display: none; }
 .maplibregl-compact-show:not(:focus-within) { padding: 0 !important; background: none !important; }
-.app.on-map .maplibregl-ctrl-bottom-right { bottom: auto; top: calc(var(--corner-clear-h) + 108px + env(safe-area-inset-top)); right: 4px; }
+.app.on-map .maplibregl-ctrl-bottom-right { bottom: auto; top: calc(max(var(--corner-clear-h), 80px) + 108px + env(safe-area-inset-top)); right: 4px; }
 
 /* Caddy */
 .hero-card { gap: 8px; }
