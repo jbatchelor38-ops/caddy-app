@@ -679,3 +679,78 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
   /* The panel is narrow: labels go above the steppers. */
   .score.compact .stepper { flex-direction: column; align-items: stretch; gap: 2px; }
 }
+
+/* Mental game: the breathing and routine coach, full screen over everything. */
+.coach {
+  position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto;
+  padding: calc(8px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column;
+}
+.coach-bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding-right: var(--corner-clear); }
+.coach-voice { font-size: 15px; font-weight: 600; }
+.coach-voice[aria-pressed='false'] { color: var(--secondary); }
+.coach-body { flex: 1; width: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 16px; padding-top: 12px; }
+.coach-body .eyebrow { text-align: center; margin: 0; }
+.coach-cue { margin: 0; text-align: center; font-family: var(--rounded); font-size: 30px; font-weight: 800; color: var(--green-text); }
+.coach-tip { margin: 0; font-size: 17px; line-height: 1.45; text-align: center; }
+.coach-sub { margin: 0; font-size: 14px; line-height: 1.4; text-align: center; }
+.breath { position: relative; width: min(64vw, 260px); aspect-ratio: 1; margin: 8px auto; display: grid; place-items: center; }
+.breath::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px dashed var(--gold); opacity: 0.6; }
+.breath-ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #2c7a50, var(--green) 70%);
+  box-shadow: 0 0 0 6px var(--gold-tint), var(--shadow);
+  transform: scale(0.5); transition-property: transform; transition-timing-function: ease-in-out;
+}
+.breath-ring.big { transform: scale(1); }
+.breath-count { position: relative; font-family: var(--rounded); font-size: 44px; font-weight: 800; color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .breath-ring, .breath-ring.big { transition: none; transform: scale(0.8); }
+}
+.routine-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.routine-steps li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: var(--card); color: var(--secondary); }
+.routine-steps li.now { color: var(--label); box-shadow: inset 0 0 0 2px var(--gold); }
+.routine-steps li.done { opacity: 0.6; }
+.routine-steps b { font-size: 17px; }
+.routine-how { font-size: 15px; line-height: 1.4; margin-top: 4px; }
+.routine-num {
+  flex: none; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center;
+  background: var(--fill); font-family: var(--rounded); font-weight: 700; font-size: 15px;
+}
+.routine-steps li.now .routine-num { background: var(--gold); color: #03301b; }
+.routine-bar { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.routine-bar > div { height: 100%; background: var(--gold); transition: width 0.2s linear; }
+.routine-card { gap: 10px; }
+.routine-card .card-title { margin: 0; font-size: 18px; }
+.routine-mini { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; font-weight: 600; }
+.link-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
+.link-row .plan-link { align-self: auto; }
+
+/* After a bad hole: the reset tip. */
+.reset-card { flex-direction: row; align-items: center; gap: 10px; box-shadow: inset 4px 0 0 var(--gold); }
+.reset-card.compact { display: flex; padding: 8px 10px 8px 12px; border-radius: 14px; background: var(--gold-tint); }
+.reset-text { flex: 1; min-width: 0; font-size: 15px; line-height: 1.35; }
+.reset-card.compact .reset-text { font-size: 14px; color: var(--label); }
+.reset-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.reset-x { width: 36px; height: 44px; display: grid; place-items: center; color: var(--secondary); }
+
+/* Practice games */
+.game-card { gap: 10px; padding-top: 12px; }
+.game-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; width: 100%; min-height: 44px; }
+.game-head .card-title { margin: 0; font-size: 18px; }
+.game-area { font-size: 12px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--on-gold); }
+.game-beat { font-family: var(--rounded); font-size: 15px; color: var(--secondary); white-space: nowrap; }
+.game-beat b { font-size: 28px; font-weight: 800; color: var(--green-text); }
+.game-body { display: flex; flex-direction: column; gap: 10px; }
+.game-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--secondary); }
+.game-stats b { color: var(--label); font-family: var(--rounded); }
+.game-bars { display: flex; align-items: flex-end; gap: 4px; height: 40px; }
+.game-bars i { flex: 1; max-width: 22px; border-radius: 4px 4px 2px 2px; background: var(--green-tint); }
+.game-bars i.best { background: var(--gold); }
+.game-entry { display: flex; align-items: center; gap: 8px; }
+.game-entry .btn-filled { flex: 1; min-width: 120px; margin-left: 6px; }
+.game-val { font-family: var(--rounded); font-size: 32px; font-weight: 800; min-width: 64px; text-align: center; }
+.game-val small { font-size: 15px; font-weight: 600; color: var(--secondary); }
+.game-val.empty { color: var(--placeholder); }
+.game-msg { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--gold-tint); font-size: 15px; line-height: 1.35; }
+.more-games { align-self: flex-start; font-size: 15px; margin-left: 8px; }

@@ -40,6 +40,7 @@ export function userDataSignature(data: AppData): string {
   const parts: unknown[] = [maps, bag, rounds]
   if (shots.length || history.length) parts.push(shots, history)
   if (extras.length) parts.push(extras)
+  if (data.practice.length) parts.push(data.practice.map((p) => p.id))
   return hash(JSON.stringify(parts))
 }
 
@@ -49,7 +50,7 @@ export function hasUserData(data: AppData): boolean {
     c.nines.some((n) => n.holes.some((h) => h.tee || h.green.front || h.green.middle || h.green.back || h.fairway || h.hazards?.length)),
   )
   const sameBag = JSON.stringify(data.bag.map((c) => [c.name, c.carry])) === JSON.stringify(defaultBag().map((c) => [c.name, c.carry]))
-  return mapped || !sameBag || data.rounds.some((r) => r.finishedAt) || data.shots.length > 0 || data.history.length > 0
+  return mapped || !sameBag || data.rounds.some((r) => r.finishedAt) || data.shots.length > 0 || data.history.length > 0 || data.practice.length > 0
 }
 
 /** Whether to show the "save a backup" reminder. */
