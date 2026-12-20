@@ -1006,3 +1006,15 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 .hole-dist i { font-style: normal; font-weight: 500; font-size: 0.85em; margin-right: 2px; color: var(--tertiary); }
 .app.on-map .tabbar.minimizable.open { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow); }
 .tab-scrim { background: rgba(0, 0, 0, 0.3); }
+
+/*
+ * The app fills the whole screen however the phone was turned. In a Home
+ * Screen app, iOS can leave 100% height a status bar short after the iPhone
+ * Duo unfolds sideways, which showed as a black band across the top.
+ */
+.app { position: fixed; inset: 0; height: auto; }
+.map-wrap { top: 0; bottom: 0; }
+@media (orientation: landscape) and (min-width: 600px) {
+  /* The map credits sit in the corner under the panel, not floating mid-map. */
+  .app.on-map .maplibregl-ctrl-bottom-right { top: auto; right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); }
+}
