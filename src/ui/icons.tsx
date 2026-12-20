@@ -75,3 +75,6 @@ export const BallIcon = ({ size = 22 }: { size?: number }) => (
 export const PlayIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...base} width={size} height={size}><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>
 )
+export const TabsIcon = ({ size = 20 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></svg>
+)
