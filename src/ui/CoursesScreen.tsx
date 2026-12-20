@@ -8,6 +8,7 @@ import { withCourse } from '../state/helpers'
 import { lastSaved, saveCourseMaps } from '../platform/offlineMaps'
 import { prefetchHoleHeights } from '../state/useCaddy'
 import { Backup } from './Backup'
+import { VoiceSettings } from './VoiceSettings'
 import { ChevronLeft, ChevronRight } from './icons'
 
 export function CoursesScreen({ onBack }: { onBack: () => void }) {
@@ -116,6 +117,8 @@ export function CoursesScreen({ onBack }: { onBack: () => void }) {
         the tees, greens and targets it looks up and, for slope, where you're standing to about 10 m. Your
         own spots are never saved.
       </p>
+
+      <VoiceSettings />
 
       <span className="group-label">Backup</span>
       <p className="footnote">
