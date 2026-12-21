@@ -7,11 +7,16 @@ import { useStore } from '../state/store'
 import { BackupNudge } from './Backup'
 import { ChevronRight } from './icons'
 import { CarrySuggestions, ClubShots, MyGameScreen } from './MyGame'
-import { GappingScreen } from './Gapping'
+import { ClubFinder, GappingScreen } from './Gapping'
+import { gapReport } from '../domain/gapping'
 import { StatsScreen } from './StatsScreen'
 
 /** Fewer good shots than this and a club's tracked average isn't shown. */
 const MIN_FOR_AVERAGE = 3
+
+const SG_SHORT = { offTee: 'driving', approach: 'approaches', shortGame: 'short game', putting: 'putting' } as const
+
+const plusIndex = (v: number) => (v < 0 ? `+${(-v).toFixed(1)}` : v.toFixed(1))
 
 const AXIS_MIN = 30
 const AXIS_MAX = 280
@@ -39,6 +44,19 @@ export function BagScreen() {
     return st && st.count >= MIN_FOR_AVERAGE ? st : undefined
   }
   const anyMine = shown.some((c) => mine(c))
+  // The headline numbers, so the card says something before it's opened.
+  const index = game.tracking.handicap.index
+  const girPct = game.greens.tracked ? Math.round((game.greens.hit / game.greens.tracked) * 100) : undefined
+  const weakest = game.tracking.sg.weakest
+  const workOn = weakest ? `Most strokes to gain: ${SG_SHORT[weakest]}` : ''
+  const glanceSpoken = [
+    index !== undefined ? `Handicap ${plusIndex(index)}` : 'No handicap yet',
+    game.scoring.average !== undefined ? `average score ${game.scoring.average}` : '',
+    girPct !== undefined ? `${girPct}% greens` : '',
+    game.scoring.puttsPerRound !== undefined ? `${game.scoring.puttsPerRound} putts a round` : '',
+    workOn,
+  ].filter(Boolean).join(', ')
+  const gaps = useMemo(() => gapReport(data.bag, game.stats, false), [data.bag, game.stats])
   const [gapping, setGapping] = useState(false)
   const [page, setPage] = useState<'game' | 'stats'>()
   const open = data.bag.find((c) => c.id === openClub)
@@ -87,15 +105,21 @@ export function BagScreen() {
       </header>
       {!editing && <BackupNudge />}
       {!editing && (
-        <div className="group">
-          <button className="row-item link" onClick={() => setPage('game')}>
+        <button className="group feature-card" onClick={() => setPage('game')} aria-label={`Scoring and Handicap. ${glanceSpoken}. Open.`}>
+          <span className="feature-head">
             <span className="stack">
-              <span>Scoring &amp; Handicap</span>
-              <span className="secondary small">Handicap, strokes gained, stats and trends</span>
+              <span className="feature-title">Scoring &amp; Handicap</span>
+              <span className="secondary small">{workOn || 'Handicap, strokes gained, stats and trends'}</span>
             </span>
             <ChevronRight size={16} />
-          </button>
-        </div>
+          </span>
+          <span className="tiles" aria-hidden="true">
+            <span className="tile mine"><span>Handicap</span><b>{index !== undefined ? plusIndex(index) : '–'}</b></span>
+            <span className="tile"><span>Avg score</span><b>{game.scoring.average ?? '–'}</b></span>
+            <span className="tile"><span>GIR</span><b>{girPct !== undefined ? `${girPct}%` : '–'}</b></span>
+            <span className="tile"><span>Putts/rd</span><b>{game.scoring.puttsPerRound ?? '–'}</b></span>
+          </span>
+        </button>
       )}
       {!editing && <span className="group-label">My Bag · carry in the air, normal swing</span>}
 
@@ -163,12 +187,30 @@ export function BagScreen() {
 
       {!editing && <CarrySuggestions game={game} onOpenClub={setOpenClub} />}
 
-      <div className="group spaced">
-        <button className="row-item link" onClick={() => setGapping(true)}>
-          <span>Club Gapping</span>
-          <ChevronRight size={16} />
+      {!editing && (
+        <button
+          className="group feature-card spaced"
+          onClick={() => setGapping(true)}
+          aria-label={`Club Gapping. ${gaps.count} clubs${gaps.averageGap ? `, average gap ${gaps.averageGap} yards` : ''}, ${gaps.issues.length} to look at${gaps.issues[0] ? `: ${gaps.issues[0].title}` : ''}. Open.`}
+        >
+          <span className="feature-head">
+            <span className="stack">
+              <span className="feature-title">Club Gapping</span>
+              <span className="secondary small">
+                {gaps.clubs.length < 2 ? 'Add carries to see your gaps' : gaps.issues[0] ? gaps.issues[0].title : 'Nicely spread, no holes or doubles'}
+              </span>
+            </span>
+            <ChevronRight size={16} />
+          </span>
+          <span className="tiles three" aria-hidden="true">
+            <span className="tile"><span>Clubs</span><b>{gaps.count}</b></span>
+            <span className="tile"><span>Avg gap</span><b>{gaps.averageGap ?? '–'}</b></span>
+            <span className={gaps.issues.length ? 'tile weakest' : 'tile'}><span>To look at</span><b>{gaps.issues.length}</b></span>
+          </span>
         </button>
-      </div>
+      )}
+
+      {!editing && <ClubFinder clubs={gaps.clubs} />}
     </div>
   )
 }
