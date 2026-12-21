@@ -1122,6 +1122,47 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
   .status { left: var(--dock-left); right: 160px; top: calc(14px + env(safe-area-inset-top)); }
 }
 
+/*
+ * Unfolded, like the outer screen: the tabs and map tools wait behind one
+ * menu button centered under the status pill. iOS reports the pill's strip
+ * as a right safe area here too, so the right side ignores it: the buttons
+ * line up under the pill and the action row reaches the edge.
+ */
+@media (orientation: landscape) and (min-width: 600px) {
+  .app.on-map {
+    --tool-right: 21px;
+    --tool-top: calc(118px + env(safe-area-inset-top));
+    --dock-left: calc(12px + env(safe-area-inset-left));
+  }
+  .app.on-map .tabbar.minimizable { display: none; }
+  .app.on-map .tabbar.minimizable.open { display: grid; z-index: 22; }
+  .tab-mini { display: inline-flex; position: fixed; z-index: 22; right: var(--tool-right); top: var(--tool-top); }
+  .tab-scrim { display: block; position: fixed; inset: 0; z-index: 21; }
+  .app.on-map .tools { right: var(--tool-right); top: calc(var(--tool-top) + 54px); }
+  .app.on-map .maplibregl-ctrl-bottom-right { right: calc(var(--tool-right) - 10px); top: calc(var(--tool-top) + 162px); }
+  .app.on-map .sheet { right: 12px; }
+  .app.on-map:not(.menu-open) .tools.tuck,
+  .app.on-map:not(.menu-open):has(.tools.tuck) .maplibregl-ctrl-bottom-right { display: none; }
+  .app.on-map.menu-open .tools, .app.on-map.menu-open .maplibregl-ctrl-bottom-right { z-index: 23; }
+}
+
+/*
+ * Unfolded, the score panel is wide and short: a narrower hole card leaves
+ * it more room, and each stat puts its name beside its buttons instead of
+ * on a line above them.
+ */
+@media (orientation: landscape) and (min-width: 600px) {
+  .app.on-map { --card-w: min(360px, 40vw); }
+  .app.on-map .sheet .score-panel { gap: 2px; padding-top: 2px; }
+  .app.on-map .sheet .field-block { flex-direction: row; align-items: center; gap: 12px; }
+  .app.on-map .sheet .field-block > .label { flex: none; width: 92px; line-height: 1.15; }
+  .app.on-map .sheet .field-block .segmented { flex: 1; min-width: 0; }
+  .app.on-map .sheet .score-row.single { display: flex; }
+  .app.on-map .sheet .score-row.single .stepper { flex-direction: row; align-items: center; gap: 12px; }
+  .app.on-map .sheet .score-row.single .stepper > .label { flex: none; width: 92px; }
+  .app.on-map .sheet .score.compact { gap: 6px; }
+}
+
 /* The round's scorecard, laid out like a paper card: holes across, rows for par, score, putts and the group. */
 .card-grid { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 /*
