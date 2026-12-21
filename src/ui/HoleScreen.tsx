@@ -86,8 +86,8 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   return (
     <>
     {/* Sunset over a green: the whole New Round screen sits on it. Decoration only. */}
-    <div className="photo-bg" aria-hidden="true" />
-    <div className="page photo-page">
+    <div className="photo-bg bg-play" aria-hidden="true" />
+    <div className="page photo-scope">
       <header className="page-head">
         <div className="stack">
           <span className="brand-line">
