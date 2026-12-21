@@ -157,7 +157,7 @@ export function PastRoundCard({ past, onBack }: { past: PastRound; onBack: () =>
 
       {halves.map(([a, b], hi) => (
         <div key={a} className="group table-wrap">
-          <table className="sc across">
+          <table className="sc across card-grid">
             <caption>{n > 9 ? (hi ? 'Back nine' : 'Front nine') : 'Nine holes'}</caption>
             <tbody>
               <tr className="head">
