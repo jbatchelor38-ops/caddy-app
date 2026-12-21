@@ -378,21 +378,23 @@ function framePadding(map: HTMLElement): { top: number; bottom: number; left: nu
     return r && r.width > 0 && r.height > 0 ? r : undefined
   }
   const gap = 18
-  const across = (r: DOMRect) => r.width > c.width * 0.55
-  const bar = rect('.hole-bar')
-  const sheet = rect('.sheet')
-  const tools = rect('.tools')
-  const rail = rect('.tabbar')
-  if (bar && across(bar)) pad.top = Math.max(pad.top, bar.bottom - c.top + gap)
-  // Pills under the hole card (GPS, the shot being tracked).
+  // Each panel or button group over the map takes room from the side it sits on.
+  const room = (r: DOMRect | undefined, extra = gap) => {
+    if (!r) return
+    const wide = r.width > c.width * 0.3
+    if (wide && r.top < c.top + c.height * 0.3) pad.top = Math.max(pad.top, r.bottom - c.top + extra)
+    else if (wide && r.bottom > c.bottom - c.height * 0.3) pad.bottom = Math.max(pad.bottom, c.bottom - r.top + extra)
+    else if (r.left > c.left + c.width / 2) pad.right = Math.max(pad.right, c.right - r.left + extra)
+    else if (r.right < c.left + c.width / 2) pad.left = Math.max(pad.left, r.right - c.left + extra)
+  }
+  room(rect('.hole-bar'))
+  room(rect('.sheet'))
+  room(rect('.tools'), 8)
+  // Pills under the hole card (GPS, the shot being tracked) count only near the top.
   const status = rect('.status')
   if (status && status.top < c.top + c.height / 3) pad.top = Math.max(pad.top, status.bottom - c.top + 10)
-  if (sheet) {
-    if (across(sheet)) pad.bottom = Math.max(pad.bottom, c.bottom - sheet.top + gap)
-    else pad.right = Math.max(pad.right, c.right - sheet.left + gap)
-  }
-  if (tools && tools.left > c.left + c.width / 2) pad.right = Math.max(pad.right, c.right - tools.left + 8)
-  if (rail && rail.height > rail.width && rail.left < c.left + c.width / 2) pad.left = Math.max(pad.left, rail.right - c.left + gap)
+  const rail = rect('.tabbar')
+  if (rail && rail.height > rail.width) room(rail)
   // Never squeeze the hole into nothing on a small screen.
   const maxV = c.height * 0.7
   const maxH = c.width * 0.7

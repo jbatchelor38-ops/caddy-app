@@ -140,6 +140,7 @@ function cleanNine(n: Nine): Nine {
 }
 
 const FAIRWAYS = ['hit', 'left', 'right', 'short', 'long'] as const
+const GREENS = ['hit', 'short', 'long'] as const
 
 /**
  * One hole of a saved round: the values the stats use are checked and any
@@ -147,12 +148,14 @@ const FAIRWAYS = ['hit', 'left', 'right', 'short', 'long'] as const
  */
 function cleanScore(v: unknown): HoleScore {
   if (!isObj(v)) return {}
-  const { strokes, putts, fairway, penalties, firstPutt, upDown, ...rest } = v
+  const { strokes, putts, fairway, green, penalties, firstPutt, upDown, ...rest } = v
   const s: HoleScore = { ...rest }
   if (inRange(strokes, 1, 30) && Number.isInteger(strokes)) s.strokes = strokes
   if (inRange(putts, 0, 30) && Number.isInteger(putts) && (s.strokes === undefined || putts <= s.strokes)) s.putts = putts
   const fw = FAIRWAYS.find((f) => f === fairway)
   if (fw) s.fairway = fw
+  const gr = GREENS.find((g) => g === green)
+  if (gr) s.green = gr
   if (inRange(penalties, 0, 20) && Number.isInteger(penalties)) s.penalties = penalties
   if (inRange(firstPutt, 0, 200)) s.firstPutt = firstPutt
   if (typeof upDown === 'boolean') s.upDown = upDown
