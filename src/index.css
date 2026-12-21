@@ -997,6 +997,10 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
   .app.on-map .sheet { left: 10px; right: 10px; bottom: calc(var(--tabbar-gap) + env(safe-area-inset-bottom)); max-height: 62%; padding: 12px 16px 12px; }
   .app.on-map .tabbar.minimizable.open { bottom: calc(var(--tabbar-gap) + env(safe-area-inset-bottom)); }
   .app.on-map .banner { bottom: auto; top: calc(140px + env(safe-area-inset-top)); left: 10px; right: calc(var(--corner-clear) + 10px); }
+  /* On a mapped hole, the practice spot, mapping and (i) buttons wait behind the menu button. */
+  .app.on-map:not(.menu-open) .tools.tuck,
+  .app.on-map:not(.menu-open):has(.tools.tuck) .maplibregl-ctrl-bottom-right { display: none; }
+  .app.on-map.menu-open .tools, .app.on-map.menu-open .maplibregl-ctrl-bottom-right { z-index: 23; }
 }
 @media (orientation: landscape) and (min-width: 600px) {
   .hole-bar { height: auto; }

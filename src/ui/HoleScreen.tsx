@@ -30,12 +30,18 @@ type TapMode = 'target' | 'practice' | 'hazard' | EditPoint
 
 const screenAwake = createScreenAwake()
 
-export function HoleScreen({ onAskCaddy, onCourses, onCard }: { onAskCaddy: () => void; onCourses: (courseId?: string) => void; onCard: () => void }) {
+export function HoleScreen({ onAskCaddy, onCourses, onCard, onMenuClose }: {
+  onAskCaddy: () => void
+  onCourses: (courseId?: string) => void
+  onCard: () => void
+  /** Closes the menu that the map tools hide behind on an upright phone. */
+  onMenuClose?: () => void
+}) {
   const { data } = useStore()
   const round = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const course = round && data.courses.find((c) => c.id === round.courseId)
   if (!round || !course) return <StartRound onCourses={onCourses} />
-  return <HoleView round={round} course={course} onAskCaddy={onAskCaddy} onCard={onCard} />
+  return <HoleView round={round} course={course} onAskCaddy={onAskCaddy} onCard={onCard} onMenuClose={onMenuClose} />
 }
 
 function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
@@ -153,7 +159,13 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   )
 }
 
-function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course: Course; onAskCaddy: () => void; onCard: () => void }) {
+function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
+  round: Round
+  course: Course
+  onAskCaddy: () => void
+  onCard: () => void
+  onMenuClose?: () => void
+}) {
   const { data, update } = useStore()
   const { loc, target, setTarget } = useLive()
   const { fix, quality, error, denied, retry, practice, setPractice } = loc
@@ -388,10 +400,14 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
           )}
         </div>
 
-        <div className="tools">
+        {/* On a mapped hole these tuck behind the menu button (upright phone): rarely needed mid-round. */}
+        <div className={mapped && !editing && mode !== 'practice' ? 'tools tuck' : 'tools'}>
           <button
             className={mode === 'practice' ? 'glass circle on' : 'glass circle'}
-            onClick={() => setMode(mode === 'practice' ? 'target' : 'practice')}
+            onClick={() => {
+              setMode(mode === 'practice' ? 'target' : 'practice')
+              onMenuClose?.()
+            }}
             aria-label="Practice spot: pretend you're standing somewhere"
             aria-pressed={mode === 'practice'}
           ><PinIcon /></button>
@@ -401,6 +417,7 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
               setEditing(!editing)
               setDraft(undefined)
               setMode(editing ? 'target' : mapped ? 'target' : hole.tee ? 'front' : 'tee')
+              onMenuClose?.()
             }}
             aria-label="Map this hole"
             aria-pressed={editing}

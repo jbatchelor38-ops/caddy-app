@@ -52,7 +52,7 @@ export default function App() {
       active={inRound}
       center={data.settings.useWind || data.settings.useTemperature ? live?.course.center : undefined}
     >
-      <div className={onMap ? 'app on-map' : 'app'}>
+      <div className={onMap ? (tabsOpen ? 'app on-map menu-open' : 'app on-map') : 'app'}>
         {storageError && <div className="banner warn" role="alert">{storageError}</div>}
         {notice && !storageError && !updateReady && (
           <div className="banner" role="status">
@@ -71,7 +71,7 @@ export default function App() {
             <CoursesScreen key={courseToOpen ?? ''} initialOpen={courseToOpen} onBack={() => setCourses(false)} />
           ) : (
             <>
-              {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={openCourses} onCard={() => go('card')} />}
+              {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={openCourses} onCard={() => go('card')} onMenuClose={() => setTabsOpen(false)} />}
               {tab === 'caddy' && <CaddyScreen onCourses={() => openCourses()} />}
               {tab === 'card' && <ScorecardScreen onPlay={() => go('hole')} onCourses={() => openCourses()} />}
               {tab === 'bag' && <BagScreen />}
@@ -83,7 +83,7 @@ export default function App() {
             className={tabsOpen ? 'tab-mini glass circle on' : 'tab-mini glass circle'}
             aria-expanded={tabsOpen}
             aria-controls="main-tabs"
-            aria-label={tabsOpen ? 'Hide tabs' : 'Show tabs: Hole, Caddy, Card, Game'}
+            aria-label={tabsOpen ? 'Close menu' : 'Menu: tabs and map tools'}
             onClick={() => setTabsOpen(!tabsOpen)}
           >
             {tabsOpen ? <CloseIcon size={18} /> : <TabsIcon />}
