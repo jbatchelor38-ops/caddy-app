@@ -46,6 +46,7 @@ export default function App() {
     setTabsOpen(false)
   }
   const onMap = tab === 'hole' && inRound && !courses
+  const photoTab = !courses && tab !== 'hole'
 
   return (
     <LiveProvider
@@ -66,7 +67,9 @@ export default function App() {
             <button className="btn-small" onClick={applyUpdate}>Update{data.activeRoundId ? ' (scores are kept)' : ''}</button>
           </div>
         )}
-        <main>
+        {/* The non-map tabs each sit on their own course photo. */}
+        {photoTab && <div className={`photo-bg bg-${tab}`} aria-hidden="true" />}
+        <main className={photoTab ? 'photo-scope' : undefined}>
           {courses ? (
             <CoursesScreen key={courseToOpen ?? ''} initialOpen={courseToOpen} onBack={() => setCourses(false)} />
           ) : (

@@ -170,12 +170,78 @@ input, select { font-size: 1rem; }
   display: flex; flex-direction: column; gap: 10px;
 }
 .large-title { margin: 0; font-size: min(2rem, 46px); font-weight: 700; letter-spacing: 0.3px; line-height: 1.1; }
-/* New Round: the date and title on the left, the tee shot picture beside them. */
-.head-art-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.head-art-text { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; }
-.head-art { flex: 1 1 150px; min-width: 96px; max-width: 300px; height: auto; aspect-ratio: 150 / 78; object-fit: cover; border-radius: 12px; margin-top: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
-/* Too narrow to show it well beside the title: leave it out. */
-@media (max-width: 380px) { .head-art { display: none; } }
+/*
+ * New Round and the Caddy, Card and Game tabs sit on course photos. Inside
+ * .photo-scope the dark palette (white text) applies whatever the appearance,
+ * and lists and cards become smoky glass so the photo shows through. A dark
+ * scrim keeps text readable over the bright sky.
+ */
+.photo-bg {
+  --scrim: linear-gradient(180deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.18) 28%, rgba(0, 0, 0, 0.22) 55%, rgba(0, 0, 0, 0.5) 100%);
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: var(--scrim), var(--photo) center 30% / cover no-repeat, #0c2a17;
+}
+.bg-play { --photo: url('/bg-play.webp'); }
+.bg-caddy { --photo: url('/bg-caddy.webp'); }
+.bg-card { --photo: url('/bg-card.webp'); }
+.bg-bag { --photo: url('/bg-game.webp'); }
+.app main.photo-scope { z-index: 1; }
+.photo-scope.page, .photo-scope .page { position: relative; z-index: 1; }
+.photo-scope {
+  color-scheme: dark;
+  --bg: #0f1a13;
+  --label: #ffffff;
+  --secondary: #ebebf5;
+  --tertiary: #ebebf5;
+  --separator: rgba(255, 255, 255, 0.18);
+  --hairline: rgba(255, 255, 255, 0.16);
+  --fill: rgba(0, 0, 0, 0.38);
+  --fill-light: rgba(255, 255, 255, 0.1);
+  --card: rgba(24, 24, 26, 0.58);
+  --green: #1d6b42;
+  --green-tint: rgba(98, 201, 140, 0.18);
+  --green-text: #7ddca2;
+  --attack-text: #7ddca2;
+  --blue: #0a84ff;
+  --blue-text: #64b0ff;
+  --orange-text: #ffb340;
+  --red-text: #ff8a84;
+  --gold-tint: rgba(227, 185, 42, 0.24);
+  --on-gold: #f0cc4e;
+  --chevron: rgba(255, 255, 255, 0.6);
+  --seg-on: rgba(255, 255, 255, 0.3);
+  --placeholder: rgba(235, 235, 245, 0.6);
+  --grabber: rgba(255, 255, 255, 0.4);
+  --warn-bg: rgba(58, 42, 18, 0.85);
+  --warn-text: #ffd60a;
+  color: var(--label);
+}
+.photo-scope .group, .photo-scope .card, .photo-scope .segmented, .photo-scope .tile, .photo-scope .ask-box, .photo-scope button.chip {
+  -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+}
+/* A triple bogey's filled square keeps dark text on its white fill. */
+.photo-scope .sn.triple { color: #1c1c1e; }
+/* Text right on the photo: a soft shadow keeps it readable over grass and sky. */
+.photo-scope .page-head, .photo-scope .footnote, .photo-scope .group-label, .photo-scope .page > .label {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7), 0 0 8px rgba(0, 0, 0, 0.35);
+}
+.photo-scope .group .footnote, .photo-scope .card .footnote { text-shadow: none; }
+/* Tinted buttons get a smoky glass fill so they stand out from the photo. */
+.photo-scope .btn-tinted, .photo-scope .btn-pill {
+  background: rgba(24, 24, 26, 0.58); border: 0.5px solid rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
+}
+.photo-scope .btn-filled { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
+/* Reduce Transparency or Increase Contrast: solid dark cards, darker photo. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .photo-scope { --card: #1c1c1e; --fill: #2c2c2e; --seg-on: #636366; }
+  .photo-scope .group, .photo-scope .card, .photo-scope .segmented, .photo-scope .tile { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .photo-bg { --scrim: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6)); }
+}
+/* The app's name and badge above the title, where the old picture sat. */
+.brand-line { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 4px; font-family: var(--rounded); font-size: 1.0588rem; font-weight: 700; letter-spacing: 0.4px; }
+.brand-line img { width: 26px; height: 26px; border-radius: 7px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
 .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .nav-row { height: 44px; display: flex; align-items: center; justify-content: space-between; margin-bottom: -6px; }
 .stack { display: flex; flex-direction: column; min-width: 0; }
