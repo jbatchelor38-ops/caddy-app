@@ -84,15 +84,18 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   }
 
   return (
-    <div className="page">
+    <>
+    {/* Sunset over a green: the whole New Round screen sits on it. Decoration only. */}
+    <div className="photo-bg" aria-hidden="true" />
+    <div className="page photo-page">
       <header className="page-head">
-        <div className="head-art-row">
-          <div className="stack head-art-text">
-            <h1 className="large-title">New Round</h1>
-            <span className="secondary">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
-          </div>
-          {/* Photo of a ball on the green at sunset: decoration only. */}
-          <img className="head-art" src={`${import.meta.env.BASE_URL}tee-shot.webp`} alt="" width={150} height={78} />
+        <div className="stack">
+          <span className="brand-line">
+            <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" width={26} height={26} />
+            Caddy
+          </span>
+          <h1 className="large-title">New Round</h1>
+          <span className="secondary">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
         </div>
         {has18 && (
           <div className="segmented compact head-seg" role="group" aria-label="Number of holes">
@@ -156,6 +159,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
         </button>
       </div>
     </div>
+    </>
   )
 }
 
