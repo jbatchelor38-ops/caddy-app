@@ -170,7 +170,7 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
   const toUnits = (y: number) => (units === 'yards' ? Math.round(y) : Math.round(y * 0.9144))
   const fmt = (y: number) => `${toUnits(y)} ${u}`
   const reply = (text: string, lines?: string[], follow?: string[]): CaddyAnswer => ({ question, text, lines, follow })
-  const noBag = 'Add your clubs and how far each one carries on the Bag tab, and I can pick clubs for you.'
+  const noBag = 'Add your clubs and how far each one carries on the Game tab, and I can pick clubs for you.'
 
   switch (intent.kind) {
     case 'club': {
@@ -324,7 +324,7 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
         const s = statsForClub(ctx.clubs, c)
         return `${c.name}: ${fmt(c.carry)}${s && s.count >= 5 ? ` (logged shots: about ${fmt(s.middle)} with roll, ${s.count} shots)` : ''}`
       })
-      return reply('Your carries, from the Bag tab:', lines, ['What club for 150?'])
+      return reply('Your carries, from the Game tab:', lines, ['What club for 150?'])
     }
     case 'misses': {
       const found = insights(ctx.fairways, ctx.greens, ctx.clubs)
@@ -390,7 +390,7 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
         const lat = realLateral(s)
         if (lat !== undefined && Math.abs(lat) >= 3) lines.push(`It finishes about ${fmt(Math.abs(lat))} ${lat > 0 ? 'right' : 'left'} of where you aim, so the caddy aims a little ${lat > 0 ? 'left' : 'right'}.`)
         const sugg = distanceSuggestions([c], ctx.clubs)[0]
-        if (sugg) lines.push(`Your shots say it carries nearer ${fmt(sugg.yards)}. Check them on the Bag tab before you change it.`)
+        if (sugg) lines.push(`Your shots say it carries nearer ${fmt(sugg.yards)}. Check them on the Game tab before you change it.`)
       } else {
         lines.push('Log a few shots with it from the Caddy tab during a round and I\u2019ll check that number against where they really go.')
       }

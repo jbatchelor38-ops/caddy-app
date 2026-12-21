@@ -15,7 +15,7 @@ import { PlanAheadCard, PlanAheadScreen } from './PlanAhead'
 type Entry = CaddyAnswer & { id: number }
 /** A long answer shows this many lines until you ask for more. */
 const LINES_SHOWN = 4
-// Kept while the app is open, so a look at the Bag tab doesn't lose the answer.
+// Kept while the app is open, so a look at the Game tab doesn't lose the answer.
 let kept: Entry[] = []
 let nextId = 1
 

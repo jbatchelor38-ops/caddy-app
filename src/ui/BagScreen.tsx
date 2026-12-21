@@ -6,8 +6,9 @@ import { newId } from '../state/helpers'
 import { useStore } from '../state/store'
 import { BackupNudge } from './Backup'
 import { ChevronRight } from './icons'
-import { CarrySuggestions, ClubShots } from './MyGame'
+import { CarrySuggestions, ClubShots, MyGameScreen } from './MyGame'
 import { GappingScreen } from './Gapping'
+import { StatsScreen } from './StatsScreen'
 
 /** Fewer good shots than this and a club's tracked average isn't shown. */
 const MIN_FOR_AVERAGE = 3
@@ -39,6 +40,7 @@ export function BagScreen() {
   }
   const anyMine = shown.some((c) => mine(c))
   const [gapping, setGapping] = useState(false)
+  const [page, setPage] = useState<'game' | 'stats'>()
   const open = data.bag.find((c) => c.id === openClub)
   if (gapping) {
     return (
@@ -52,14 +54,16 @@ export function BagScreen() {
       />
     )
   }
+  if (page === 'stats') return <StatsScreen onBack={() => setPage('game')} />
+  if (page === 'game') return <MyGameScreen onBack={() => setPage(undefined)} onStats={() => setPage('stats')} />
   if (open) return <ClubShots club={open} stats={game.stats} onBack={() => setOpenClub(undefined)} />
 
   return (
     <div className="page">
       <header className="page-head">
         <div className="stack">
-          <h1 className="large-title">My Bag</h1>
-          <span className="secondary">Carry in the air, on a normal swing</span>
+          <h1 className="large-title">My Game</h1>
+          <span className="secondary">Your stats and your clubs</span>
         </div>
         <div className="head-row">
           <div className="chips">
@@ -78,10 +82,22 @@ export function BagScreen() {
               setOrder(sortIds(clubs))
               setEditing(!editing)
             }}
-          >{editing ? 'Done' : 'Edit'}</button>
+          >{editing ? 'Done' : 'Edit Clubs'}</button>
         </div>
       </header>
       {!editing && <BackupNudge />}
+      {!editing && (
+        <div className="group">
+          <button className="row-item link" onClick={() => setPage('game')}>
+            <span className="stack">
+              <span>Scoring &amp; Handicap</span>
+              <span className="secondary small">Handicap, strokes gained, stats and trends</span>
+            </span>
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
+      {!editing && <span className="group-label">My Bag · carry in the air, normal swing</span>}
 
       {editing ? (
         <>

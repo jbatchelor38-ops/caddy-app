@@ -17,7 +17,7 @@ const TABS: [Tab, string, ReactNode][] = [
   ['hole', 'Hole', <FlagIcon key="h" />],
   ['caddy', 'Caddy', <SparkleIcon key="c" />],
   ['card', 'Card', <CardIcon key="s" />],
-  ['bag', 'Bag', <BagIcon key="b" />],
+  ['bag', 'Game', <BagIcon key="b" />],
 ]
 
 export default function App() {
@@ -83,7 +83,7 @@ export default function App() {
             className={tabsOpen ? 'tab-mini glass circle on' : 'tab-mini glass circle'}
             aria-expanded={tabsOpen}
             aria-controls="main-tabs"
-            aria-label={tabsOpen ? 'Hide tabs' : 'Show tabs: Hole, Caddy, Card, Bag'}
+            aria-label={tabsOpen ? 'Hide tabs' : 'Show tabs: Hole, Caddy, Card, Game'}
             onClick={() => setTabsOpen(!tabsOpen)}
           >
             {tabsOpen ? <CloseIcon size={18} /> : <TabsIcon />}

@@ -41,7 +41,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
   return (
     <div className="page">
       <header className="page-head">
-        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> My Game</button></div>
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Back</button></div>
         <h1 className="large-title">Stats &amp; Trends</h1>
         <p className="secondary">{rounds.length} rounds, {full18(rounds).length} of them full 18s</p>
       </header>

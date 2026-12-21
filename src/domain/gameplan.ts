@@ -125,7 +125,7 @@ export function planRound(p: PlanRoundInput): GamePlan {
       return finishPlan(plan, hard, undefined, false)
     }
     if (!driver) {
-      plan.notes.push('Add your clubs on the Bag tab to get a club for each hole.')
+      plan.notes.push('Add your clubs on the Game tab to get a club for each hole.')
       return finishPlan(plan, hard, undefined, Boolean(hole.hazards?.length))
     }
     const tee = hole.tee

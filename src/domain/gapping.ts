@@ -159,7 +159,7 @@ export function gapReport(bag: Club[], stats: ClubStats[], useShots: boolean): G
     issues.push({
       kind: 'too-many',
       title: `${count} clubs in the bag`,
-      text: `The rules allow ${MAX_CLUBS}, putter included. Switch off ${count - MAX_CLUBS} on the Bag tab: an overlapping club is the easiest to drop.`,
+      text: `The rules allow ${MAX_CLUBS}, putter included. Switch off ${count - MAX_CLUBS} on the Game tab: an overlapping club is the easiest to drop.`,
     })
   }
 
