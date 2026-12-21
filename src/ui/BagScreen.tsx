@@ -121,6 +121,7 @@ export function BagScreen() {
           </span>
         </button>
       )}
+      {!editing && <ClubFinder clubs={gaps.clubs} />}
       {!editing && <span className="group-label">My Bag · carry in the air, normal swing</span>}
 
       {editing ? (
@@ -210,7 +211,6 @@ export function BagScreen() {
         </button>
       )}
 
-      {!editing && <ClubFinder clubs={gaps.clubs} />}
     </div>
   )
 }
