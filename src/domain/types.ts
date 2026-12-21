@@ -66,11 +66,15 @@ export interface Course {
 }
 
 export type FairwayResult = 'hit' | 'left' | 'right' | 'short' | 'long'
+/** Approach into the green: on it in regulation, or missed short or long. */
+export type GreenResult = 'hit' | 'short' | 'long'
 
 export interface HoleScore {
   strokes?: number
   putts?: number
   fairway?: FairwayResult
+  /** What you tapped for the green. When set, it wins over what strokes and putts say. */
+  green?: GreenResult
   penalties?: number
   /** Length of the first putt in feet (a bucket's middle), for strokes gained putting. */
   firstPutt?: number

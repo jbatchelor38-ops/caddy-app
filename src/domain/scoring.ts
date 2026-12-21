@@ -41,7 +41,7 @@ export function totals(holes: Hole[], scores: HoleScore[], from = 0, to = holes.
       t.strokes += s.strokes
       t.holesPlayed++
       t.parPlayed += hole.par
-      if (s.putts !== undefined && s.putts <= s.strokes) {
+      if (s.green || (s.putts !== undefined && s.putts <= s.strokes)) {
         t.girChances++
         if (isGreenInRegulation(hole, s)) t.greensInReg++
       }
@@ -56,14 +56,19 @@ export function totals(holes: Hole[], scores: HoleScore[], from = 0, to = holes.
   return t
 }
 
-/** On the green in (par - 2) strokes or fewer. Needs strokes and putts. */
+/**
+ * On the green in (par - 2) strokes or fewer. Your own Short / GIR / Long
+ * answer wins; otherwise it's worked out from strokes and putts.
+ */
 export function isGreenInRegulation(hole: Hole, s: HoleScore): boolean {
+  if (s.green) return s.green === 'hit'
   if (!s.strokes || s.putts === undefined || s.putts > s.strokes) return false
   return s.strokes - s.putts <= hole.par - 2
 }
 
 /** Strokes and putts say the green was missed, so up and down applies. */
 export function missedGreen(hole: Hole, s: HoleScore): boolean {
+  if (s.green) return Boolean(s.strokes) && s.green !== 'hit'
   return Boolean(s.strokes && s.putts !== undefined && s.putts <= s.strokes && !isGreenInRegulation(hole, s))
 }
 

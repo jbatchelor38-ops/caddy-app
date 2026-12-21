@@ -4,7 +4,7 @@ import { tap } from '../platform/haptics'
 import { missedGreen } from '../domain/scoring'
 import { ChevronDown, ChevronUp } from './icons'
 import { FIRST_PUTT_BUCKETS } from '../domain/strokesGained'
-import type { FairwayResult, Hole, HoleScore } from '../domain/types'
+import type { FairwayResult, GreenResult, Hole, HoleScore } from '../domain/types'
 
 /**
  * Score entry for one hole. `compact` (on the Play map) shows just score and
@@ -21,6 +21,7 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
   more?: ReactNode
 }) {
   const fw: [FairwayResult, string][] = [['left', 'Left'], ['hit', 'Fairway'], ['right', 'Right']]
+  const gr: [GreenResult, string, string][] = [['short', 'Short', 'Short of the green'], ['hit', 'GIR', 'Green in regulation'], ['long', 'Long', 'Long of the green']]
   const [more, setMore] = useState(false)
   const short = compact && !more
   const strokes = (
@@ -65,6 +66,22 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
                 type="button"
                 aria-pressed={score.fairway === f}
                 onClick={() => onChange({ ...score, fairway: score.fairway === f ? undefined : f })}
+              >{name}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!short && (
+        <div className="field-block">
+          <span className="label">Green in regulation</span>
+          <div className="segmented" role="group" aria-label="Green in regulation">
+            {gr.map(([g, name, spoken]) => (
+              <button
+                key={g}
+                type="button"
+                aria-pressed={score.green === g}
+                aria-label={spoken}
+                onClick={() => onChange(tidy({ ...score, green: score.green === g ? undefined : g }, hole, score))}
               >{name}</button>
             ))}
           </div>
