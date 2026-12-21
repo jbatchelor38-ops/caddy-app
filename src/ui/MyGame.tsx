@@ -6,6 +6,11 @@ import { KEEP_NEW_SHOTS, measureShot, rollYards, statsForClub } from '../domain/
 import type { ClubStats } from '../domain/learning'
 import type { Club } from '../domain/types'
 import { MIN_SG_HOLES, SG_CATEGORIES } from '../domain/strokesGained'
+import { MIN_MIX_HOLES, MIX_KEYS, MIX_NAMES, scoreMix } from '../domain/scoreMix'
+import { clubLogRead, clubLogTip, MIN_CLUB_NOTES } from '../domain/caddyLog'
+import { dispersion } from '../domain/dispersion'
+import { SWINGS, wedgeChart } from '../domain/wedges'
+import { isWedge } from '../domain/learning'
 import { gameSummary, setShotExcluded, shotsForClub } from '../state/game'
 import { useStore } from '../state/store'
 import { LearnMore } from './LearnMore'
@@ -120,6 +125,8 @@ export function MyGameScreen({ onBack, onStats }: { onBack: () => void; onStats:
         </>
       )}
 
+      <ScoreMixSection />
+
       <TrackingTiles t={game.tracking} />
 
       {game.insights.length > 0 && (
@@ -140,6 +147,67 @@ export function MyGameScreen({ onBack, onStats }: { onBack: () => void; onStats:
         </button>
       </div>
     </div>
+  )
+}
+
+/** Scoring by par 3, 4 and 5, and how a round's scores are made up. */
+function ScoreMixSection() {
+  const { data } = useStore()
+  const mix = useMemo(() => scoreMix(data.rounds, data.courses), [data.rounds, data.courses])
+  if (mix.holes < MIN_MIX_HOLES) {
+    return (
+      <>
+        <span className="group-label">Scoring by Hole</span>
+        <p className="footnote">
+          Play a round in the app and your scoring on par 3s, 4s and 5s, and your mix of pars, bogeys and doubles, show up here.
+          Imported 18Birdies rounds don't say which holes were which, so they can't fill it.
+        </p>
+      </>
+    )
+  }
+  const most = Math.max(...MIX_KEYS.map((k) => mix.per18[k]), 1)
+  const rounds = Math.round((mix.holes / 18) * 10) / 10
+  return (
+    <>
+      <span className="group-label">Scoring by Par</span>
+      <div className="tiles three">
+        {mix.byPar.map((p) => (
+          <div
+            key={p.par}
+            className={p.par === mix.hardest ? 'tile weakest' : 'tile'}
+            aria-label={p.toPar !== undefined ? `Par ${p.par}s: ${signed(p.toPar)} a hole, average ${p.average}, from ${p.holes} holes` : `Par ${p.par}s: not enough holes yet`}
+          >
+            <span>Par {p.par}s</span>
+            <b>{p.toPar !== undefined ? signed(p.toPar) : '–'}</b>
+            <span className="tile-sub">{p.average !== undefined ? `avg ${p.average.toFixed(1)}` : `${p.holes} holes`}</span>
+          </div>
+        ))}
+      </div>
+      <span className="group-label">Score Mix · a round</span>
+      <div className="group mix">
+        {MIX_KEYS.map((k) => (
+          <div key={k} className="row-item mix-row">
+            <span className="mix-name">{MIX_NAMES[k]}</span>
+            <span className="mix-track" aria-hidden="true">
+              <span className={`mix-fill ${k}`} style={{ width: `${(mix.per18[k] / most) * 100}%` }} />
+            </span>
+            <b className="mix-num">{mix.per18[k].toFixed(1)}</b>
+          </div>
+        ))}
+      </div>
+      <LearnMore
+        short={
+          <>
+            Over par a hole on each type{mix.hardest ? `; par ${mix.hardest}s cost you the most` : ''}.
+            {mix.penaltiesPer18 !== undefined ? ` ${mix.penaltiesPer18} penalty strokes a round.` : ''}
+          </>
+        }
+      >
+        From your last {mix.holes} scored holes played in the app (about {rounds} round{rounds === 1 ? '' : 's'} of 18), shown per 18 holes.
+        Imported 18Birdies rounds don't say which holes were which, so they aren't in this.
+        Cutting one double a round to a bogey is worth a stroke a round, the same as an extra birdie, and usually much easier.
+      </LearnMore>
+    </>
   )
 }
 
@@ -258,6 +326,10 @@ export function ClubShots({ club, stats, onBack }: { club: Club; stats: ClubStat
           {s.count < 3 ? ' Three good shots are needed for an average.' : ''}
         </p>
       )}
+      <MissPattern shots={shots} />
+      <ClubLog club={club} />
+      {isWedge(club.name) && club.carry > 0 && <PartSwings club={club} />}
+      {shots.length > 0 && <span className="group-label">Shots</span>}
       {shots.length === 0 ? (
         <p className="footnote">No shots with this club yet. Log them from the Caddy tab during a round.</p>
       ) : (
@@ -291,6 +363,104 @@ export function ClubShots({ club, stats, onBack }: { club: Club; stats: ClubStat
         </>
       )}
     </div>
+  )
+}
+
+/** Where this club's shots finish against where you aimed, as dots on a target. */
+function MissPattern({ shots }: { shots: Parameters<typeof dispersion>[0] }) {
+  const d = useMemo(() => dispersion(shots), [shots])
+  if (d.points.length === 0) return null
+  const n = d.points.length
+  const size = 200
+  const half = size / 2
+  const at = (v: number) => half + (v / d.scale) * (half - 8)
+  const summary = `${n} aimed shot${n === 1 ? '' : 's'}: ${d.left} left, ${d.onLine} on line, ${d.right} right; ${d.short} short, ${d.pinHigh} pin high, ${d.long} long.`
+  return (
+    <>
+      <span className="group-label">Miss Pattern</span>
+      <div className="group disp-card">
+        <svg className="disp" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${summary} ${d.verdict ?? ''}`}>
+          <circle cx={half} cy={half} r={half - 8} className="disp-ring" />
+          <circle cx={half} cy={half} r={(half - 8) / 2} className="disp-ring" />
+          <line x1={half} y1={4} x2={half} y2={size - 4} className="disp-axis" />
+          <line x1={4} y1={half} x2={size - 4} y2={half} className="disp-axis" />
+          <text x={half + 4} y={14} className="disp-label">Long</text>
+          <text x={half + 4} y={size - 6} className="disp-label">Short</text>
+          <text x={6} y={half - 5} className="disp-label">Left</text>
+          <text x={size - 6} y={half - 5} className="disp-label" textAnchor="end">Right</text>
+          {/* Up the page is past the target, as it looks from the tee. */}
+          {d.points.map((p, i) => <circle key={i} cx={at(p.x)} cy={at(-p.y)} r={4.5} className="disp-dot" />)}
+          <circle cx={half} cy={half} r={3} className="disp-aim" />
+        </svg>
+        <div className="disp-counts" aria-hidden="true">
+          <span><b>{d.left}</b> left</span>
+          <span><b>{d.onLine}</b> on line</span>
+          <span><b>{d.right}</b> right</span>
+          <span><b>{d.short}</b> short</span>
+          <span><b>{d.pinHigh}</b> pin high</span>
+          <span><b>{d.long}</b> long</span>
+        </div>
+      </div>
+      <p className="footnote">
+        {d.verdict ? `${d.verdict} ` : ''}Each dot is a shot with an aim point; the middle is where you aimed, and the outer ring is {d.scale} yd.
+      </p>
+    </>
+  )
+}
+
+/** What your Caddy Log notes say about this club. */
+function ClubLog({ club }: { club: Club }) {
+  const { data } = useStore()
+  const read = useMemo(() => clubLogRead(data.log, club.name), [data.log, club.name])
+  if (read.count === 0) return null
+  const tip = clubLogTip(read)
+  const bits = [
+    read.good ? `${read.good} good` : '',
+    read.mishits ? `${read.mishits} mishit${read.mishits === 1 ? '' : 's'}` : '',
+    read.left ? `${read.left} left` : '',
+    read.right ? `${read.right} right` : '',
+    read.short ? `${read.short} short` : '',
+    read.long ? `${read.long} long` : '',
+    read.trouble ? `${read.trouble} in water or OB` : '',
+  ].filter(Boolean)
+  return (
+    <>
+      <span className="group-label">From Your Caddy Log</span>
+      <div className="card log-read">
+        {tip && <p><b>{tip}</b></p>}
+        <p className={tip ? 'secondary small' : undefined}>
+          Your last {read.count} note{read.count === 1 ? '' : 's'} with it{bits.length ? `: ${bits.join(', ')}` : ''}.
+          {read.count < MIN_CLUB_NOTES ? ` The caddy looks for habits once there are ${MIN_CLUB_NOTES}.` : tip ? '' : ' No habit stands out yet.'}
+        </p>
+      </div>
+    </>
+  )
+}
+
+/** Part-swing carries for one wedge. */
+function PartSwings({ club }: { club: Club }) {
+  const row = wedgeChart([{ club, carry: club.carry }])[0]
+  if (!row) return null
+  return (
+    <>
+      <span className="group-label">Part Swings</span>
+      <div className="group">
+        <div className="row-item">
+          <span>Full swing</span>
+          <b className="num">{row.full} yd</b>
+        </div>
+        {SWINGS.map((s, i) => (
+          <div key={s.key} className="row-item">
+            <span className="stack">
+              <span>{s.name}</span>
+              <span className="secondary small">Lead arm to {s.clock}</span>
+            </span>
+            <b className="num">{row.part[i]} yd</b>
+          </div>
+        ))}
+      </div>
+      <p className="footnote">Starting estimates from your full carry. Hit five of each on the range and adjust, since everyone's are a little different.</p>
+    </>
   )
 }
 

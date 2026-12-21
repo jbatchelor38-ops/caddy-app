@@ -1146,3 +1146,48 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 .sc-key .sn { width: 14px; height: 14px; border-radius: 7px; }
 .sc-key .sn.bogey, .sc-key .sn.double, .sc-key .sn.triple { border-radius: 3px; }
 .sc-key .sn.eagle, .sc-key .sn.double { border-width: 3px; }
+
+/* Game tab: each feature on its own card, with its headline numbers. */
+.feature-card { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 12px 12px 4px; text-align: left; font: inherit; color: inherit; border: 0; cursor: pointer; }
+.feature-card:active { opacity: 0.7; }
+.feature-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 4px; min-height: 44px; }
+.feature-head svg { color: var(--chevron); flex: none; }
+.feature-title { font-size: 1.0588rem; font-weight: 700; margin: 0; }
+.feature-card .tiles { margin-bottom: 8px; grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr)); gap: 6px; }
+.feature-card .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.feature-card .tile, .finder .tile { background: var(--fill-light); }
+.card.finder.spaced { margin-top: 14px; }
+.tile .tile-sub { font-weight: 400; font-size: 0.7059rem; }
+
+/* Score mix bars. */
+.mix-row { gap: 10px; }
+.mix-name { flex: 0 0 8.5rem; font-size: 0.8824rem; }
+.mix-track { flex: 1; height: 10px; border-radius: 5px; background: var(--fill); overflow: hidden; }
+.mix-fill { display: block; height: 100%; border-radius: 5px; background: var(--green); }
+.mix-fill.bogey { background: var(--secondary); }
+.mix-fill.double, .mix-fill.worse { background: var(--red); }
+.mix-num { flex: 0 0 2.4rem; text-align: right; font-family: var(--rounded); font-variant-numeric: tabular-nums; }
+
+/* Miss pattern target. */
+.disp-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 20px; padding: 12px; }
+.disp { width: min(220px, 70vw); height: auto; }
+.disp-ring { fill: none; stroke: var(--separator); stroke-width: 1; }
+.disp-axis { stroke: var(--separator); stroke-width: 0.75; stroke-dasharray: 3 3; }
+.disp-label { fill: var(--secondary); font-size: 10px; font-weight: 600; }
+.disp-dot { fill: var(--blue); fill-opacity: 0.75; stroke: var(--card); stroke-width: 1; }
+.disp-aim { fill: var(--label); }
+.disp-counts { display: grid; grid-template-columns: repeat(3, auto); gap: 6px 16px; font-size: 0.8235rem; color: var(--secondary); }
+.disp-counts b { color: var(--label); font-family: var(--rounded); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.log-read p { margin: 0; }
+.row-item .num { font-family: var(--rounded); font-variant-numeric: tabular-nums; }
+
+/* Wedge swing table and the club finder. */
+.wedge-table abbr { text-decoration: none; }
+.wedge-table td b { font-weight: 700; }
+.finder { gap: 10px; }
+.finder-row { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.finder-step { width: 44px; height: 44px; border-radius: 22px; background: var(--fill); color: var(--green-text); }
+.finder-input { display: flex; align-items: baseline; gap: 6px; }
+.finder-input input { width: 4.2ch; font-family: var(--rounded); font-size: 2rem; font-weight: 700; text-align: center; border: 0; border-bottom: 2px solid var(--separator); background: transparent; color: var(--label); font-variant-numeric: tabular-nums; padding: 0; }
+.finder-input input:focus { outline: none; border-bottom-color: var(--green); }
+.finder-answer { margin: 0; text-align: center; line-height: 1.4; }
