@@ -7,45 +7,87 @@ import { useStore } from '../state/store'
 import { CloseIcon, PeopleIcon } from './icons'
 import { Stepper } from './ScoreEntry'
 
+const NEW = '__new__'
+
 /**
- * Names to add: a box to type one, and the people you've played with lately
- * as one-tap chips.
+ * Names to add: one "Add Player" row. With past players it opens a menu of
+ * them plus New Player; with none, or after New Player, it opens a name box.
  */
 function AddNames({ names, onAdd }: { names: string[]; onAdd: (name: string) => void }) {
   const { data } = useStore()
   const [text, setText] = useState('')
+  const [typing, setTyping] = useState(false)
   const taken = new Set(names.map((n) => n.toLowerCase()))
-  const recent = recentNames(data).filter((n) => !taken.has(n.toLowerCase()))
+  const recent = recentNames(data, 20).filter((n) => !taken.has(n.toLowerCase()))
   const full = names.length >= MAX_GROUP
   const add = () => {
     const n = text.trim()
     if (!n || full || taken.has(n.toLowerCase())) return
     onAdd(n)
     setText('')
+    setTyping(false)
   }
-  if (full) return <p className="footnote">{MAX_GROUP} players is the most.</p>
-  return (
-    <>
+  if (full) return <p className="footnote flush">{MAX_GROUP} players is the most.</p>
+  if (typing) {
+    return (
       <form className="ask-box group-add" onSubmit={(e) => { e.preventDefault(); add() }}>
         <label className="ask-field">
           <input
-            aria-label="Player's name"
-            placeholder="Add a player"
+            aria-label="New player's name"
+            placeholder="Name"
             value={text}
             maxLength={30}
+            autoFocus
             autoCapitalize="words"
             enterKeyHint="done"
             onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') { setText(''); setTyping(false) } }}
           />
         </label>
-        <button className="btn-small" type="submit" disabled={!text.trim()}>Add</button>
+        {text.trim() ? (
+          <button className="btn-small" type="submit">Add</button>
+        ) : (
+          <button className="text-btn small-btn add-cancel" type="button" onClick={() => setTyping(false)}>Cancel</button>
+        )}
       </form>
-      {recent.length > 0 && (
-        <div className="chips">
-          {recent.map((n) => <button key={n} type="button" className="chip" onClick={() => onAdd(n)}>+ {n}</button>)}
-        </div>
-      )}
-    </>
+    )
+  }
+  if (!recent.length) {
+    return (
+      <button type="button" className="add-player" onClick={() => setTyping(true)}>
+        <span>+ Add Player</span>
+      </button>
+    )
+  }
+  return (
+    <label className="add-player">
+      <span>+ Add Player</span>
+      <ChevronUpDown />
+      <select
+        aria-label="Add a player"
+        value=""
+        onChange={(e) => {
+          const v = e.target.value
+          if (v === NEW) setTyping(true)
+          else if (v) onAdd(v)
+        }}
+      >
+        <option value="" disabled>Add a player</option>
+        <optgroup label="Played with before">
+          {recent.map((n) => <option key={n} value={n}>{n}</option>)}
+        </optgroup>
+        <option value={NEW}>New Player…</option>
+      </select>
+    </label>
+  )
+}
+
+/** The small up-and-down chevrons iOS puts on a pop-up menu button. */
+function ChevronUpDown() {
+  return (
+    <svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 6.5 6 3l3.5 3.5M2.5 11.5 6 15l3.5-3.5" />
+    </svg>
   )
 }
 
