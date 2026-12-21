@@ -1064,3 +1064,22 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 .track-pill .text-btn { min-height: 36px; font-size: 0.8235rem; }
 .track-pill.last { padding: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .track-pill.last .pending-shot { background: var(--glass-strong); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-radius: 24px; }
+
+/*
+ * iPhone Duo outer screen, upright: iOS reports the status pill's strip as
+ * a right-side safe area (about 84 pt) on top of the corner it floats in.
+ * The hole card reaches to the pill instead of stopping a whole strip
+ * short, and the map buttons line up in one column centered under the pill.
+ */
+@media (orientation: portrait), (max-width: 599px) {
+  .hole-bar { right: max(var(--corner-clear), calc(10px + env(safe-area-inset-left))); }
+  .app.on-map {
+    /* Center of the pill is about 55 pt from the right edge; without the pill, 36 pt. */
+    --tool-right: calc(14px + var(--no-inset) * 19);
+    --tool-top: calc(max(var(--corner-clear-h), 80px) + env(safe-area-inset-top));
+  }
+  .tab-mini { right: var(--tool-right); top: var(--tool-top); }
+  .app.on-map .tools { right: var(--tool-right); top: calc(var(--tool-top) + 54px); }
+  .app.on-map .maplibregl-ctrl-bottom-right { right: calc(var(--tool-right) - 10px); top: calc(var(--tool-top) + 162px); }
+  .status { right: max(var(--corner-clear), 66px); }
+}
