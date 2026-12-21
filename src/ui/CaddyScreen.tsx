@@ -12,7 +12,7 @@ import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
-import { awayText, planWords, unitShort } from './format'
+import { planWords, unitShort } from './format'
 import { ChevronRight, NoteIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { logAdvice } from '../state/log'
@@ -121,7 +121,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   const middle = greenMiddle(hole.green)
   // Say why there's no number, rather than a lone dash.
   const show = (to?: [number, number]) =>
-    !to ? 'Not mapped' : farAway ? 'Too far' : player ? `${displayDistance(player, to, units)} ${u}` : 'Finding you'
+    !to ? 'Not mapped' : farAway ? 'Off course' : player ? `${displayDistance(player, to, units)} ${u}` : 'Finding you'
   const good = loc.quality === 'good'
   // Your last shot here, once measured, so a chunk can be marked as a mishit.
   const lastShot = lastFinished(data, round, idx + 1)
@@ -146,7 +146,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   let why = ''
   if (!loc.fix) why = 'Waiting for GPS.'
   else if (!good) why = 'GPS is weak, so the caddy is holding off until your position is sure.'
-  else if (farAway) why = `You're ${player && middle ? `${awayText(player, middle, units).replace(' away', '')} ` : ''}away from this hole. Walk to your ball and the caddy will pick a club.`
+  else if (farAway) why = "You're not on this hole yet. The caddy picks a club once you're within reach of the green."
   else if (!middle && !target) why = 'Map this green on the Hole tab, or tap a target, and the caddy will pick a club.'
   else if (advice) {
     const tips: string[] = []
@@ -216,7 +216,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
             <span className="label">{showPl ? 'Plays like' : target ? 'To target' : 'To middle'}</span>
             {pickYards !== undefined && good && !farAway
               ? <span className="hero-yards">{inUnits(showPl ? pickYards : (yardsRounded ?? 0), units)}</span>
-              : <span className="hero-yards empty">{farAway ? 'Too far' : 'No yardage'}</span>}
+              : <span className="hero-yards empty">{farAway ? 'Off course' : 'No yardage'}</span>}
             {showPl && good && !farAway && yardsRounded !== undefined && (
               <span className="hero-sub">{d(yardsRounded)} {target ? 'to target' : 'to middle'}</span>
             )}

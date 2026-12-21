@@ -8,12 +8,12 @@ import { newId, withCourse, withRound } from '../state/helpers'
 import { MAX_HAZARDS } from '../state/data'
 import { useLive } from '../state/live'
 import { BackupNudge, RestoreMapsCard } from './Backup'
-import { FAR_AWAY_YARDS, holeView, nineChoices } from '../state/round'
+import { holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
 import { shotForNote } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
-import { awayText, planWords, unitShort } from './format'
+import { planWords, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
@@ -278,7 +278,7 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
   }
 
   const label = (a?: LngLat, b?: LngLat) => (a && b ? `${displayDistance(a, b, units)}` : undefined)
-  const from = player ?? hole.tee
+  const from = player && !farAway ? player : hole.tee
   const online = useOnline()
   const gpsChip =
     practice || denied ? null
@@ -298,7 +298,8 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
           tee={hole.tee}
           fairway={hole.fairway}
           green={hole.green}
-          player={player}
+          // Off the course, the map plays the hole from the tee, not from miles away.
+          player={farAway ? undefined : player}
           playerStale={!trusted}
           target={target}
           aim={!editing && plan && !farAway && plan.exact && (plan.kind === 'tee' || Math.abs(plan.shift) >= 3) ? plan.at : undefined}
@@ -309,7 +310,7 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
           imagery={data.settings.imagery}
           playerToTargetLabel={label(from, target)}
           targetToGreenLabel={label(target, middle)}
-          playerToGreenLabel={player ? undefined : label(hole.tee, middle)}
+          playerToGreenLabel={player && !farAway ? undefined : label(hole.tee, middle)}
           onTap={onTap}
         />
 
@@ -335,15 +336,8 @@ function HoleView({ round, course, onAskCaddy, onCard }: { round: Round; course:
           )}
           <button className="nav" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
           </div>
-          {!editing && !(denied && !practice) && mapped && (
+          {!editing && !(denied && !practice) && mapped && !farAway && (
             <div className="hole-sub">
-              {farAway && player && middle && (
-                // Miles from the green isn't a yardage: say how far, without the big numbers.
-                <div className="away" role="status">
-                  <b>{awayText(player, middle, units)}</b>
-                  <span>Yardages show within {units === 'yards' ? `${FAR_AWAY_YARDS} yd` : `${Math.round(FAR_AWAY_YARDS * 0.9144)} m`} of the green.</span>
-                </div>
-              )}
               {advice && !farAway && (
                 // The caddy's pick, which opens the Caddy tab for the rest.
                 <button type="button" className="advice-line" onClick={onAskCaddy}>
