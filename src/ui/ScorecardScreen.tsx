@@ -221,7 +221,11 @@ function RoundLog({ roundId }: { roundId: string }) {
 
 /** A score with the classic scorecard marking: circle for birdie, square for bogey, none for par. */
 function Mark({ v, par }: { v?: number | null; par: number }) {
-  return v ? <span className={`sn ${scoreName(v, par)}`}>{v}</span> : null
+  if (!v) return null
+  const name = scoreName(v, par)
+  // The marking is drawn, so screen readers hear the name too.
+  const spoken = { eagle: 'eagle or better', birdie: 'birdie', par: 'par', bogey: 'bogey', double: 'double bogey', triple: 'triple bogey or worse' }[name]
+  return <span className={`sn ${name}`}>{v}<span className="visually-hidden">, {spoken}</span></span>
 }
 
 /** Laid out like a paper scorecard: holes across, one row each for par, you, putts and your group. */

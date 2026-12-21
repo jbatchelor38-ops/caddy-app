@@ -1133,7 +1133,8 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 .card-grid .current { background: var(--green-tint); }
 .card-grid th.current, .card-grid th.current .cell-btn { color: var(--green-text); font-weight: 700; }
 .card-grid .cell-btn { width: 100%; min-width: 0; min-height: 40px; text-align: center; }
-.card-grid .sn { width: 24px; height: 24px; font-size: 0.8824rem; }
+.card-grid .sn { width: min(1.7em, 100%); height: auto; aspect-ratio: 1; font-size: 0.8824rem; }
+.card-grid .sn.birdie, .card-grid .sn.eagle { border-radius: 50%; }
 .card-grid .player-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 /* Key under the card: what each marking means. */
 .sc-key { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; margin: -4px 0 4px; font-size: 0.7059rem; color: var(--secondary); }
