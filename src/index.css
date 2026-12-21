@@ -1083,3 +1083,37 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
   .app.on-map .maplibregl-ctrl-bottom-right { right: calc(var(--tool-right) - 10px); top: calc(var(--tool-top) + 162px); }
   .status { right: max(var(--corner-clear), 66px); }
 }
+
+/* The (i) folded: just the round button, no card peeking out behind it. */
+.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) {
+  background: none !important; padding: 0 !important; width: 44px; height: 44px; min-height: 44px; box-shadow: none;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button { top: 0; right: 0; }
+
+/*
+ * Unfolded, sideways: the map takes the middle. The hole card and the slim
+ * action row sit side by side along the bottom, the tab rail on the left,
+ * and the map buttons in a column under the status pill on the right.
+ */
+@media (orientation: landscape) and (min-width: 600px) {
+  .app.on-map {
+    --dock-left: calc(100px + env(safe-area-inset-left));
+    --dock-bottom: calc(12px + env(safe-area-inset-bottom));
+    --card-w: min(400px, 44vw);
+  }
+  .hole-bar {
+    top: auto; bottom: var(--dock-bottom); left: var(--dock-left); right: auto; width: var(--card-w);
+  }
+  .app.on-map .sheet {
+    top: auto; bottom: var(--dock-bottom); left: calc(var(--dock-left) + var(--card-w) + 10px);
+    right: calc(12px + env(safe-area-inset-right)); width: auto; max-height: calc(100% - 140px);
+    padding: 8px; border-radius: 34px; justify-content: flex-end;
+  }
+  .app.on-map .tools {
+    right: calc(18px + env(safe-area-inset-right)); top: calc(130px + env(safe-area-inset-top));
+  }
+  .app.on-map .maplibregl-ctrl-bottom-right {
+    top: calc(130px + 108px + env(safe-area-inset-top)); bottom: auto; right: calc(8px + env(safe-area-inset-right));
+  }
+  .status { left: var(--dock-left); right: 160px; top: calc(14px + env(safe-area-inset-top)); }
+}
