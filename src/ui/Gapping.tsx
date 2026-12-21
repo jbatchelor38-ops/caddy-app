@@ -24,7 +24,7 @@ export function GappingScreen({ onBack, onEdit }: { onBack: () => void; onEdit: 
   return (
     <div className="page">
       <header className="page-head">
-        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Bag</button></div>
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> My Game</button></div>
         <h1 className="large-title">Club Gapping</h1>
         <p className="secondary">Your clubs lined up by carry, to find distances no club covers and clubs that do the same job.</p>
       </header>

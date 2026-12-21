@@ -14,7 +14,7 @@ import { ChevronLeft, ChevronRight } from './icons'
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 
 /** What the caddy has learned from your rounds and shots, shown as tiles under the bag. */
-/** Carry changes the caddy suggests from logged shots. Lives on the Bag tab, beside the clubs. */
+/** Carry changes the caddy suggests from logged shots. Lives on the Game tab, beside the clubs. */
 export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof gameSummary>; onOpenClub: (id: string) => void }) {
   const { update } = useStore()
   // The last "Use N" or "Keep N" tap, so it can be taken back.
@@ -77,7 +77,7 @@ export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof
   )
 }
 
-/** The My Game page, opened from the Card tab: scoring, handicap, short game and what stands out. */
+/** The Scoring & Handicap page, opened from the Game tab: scoring, handicap, short game and what stands out. */
 export function MyGameScreen({ onBack, onStats }: { onBack: () => void; onStats: () => void }) {
   const { data } = useStore()
   const game = useMemo(() => gameSummary(data), [data])
@@ -93,9 +93,9 @@ export function MyGameScreen({ onBack, onStats }: { onBack: () => void; onStats:
   return (
     <div className="page">
       <header className="page-head">
-        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Scorecard</button></div>
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> My Game</button></div>
         <div className="stack">
-          <h1 className="large-title">My Game</h1>
+          <h1 className="large-title">Scoring &amp; Handicap</h1>
           <span className="secondary">What your rounds and shots say</span>
         </div>
       </header>
@@ -239,7 +239,7 @@ export function ClubShots({ club, stats, onBack }: { club: Club; stats: ClubStat
   return (
     <div className="page">
       <header className="page-head">
-        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Bag</button></div>
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> My Game</button></div>
         <h1 className="large-title">{club.name}</h1>
       </header>
       {s && s.count > 0 && (

@@ -14,8 +14,6 @@ import { Debrief } from './Debrief'
 import { SafeBoundary } from './SafeBoundary'
 import { PastRoundCard, RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
-import { MyGameScreen } from './MyGame'
-import { StatsScreen } from './StatsScreen'
 
 export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; onCourses?: () => void } = {}) {
   const { data, update } = useStore()
@@ -26,26 +24,17 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   const active = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const shown = data.rounds.find((r) => r.id === viewId) ?? active
   const [pastId, setPastId] = useState<string | undefined>()
-  const [page, setPage] = useState<'game' | 'stats'>()
   const courseOf = (r: Round) => data.courses.find((c) => c.id === r.courseId)
   const imported = data.history.find((h) => h.id === pastId)
   const history = <RoundHistory onOpenApp={(id) => { setPastId(undefined); setViewId(id) }} onOpenPast={setPastId} />
 
-  if (page === 'stats') return <StatsScreen onBack={() => setPage('game')} />
-  if (page === 'game') return <MyGameScreen onBack={() => setPage(undefined)} onStats={() => setPage('stats')} />
-  // Your game and the app's settings: one place for each, reachable before, during and after a round.
-  const more = (
+  // The app's settings, reachable before, during and after a round. (My Game lives on the Game tab.)
+  const more = onCourses && (
     <div className="group spaced">
-      <button className="row-item link" onClick={() => setPage('game')}>
-        <span>My Game</span>
+      <button className="row-item link" onClick={onCourses}>
+        <span>Courses &amp; Settings</span>
         <ChevronRight size={16} />
       </button>
-      {onCourses && (
-        <button className="row-item link" onClick={onCourses}>
-          <span>Courses &amp; Settings</span>
-          <ChevronRight size={16} />
-        </button>
-      )}
     </div>
   )
 
@@ -230,59 +219,86 @@ function RoundLog({ roundId }: { roundId: string }) {
   )
 }
 
+/** A score with the classic scorecard marking: circle for birdie, square for bogey, none for par. */
+function Mark({ v, par }: { v?: number | null; par: number }) {
+  return v ? <span className={`sn ${scoreName(v, par)}`}>{v}</span> : null
+}
+
+/** Laid out like a paper scorecard: holes across, one row each for par, you, putts and your group. */
 function Card({ round, course, onHole }: { round: Round; course?: Course; onHole?: (i: number) => void }) {
   const holes = roundHoles(round, course)
   const group = round.group ?? []
   const first = (n: string) => n.split(/\s+/)[0]
   const halves = holes.length > 9 ? [[0, 9], [9, 18]] : [[0, holes.length]]
+  const all = totals(holes, round.scores)
+  const marked = round.scores.some((s, i) => s?.strokes && holes[i] && s.strokes !== holes[i].par) ||
+    group.some((p) => p.strokes.some((v, i) => v && holes[i] && v !== holes[i].par))
   return (
     <>
       {halves.map(([a, b], hi) => {
         const t = totals(holes, round.scores, a, b)
-        const name = course?.nines[round.nineOrder[hi]]?.name ?? (hi ? 'In' : 'Out')
+        const name = course?.nines[round.nineOrder[hi]]?.name ?? (hi ? 'Back nine' : 'Front nine')
+        const sumLabel = holes.length > 9 ? (hi ? 'In' : 'Out') : 'Tot'
+        const last = hi === halves.length - 1 && halves.length > 1
+        const range = holes.slice(a, b).map((h, i) => ({ h, n: a + i }))
+        const cur = (n: number) => (onHole && round.current === n ? 'current' : undefined)
         return (
           <div key={a} className="group table-wrap">
-            <table className="sc">
+            <table className="sc across card-grid">
               <caption>{name}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Hole</th><th scope="col">Par</th><th scope="col">{group.length ? 'You' : 'Score'}</th><th scope="col">Putts</th>
-                  {group.map((p) => <th key={p.id} scope="col" className="player-col" title={p.name}>{first(p.name)}</th>)}
-                </tr>
-              </thead>
               <tbody>
-                {holes.slice(a, b).map((h, i) => {
-                  const n = a + i
-                  const s = round.scores[n] ?? {}
-                  const current = onHole && round.current === n
-                  return (
-                    <tr key={n} className={current ? 'current' : undefined}>
-                      <th scope="row">
-                        {onHole ? (
-                          <button className="cell-btn" onClick={() => onHole(n)} aria-label={`Go to hole ${n + 1}`}>{n + 1}</button>
-                        ) : n + 1}
-                      </th>
-                      <td className="secondary">{h.par}</td>
-                      <td>{s.strokes ? <span className={`sn ${scoreName(s.strokes, h.par)}`}>{s.strokes}</span> : ''}</td>
-                      <td>{s.putts ?? ''}</td>
-                      {group.map((p) => {
-                        const v = p.strokes[n]
-                        return <td key={p.id} className="player-col">{v ? <span className={`sn ${scoreName(v, h.par)}`}>{v}</span> : ''}</td>
-                      })}
-                    </tr>
-                  )
-                })}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row">{hi ? 'In' : 'Out'}</th><td>{t.par}</td><td>{t.strokes || ''}</td><td>{t.putts || ''}</td>
-                  {group.map((p) => <td key={p.id} className="player-col">{playerTotal(p, a, b).strokes || ''}</td>)}
+                <tr className="head">
+                  <th scope="row">Hole</th>
+                  {range.map(({ n }) => (
+                    <th key={n} scope="col" className={cur(n)}>
+                      {onHole ? (
+                        <button className="cell-btn" onClick={() => onHole(n)} aria-label={`Go to hole ${n + 1}`}>{n + 1}</button>
+                      ) : n + 1}
+                    </th>
+                  ))}
+                  <th scope="col" className="sum">{sumLabel}</th>
+                  {last && <th scope="col" className="sum">Tot</th>}
                 </tr>
-              </tfoot>
+                <tr className="par">
+                  <th scope="row">Par</th>
+                  {range.map(({ h, n }) => <td key={n} className={cur(n)}>{h.par}</td>)}
+                  <td className="sum">{t.par}</td>
+                  {last && <td className="sum">{totals(holes, round.scores).par}</td>}
+                </tr>
+                <tr className="you">
+                  <th scope="row">{group.length ? 'You' : 'Score'}</th>
+                  {range.map(({ h, n }) => <td key={n} className={cur(n)}><Mark v={round.scores[n]?.strokes} par={h.par} /></td>)}
+                  <td className="sum">{t.strokes || ''}</td>
+                  {last && <td className="sum">{all.strokes || ''}</td>}
+                </tr>
+                <tr className="putts">
+                  <th scope="row">Putts</th>
+                  {range.map(({ n }) => <td key={n} className={cur(n)}>{round.scores[n]?.putts ?? ''}</td>)}
+                  <td className="sum">{t.putts || ''}</td>
+                  {last && <td className="sum">{all.putts || ''}</td>}
+                </tr>
+                {group.map((p) => (
+                  <tr key={p.id} className="player">
+                    <th scope="row" className="player-name" title={p.name}>{first(p.name)}</th>
+                    {range.map(({ h, n }) => <td key={n} className={cur(n)}><Mark v={p.strokes[n]} par={h.par} /></td>)}
+                    <td className="sum">{playerTotal(p, a, b).strokes || ''}</td>
+                    {last && <td className="sum">{playerTotal(p, 0, holes.length).strokes || ''}</td>}
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         )
       })}
+      {marked && (
+        <p className="sc-key" aria-label="Score markings: two circles eagle, circle birdie, no mark par, square bogey, two squares double bogey, filled square triple or worse">
+          <span><i className="sn eagle" />Eagle</span>
+          <span><i className="sn birdie" />Birdie</span>
+          <span><i className="sn bogey" />Bogey</span>
+          <span><i className="sn double" />Double</span>
+          <span><i className="sn triple" />Triple+</span>
+        </p>
+      )}
     </>
   )
 }

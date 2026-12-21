@@ -1117,3 +1117,27 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
   }
   .status { left: var(--dock-left); right: 160px; top: calc(14px + env(safe-area-inset-top)); }
 }
+
+/* The round's scorecard, laid out like a paper card: holes across, rows for par, score, putts and the group. */
+.card-grid { table-layout: fixed; }
+.card-grid th, .card-grid td { border-left: 0.5px solid var(--hairline); }
+.card-grid th:first-child { border-left: 0; width: 70px; padding-right: 6px; }
+.card-grid tr + tr { border-top: 0.5px solid var(--hairline); }
+.card-grid tr.head th { height: 40px; }
+.card-grid tr.par td { color: var(--secondary); height: 30px; }
+.card-grid tr.you td, .card-grid tr.player td { height: 38px; }
+.card-grid tr.putts td { color: var(--secondary); height: 30px; }
+.card-grid tr.player:first-of-type, .card-grid tr.putts + tr.player { border-top: 0.5px solid var(--separator); }
+.card-grid .sum { font-weight: 700; background: var(--fill-light); width: 34px; }
+.card-grid tr.you .sum, .card-grid tr.player .sum { color: var(--label); }
+.card-grid .current { background: var(--green-tint); }
+.card-grid th.current, .card-grid th.current .cell-btn { color: var(--green-text); font-weight: 700; }
+.card-grid .cell-btn { width: 100%; min-width: 0; min-height: 40px; text-align: center; }
+.card-grid .sn { width: 24px; height: 24px; font-size: 0.8824rem; }
+.card-grid .player-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+/* Key under the card: what each marking means. */
+.sc-key { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; margin: -4px 0 4px; font-size: 0.7059rem; color: var(--secondary); }
+.sc-key span { display: inline-flex; align-items: center; gap: 5px; }
+.sc-key .sn { width: 14px; height: 14px; border-radius: 7px; }
+.sc-key .sn.bogey, .sc-key .sn.double, .sc-key .sn.triple { border-radius: 3px; }
+.sc-key .sn.eagle, .sc-key .sn.double { border-width: 3px; }

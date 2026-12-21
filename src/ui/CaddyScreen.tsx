@@ -380,7 +380,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
               </div>
             )}
           </div>
-          <p className="footnote">From {myStats.count} shot{myStats.count === 1 ? '' : 's'} you've logged. Tap the club on the Bag tab to see them all.</p>
+          <p className="footnote">From {myStats.count} shot{myStats.count === 1 ? '' : 's'} you've logged. Tap the club on the Game tab to see them all.</p>
         </>
       )}
 
