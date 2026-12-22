@@ -2,22 +2,18 @@ import { stitch } from '../domain/spoken'
 import type { Heard } from '../domain/spoken'
 import { isIPhone, recognizerClass } from './voiceNotes'
 import type { Recognizer } from './voiceNotes'
-import { speak, stopSpeaking } from './speech'
 
 /**
  * Listens for one sentence and hands back the words. Nothing is recorded or
  * kept: the phone's own speech recognition does the listening.
  *
- * iPhones on iOS 27 hear the first session after the app opens, and often no
- * later one until the app is closed (WebKit bug 321436, not fixed as of
- * December 2026). What people report there:
- * - cutting a session off, with stop() or abort(), leaves the next ones deaf;
- * - speaking out loud before each session, and letting every session end by
- *   itself, keeps them working;
- * - a deaf phone comes back after about a minute, and reloading doesn't help.
- * So here a session is never cut off while it might still end by itself, the
- * caddy says a few words before every one but the first, and when the phone
- * still goes deaf the keyboard's own microphone takes over for a while.
+ * iPhones on iOS 27 hear the first session after the app opens, then often
+ * nothing until the app is closed or has rested for a minute or two (WebKit bug
+ * 321436, not fixed as of December 2026). Asking a session to stop, waiting for
+ * it to end by itself, and speaking out loud first were all tried on a real
+ * phone, and the next session was still deaf. So on iPhone the microphone is
+ * used once and then rests, and until then the keyboard's own microphone, which
+ * always works, takes its place.
  */
 export type ListenTrouble = 'denied' | 'unavailable' | 'silent' | 'deaf' | 'network'
 
@@ -30,13 +26,8 @@ const MOST_MS = 30_000
 const PARK_MS = 5000
 /** How long to wait for a session that was asked to stop. */
 const LET_GO_MS = 1200
-/** The caddy's few words, and the longest they may take. */
-const GO_AHEAD = 'Go ahead, I\u2019m listening.'
-const SPEAK_MS = 4000
-/** A breath between speaking and listening. */
-const BREATH_MS = 400
-/** How long a deaf phone is left alone. */
-const DEAF_MS = 60_000
+/** How long an iPhone rests between sessions. People report 45 seconds to 2 minutes. */
+const REST_MS = 120_000
 
 export interface Listening {
   /** Finish with what's been heard so far. */
@@ -60,29 +51,33 @@ interface Session {
   ended: Promise<void>
 }
 let open: Session | undefined
-let deafAt = 0
 
 // A reload doesn't clear the bug, so this lasts as long as the app is open.
 const USED = 'caddy-listened'
-let used = false
-const usedBefore = () => {
+let usedAt = 0
+const lastUsed = () => {
   try {
-    return used || sessionStorage.getItem(USED) === '1'
+    return usedAt || Number(sessionStorage.getItem(USED)) || 0
   } catch {
-    return used
+    return usedAt
   }
 }
-const markUsed = () => {
-  used = true
+/** The phone has just been listening, here or for a Caddy Log note. */
+export function markListened() {
+  usedAt = Date.now()
   try {
-    sessionStorage.setItem(USED, '1')
+    sessionStorage.setItem(USED, String(usedAt))
   } catch {
     // It still counts until the app reloads.
   }
 }
 
-/** The phone just went deaf, so the keyboard's microphone is the better bet for now. */
-export const listeningRests = () => deafAt > 0 && Date.now() - deafAt < DEAF_MS
+/** This iPhone wouldn't hear another session yet, so the keyboard's microphone is the one to use. */
+export function listeningRests(): boolean {
+  if (!isIPhone() || (open && !open.on && !said(open))) return false
+  const since = Date.now() - lastUsed()
+  return since >= 0 && since < REST_MS
+}
 
 /** When the microphone is free, so the caddy's own voice doesn't cut into it. */
 export const micFree = (): Promise<void> => open?.ended ?? Promise.resolve()
@@ -94,6 +89,7 @@ function begin(Rec: new () => Recognizer): Session {
   const close = (why?: string) => {
     if (open !== s) return
     open = undefined
+    markListened()
     rec.onresult = rec.onerror = rec.onend = null
     s.on?.ended(why)
     gone()
@@ -132,16 +128,6 @@ function park(s: Session) {
   setTimeout(() => { if (!s.on) halt(s) }, PARK_MS)
 }
 
-/** The caddy says a few words, which is what gets an iPhone hearing again. */
-const goAhead = () => new Promise<void>((r) => {
-  const t = setTimeout(r, SPEAK_MS)
-  const after = () => {
-    clearTimeout(t)
-    setTimeout(r, BREATH_MS)
-  }
-  if (!speak(GO_AHEAD, { onEnd: after })) after()
-})
-
 export function listen(on: On): Listening | undefined {
   const Rec = recognizerClass()
   if (!Rec) {
@@ -149,7 +135,6 @@ export function listen(on: On): Listening | undefined {
     return undefined
   }
   let over = false
-  let speaking = false
   let mine: Session | undefined
   let quiet: ReturnType<typeof setTimeout> | undefined
   const end = (then?: () => void) => {
@@ -157,7 +142,6 @@ export function listen(on: On): Listening | undefined {
     over = true
     clearTimeout(quiet)
     clearTimeout(most)
-    if (speaking) stopSpeaking()
     then?.()
   }
   const finish = () => {
@@ -171,11 +155,7 @@ export function listen(on: On): Listening | undefined {
         mine.on = undefined
         halt(mine)
       }
-      if (mine && isIPhone()) {
-        deafAt = Date.now()
-        return on.trouble('deaf')
-      }
-      on.trouble('silent')
+      on.trouble(mine && isIPhone() ? 'deaf' : 'silent')
     })
   }
   const most = setTimeout(finish, MOST_MS)
@@ -187,7 +167,6 @@ export function listen(on: On): Listening | undefined {
     mine = s
     s.on = {
       words: (t) => {
-        deafAt = 0
         on.words(t)
         wait(PAUSE_MS)
       },
@@ -198,7 +177,7 @@ export function listen(on: On): Listening | undefined {
         else finish()
       },
     }
-    markUsed()
+    markListened()
     on.ready?.()
     wait(QUIET_MS)
   }
@@ -210,22 +189,16 @@ export function listen(on: On): Listening | undefined {
       end(() => on.trouble('unavailable'))
     }
   }
+  /** The last session is still finishing. */
   const later = async () => {
-    // Only when it must: speaking inside the tap itself is what a phone allows most readily.
-    if (open) await open.ended
-    if (over) return
-    if (isIPhone() && usedBefore()) {
-      speaking = true
-      await goAhead()
-      speaking = false
-    }
+    await open?.ended
     if (!over) start()
   }
 
   // Canceled a moment ago and still listening: carry on with that one.
   if (open && !open.on && !said(open)) attach(open)
-  // The first time starts inside the tap itself, which is when the phone asks for permission.
-  else if (open || (isIPhone() && usedBefore())) void later()
+  // Otherwise it starts inside the tap itself, which is when the phone asks for permission.
+  else if (open) void later()
   else start()
   return over ? undefined : { stop: finish, cancel: () => end(() => mine && park(mine)) }
 }

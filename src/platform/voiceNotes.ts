@@ -1,4 +1,5 @@
 import { createStore, del, get, set } from 'idb-keyval'
+import { markListened } from './listen'
 
 /**
  * Spoken Caddy Log notes: the recording, kept on this phone in its own
@@ -106,8 +107,12 @@ export async function startRecording(onWords: (text: string) => void, onTrouble:
       rec.onerror = (e) => {
         if (e.error !== 'no-speech' && e.error !== 'aborted') onTrouble(`words-${e.error}`)
       }
-      rec.onend = () => ended?.()
+      rec.onend = () => {
+        markListened()
+        ended?.()
+      }
       rec.start()
+      markListened()
     } catch {
       rec = undefined
     }
@@ -142,6 +147,7 @@ export async function startRecording(onWords: (text: string) => void, onTrouble:
         // Never abort(): on iPhone it can leave the next session deaf (see listen.ts).
         if (rec) rec.onresult = rec.onerror = null
         rec?.stop()
+        if (rec) markListened()
       } catch {
         // already stopped
       }
