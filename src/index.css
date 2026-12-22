@@ -1526,6 +1526,6 @@ button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 1
 
 /* New Round fits the folded screen without scrolling; it only scrolls once you add to it. */
 .page.new-round { padding-bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 8px + env(safe-area-inset-bottom)); }
-.row-pair { display: flex; flex-wrap: wrap; border-bottom: 0.5px solid var(--separator); }
-.row-pair > .row-item { flex: 1 1 auto; width: auto; border-bottom: 0; }
+.row-pair { display: flex; flex-wrap: wrap; column-gap: 16px; margin-left: 16px; border-bottom: 0.5px solid var(--separator); }
+.row-pair > .row-item { flex: 1 1 auto; width: auto; margin-left: 0; border-bottom: 0; }
 .row-pair select { max-width: none; }
