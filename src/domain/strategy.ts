@@ -187,6 +187,8 @@ export interface PlanInput {
   /** A tee shot on a par 4 or 5 with no fairway target: it may be a dogleg. */
   maybeDogleg?: boolean
   bag?: Club[]
+  /** The distance you like to have left into a green. Your full wedge when not set. */
+  prefer?: number
   /** Your usual miss with this club, yards right (+) or left (−), when it's a real pattern. */
   clubMiss?: number
   /** The side you miss off the tee, when there's a clear one. */
@@ -216,7 +218,7 @@ const PUSH_FAIRWAY = 8
 const LEAN = 3
 const TEE_MISS_PUSH = 8
 /** Room to leave when carrying or staying short of trouble. */
-const margin = (k: HazardKind) => (isPenalty(k) ? 10 : 5)
+export const margin = (k: HazardKind) => (isPenalty(k) ? 10 : 5)
 /** How far off the line side trouble is still in play where a drive lands. OB is in play wider. */
 const sideReach = (k: HazardKind) => (k === 'ob' ? 45 : 35)
 
@@ -337,7 +339,7 @@ export function planShot(p: PlanInput): ShotPlan {
       const intro = p.doubt && isPenalty(k) ? `${HAZARD_NAMES[k]} in front takes ${fmt(need)} to clear, and ${p.doubt}.` : `${HAZARD_NAMES[k]} in front takes ${fmt(need)} to clear and your ${p.club.name} carries about ${fmt(carry)}.`
       if (isPenalty(k)) {
         // Lay up to a full wedge, not just short of it: then the next shot is a full swing.
-        safer = reach < toGreen - 20 ? layupClub(p.bag, p.club, reach, toGreen) : undefined
+        safer = reach < toGreen - 20 ? layupClub(p.bag, p.club, reach, toGreen, p.prefer) : undefined
         const options = p.doubt ? [safer ? `the safe play is to lay up short of it with your ${safer.name}` : 'favor the side with the least of it to carry'] : [more ? `take your ${more.name}` : 'take more club', safer ? `lay up short of it with your ${safer.name}` : '']
         warning = `${intro} ${cap(options.filter(Boolean).join(', or '))}.`
       } else warning = `${intro} ${more ? `Take your ${more.name}` : 'Take one more club'}, or play to the open side.`
@@ -423,20 +425,23 @@ const playable = (bag: Club[] | undefined) => (bag ?? []).filter((c) => c.enable
 /**
  * A club shorter than the one in hand that finishes, roll and all, no
  * farther than `maxFinish`. With `toGreen`, the one that leaves closest to a
- * full wedge; otherwise the longest.
+ * full wedge (or to `prefer`, the distance you like); otherwise the longest.
  */
-export function layupClub(bag: Club[] | undefined, inHand: Club, maxFinish: number, toGreen?: number): Club | undefined {
+export function layupClub(bag: Club[] | undefined, inHand: Club, maxFinish: number, toGreen?: number, prefer?: number): Club | undefined {
   if (maxFinish < 40) return undefined
   const fits = playable(bag).filter((c) => c.carry < inHand.carry && c.carry + rollYards(c) <= maxFinish)
   if (!fits.length) return undefined
   // Leaving a full wedge only makes sense with a full swing to get there.
   const full = fits.filter((c) => c.carry >= 90)
   if (toGreen === undefined || !full.length) return fits.sort((a, b) => b.carry - a.carry)[0]
-  // Your full wedge: the longest club that carries 115 or less.
-  const wedge = playable(bag).filter((c) => c.carry <= 115).sort((a, b) => b.carry - a.carry)[0]?.carry ?? 100
+  const wedge = prefer ?? fullWedge(bag)
   const leave = (c: Club) => toGreen - c.carry - rollYards(c)
   return full.sort((a, b) => Math.abs(leave(a) - wedge) - Math.abs(leave(b) - wedge))[0]
 }
+
+/** Your full wedge: the longest club that carries 115 or less. */
+export const fullWedge = (bag: Club[] | undefined): number =>
+  playable(bag).filter((c) => c.carry <= 115).sort((a, b) => b.carry - a.carry)[0]?.carry ?? 100
 
 /** The shortest club that carries at least `need` but not past `max`. */
 function longerClub(bag: Club[] | undefined, inHand: Club, need: number, max: number): Club | undefined {

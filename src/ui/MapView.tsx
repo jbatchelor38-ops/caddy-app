@@ -36,6 +36,8 @@ export interface MapViewProps {
   target?: LngLat
   /** The caddy's suggested aim spot, when you haven't tapped a target. */
   aim?: LngLat
+  /** Where the ball will probably finish. `own`: drawn from your shots, not a guess. */
+  landing?: { ring: LngLat[]; own: boolean }
   /** Mapped trouble, and a half-placed one while mapping. */
   hazards?: Hazard[]
   draftHazard?: Hazard
@@ -56,6 +58,7 @@ export function MapView(props: MapViewProps) {
   const onTap = useRef(props.onTap)
   const loaded = useRef(false)
   const pendingLines = useRef<GeoJSON.FeatureCollection>(emptyLines())
+  const pendingLanding = useRef<GeoJSON.FeatureCollection>(emptyLines())
   const pendingHazards = useRef<GeoJSON.FeatureCollection>(emptyLines())
   useEffect(() => {
     onTap.current = props.onTap
@@ -75,10 +78,16 @@ export function MapView(props: MapViewProps) {
           backup: { type: 'raster', tiles: [...IMAGERY.usgs.tiles], tileSize: 256, maxzoom: IMAGERY.usgs.maxzoom, attribution: IMAGERY.usgs.attribution },
           lines: { type: 'geojson', data: emptyLines() },
           hazards: { type: 'geojson', data: emptyLines() },
+          landing: { type: 'geojson', data: emptyLines() },
         },
         layers: [
           { id: 'backup', type: 'raster', source: 'backup', layout: { visibility: props.imagery === 'esri' ? 'visible' : 'none' } },
           { id: 'imagery', type: 'raster', source: 'imagery' },
+          // Where the ball will probably finish: a solid gold edge from your own shots, dashed for a guess.
+          { id: 'landing-fill', type: 'fill', source: 'landing', paint: { 'fill-color': '#ffd60a', 'fill-opacity': 0.14 } },
+          { id: 'landing-casing', type: 'line', source: 'landing', paint: { 'line-color': 'rgba(0,0,0,0.45)', 'line-width': 4 } },
+          { id: 'landing-own', type: 'line', source: 'landing', filter: ['get', 'own'], paint: { 'line-color': '#ffd60a', 'line-width': 2 } },
+          { id: 'landing-guess', type: 'line', source: 'landing', filter: ['!', ['get', 'own']], paint: { 'line-color': '#ffd60a', 'line-width': 2, 'line-dasharray': [2, 2] } },
           // A white glow under one hazard, shown only while it flashes.
           {
             id: 'flash-line',
@@ -147,6 +156,7 @@ export function MapView(props: MapViewProps) {
       loaded.current = true
       ;(m.getSource('lines') as maplibregl.GeoJSONSource | undefined)?.setData(pendingLines.current)
       ;(m.getSource('hazards') as maplibregl.GeoJSONSource | undefined)?.setData(pendingHazards.current)
+      ;(m.getSource('landing') as maplibregl.GeoJSONSource | undefined)?.setData(pendingLanding.current)
     })
     map.current = m
     const placed = markers.current
@@ -271,6 +281,38 @@ export function MapView(props: MapViewProps) {
     }
     if (loaded.current) (map.current?.getSource('hazards') as maplibregl.GeoJSONSource | undefined)?.setData(pendingHazards.current)
   }, [props.hazards, props.draftHazard])
+
+  // The likely landing area, with a word under it saying what it is.
+  const area = props.landing
+  const areaKey = area ? `${area.own}:${area.ring[0]}:${area.ring[12]}` : ''
+  useEffect(() => {
+    const m = map.current
+    pendingLanding.current = {
+      type: 'FeatureCollection',
+      features: area ? [{ type: 'Feature', properties: { own: area.own }, geometry: { type: 'Polygon', coordinates: [area.ring] } }] : [],
+    }
+    if (loaded.current) (m?.getSource('landing') as maplibregl.GeoJSONSource | undefined)?.setData(pendingLanding.current)
+    const existing = markers.current.get('landing')
+    if (!m || !area) {
+      existing?.remove()
+      markers.current.delete('landing')
+      return
+    }
+    const text = area.own ? 'Likely area' : 'Rough guess'
+    // Beside it, clear of the line and the aim ring.
+    const at = area.ring[Math.floor(area.ring.length / 4)]
+    if (existing) {
+      existing.setLngLat(at)
+      existing.getElement().textContent = text
+    } else {
+      const div = document.createElement('div')
+      div.className = 'landing-label'
+      div.textContent = text
+      markers.current.set('landing', new maplibregl.Marker({ element: div, anchor: 'left', offset: [6, 0] }).setLngLat(at).addTo(m))
+    }
+    // areaKey stands for the area, which is a new object every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [areaKey, props.imagery])
 
   // Flash one hazard: on and off three times, or held still when motion is reduced.
   const flashId = props.flash?.id

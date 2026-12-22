@@ -59,6 +59,8 @@ export interface PlanRoundInput {
   teeMiss?: 'left' | 'right'
   /** Your usual miss with a club, yards right (+) or left (−), when it's a real pattern. */
   clubMiss?: (c: Club) => number | undefined
+  /** The distance you like to have left into a green. */
+  prefer?: number
   fmt?: (yards: number) => string
 }
 
@@ -89,7 +91,7 @@ export function knownHandicap(history: { at: number; handicap?: number; holeStro
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
 
 /** Driver finishing closer than this leaves an awkward half shot. */
-const HALF_WEDGE_YARDS = 70
+export const HALF_WEDGE_YARDS = 70
 
 export function planRound(p: PlanRoundInput): GamePlan {
   const fmt = p.fmt ?? ((y: number) => `${Math.round(y)} yd`)
@@ -140,11 +142,11 @@ export function planRound(p: PlanRoundInput): GamePlan {
       const pick = suggestClub(p.bag, toGreen, { onTee: true })
       let club = pick?.club
       if (club) {
-        let shot = planShot({ from: tee, green: middle, club, approach: true, hazards, bag: p.bag, clubMiss: p.clubMiss?.(club), fmt })
+        let shot = planShot({ from: tee, green: middle, club, approach: true, hazards, bag: p.bag, prefer: p.prefer, clubMiss: p.clubMiss?.(club), fmt })
         // Trouble in front: the club line says the club that carries it.
         if (shot.warning && shot.more) {
           club = shot.more
-          shot = { ...planShot({ from: tee, green: middle, club, approach: true, hazards, bag: p.bag, clubMiss: p.clubMiss?.(club), fmt }), warning: shot.warning }
+          shot = { ...planShot({ from: tee, green: middle, club, approach: true, hazards, bag: p.bag, prefer: p.prefer, clubMiss: p.clubMiss?.(club), fmt }), warning: shot.warning }
         }
         plan.club = club
         if (pick?.kind === 'between' && pick.alternative && club === pick.club) plan.clubOr = pick.alternative
@@ -155,21 +157,21 @@ export function planRound(p: PlanRoundInput): GamePlan {
       }
     } else {
       let club = driver
-      let shot = planShot({ from: tee, green: middle, club, approach: false, hazards, fairway, bag: p.bag, teeMiss: p.teeMiss, fmt })
+      let shot = planShot({ from: tee, green: middle, club, approach: false, hazards, fairway, bag: p.bag, prefer: p.prefer, teeMiss: p.teeMiss, fmt })
       const reads = fairway?.hazards ?? hazards
       // Water or OB across where the drive lands: take the club that stays short, and plan it again.
       if (shot.warning && shot.safer) {
         const warned = shot.warning
         club = shot.safer
-        shot = { ...planShot({ from: tee, green: middle, club, approach: false, hazards, fairway, bag: p.bag, teeMiss: p.teeMiss, fmt }), warning: warned }
+        shot = { ...planShot({ from: tee, green: middle, club, approach: false, hazards, fairway, bag: p.bag, prefer: p.prefer, teeMiss: p.teeMiss, fmt }), warning: warned }
         const across = reads.find((r) => r.side === 'across' && isPenalty(r.hazard.kind))
         if (across) danger = `${lower(across.hazard.kind)} crosses at about ${fmt(across.reach)}`
       } else if (toGreen - finish(driver) < HALF_WEDGE_YARDS && toGreen > 150) {
         // A short par 4: Driver leaves a half wedge (or flies the green). Leave a full swing instead.
-        const lay = layupClub(p.bag, driver, toGreen - HALF_WEDGE_YARDS, toGreen)
+        const lay = layupClub(p.bag, driver, toGreen - HALF_WEDGE_YARDS, toGreen, p.prefer)
         if (lay) {
           club = lay
-          shot = planShot({ from: tee, green: middle, club, approach: false, hazards, fairway, bag: p.bag, teeMiss: p.teeMiss, fmt })
+          shot = planShot({ from: tee, green: middle, club, approach: false, hazards, fairway, bag: p.bag, prefer: p.prefer, teeMiss: p.teeMiss, fmt })
           plan.notes.push(`Driver leaves an awkward half shot. Your ${lay.name} leaves about ${fmt(toGreen - finish(lay))} for a full swing.`)
         }
       }
@@ -191,14 +193,14 @@ export function planRound(p: PlanRoundInput): GamePlan {
       if (reachable) {
         const pick = suggestClub(p.bag, left)
         if (pick?.club && pick.kind !== 'putt' && pick.kind !== 'pitch') {
-          const app = planShot({ from, green: middle, club: pick.club, approach: true, hazards: next, bag: p.bag, clubMiss: p.clubMiss?.(pick.club), fmt })
+          const app = planShot({ from, green: middle, club: pick.club, approach: true, hazards: next, bag: p.bag, prefer: p.prefer, clubMiss: p.clubMiss?.(pick.club), fmt })
           if (app.warning) plan.notes.push(`Next shot: ${app.warning}`)
           else if (Math.abs(app.shift) >= 3) plan.notes.push(`Into the green: aim ${app.shift > 0 ? 'right' : 'left'} of the middle: ${app.reasons.join(', ')}.`)
         }
       } else if (hole.par === 5) {
         // A par 5 in three: lay up to a full wedge.
-        const lay = layupClub(p.bag, driver, left - 30, left)
-        if (lay) plan.notes.push(`Three easy shots: then your ${lay.name}, leaving about ${fmt(left - finish(lay))} for your wedge.`)
+        const lay = layupClub(p.bag, driver, left - 30, left, p.prefer)
+        if (lay) plan.notes.push(`Three easy shots: then your ${lay.name}, leaving about ${fmt(left - finish(lay))} for a full swing.`)
       }
     }
     return finishPlan(plan, hard, danger, Boolean(hole.hazards?.length))

@@ -1,16 +1,23 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { roundsAt } from '../data/playedCourses'
 import type { Course, Settings } from '../domain/types'
+import { clubStats } from '../domain/learning'
+import { favoriteDistance } from '../domain/favorite'
+import { displayYards } from './format'
 import { courseSections } from '../state/courseLibrary'
 import { holeMapStatus, mapStatusLabel, mappedHoleCount } from '../state/maps'
 import { useStore } from '../state/store'
 import { lastSaved } from '../platform/offlineMaps'
 import { AddCourse } from './AddCourse'
 import { Backup } from './Backup'
+import { LearnMore } from './LearnMore'
 import { CourseEditor } from './CourseEditor'
 import { Import18 } from './MyGame'
 import { VoiceSettings } from './VoiceSettings'
 import { ChevronDown, ChevronLeft, ChevronRight, StarIcon } from './icons'
+
+/** Distances to pick from for the shot you like into a green. */
+const APPROACH_YARDS = [50, 60, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 140, 150]
 
 /** Whether Played Before is open, kept while the app is open so opening a course and coming back keeps it. */
 let playedOpen = false
@@ -23,6 +30,8 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
   const [deleted, setDeleted] = useState<{ name: string; course: Course }>()
   const [showPlayed, setShowPlayed] = useState(playedOpen)
   const [find, setFind] = useState('')
+  const favorite = useMemo(() => favoriteDistance(data.bag, clubStats(data.shots, data.bag)), [data.bag, data.shots])
+  const dist = (y: number) => displayYards(y, data.settings.units)
   const open = data.courses.find((c) => c.id === openId)
   const show = (id: string, check = false) => {
     setAdding(false)
@@ -160,6 +169,28 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
       </label>
       </div>
       <p className="footnote">Auto matches your iPhone's light or dark setting. Light is easiest to read in bright sun.</p>
+
+      <span className="group-label">Shot planning</span>
+      <div className="group">
+        <label className="row-item">
+          <span>Landing area on the map</span>
+          <span className="switch">
+            <input type="checkbox" checked={data.settings.landingArea} onChange={(e) => setSettings({ landingArea: e.target.checked })} />
+          </span>
+        </label>
+        <label className="row-item">
+          <span>Favorite distance into greens</span>
+          <select value={data.settings.approachYards ?? ''} onChange={(e) => setSettings({ approachYards: Number(e.target.value) || undefined })}>
+            <option value="">Auto ({dist(favorite.yards)})</option>
+            {APPROACH_YARDS.map((y) => <option key={y} value={y}>{dist(y)}</option>)}
+          </select>
+        </label>
+      </div>
+      <LearnMore short="The gold area shows where a clean strike will probably finish.">
+        A solid edge comes from your own shots. A dashed edge is a rough guess until there are enough of them. It's a
+        prediction, not shots you've hit: those are on each club's page. Lay-ups try to leave your favorite distance.
+        Auto uses your steadiest wedge once your shots show one, and a full wedge until then.
+      </LearnMore>
 
       <span className="group-label">Plays-like distance</span>
       <div className="group">

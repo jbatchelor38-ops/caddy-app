@@ -53,7 +53,7 @@ export function ScoreChip({ round, holes, idx, open, onToggle, strokesOnly }: {
   strokesOnly?: boolean
 }) {
   const t = totals(holes, round.scores)
-  const today = t.holesPlayed ? (strokesOnly ? `${t.strokes}` : toParLabel(t.strokes, t.parPlayed)) : undefined
+  const today = round.quiet ? undefined : t.holesPlayed ? (strokesOnly ? `${t.strokes}` : toParLabel(t.strokes, t.parPlayed)) : undefined
   const thru = t.holesPlayed ? progressLabel(holes, round.scores, false).replace(/ · .*/, '') : 'Score'
   const here = round.scores[idx]?.strokes
   return (
@@ -61,7 +61,7 @@ export function ScoreChip({ round, holes, idx, open, onToggle, strokesOnly }: {
       type="button"
       className={open ? 'score-chip on' : 'score-chip'}
       aria-expanded={open}
-      aria-label={`${today ? `Today ${strokesOnly ? '' : `${today}, `}${t.strokes} strokes ${thru}` : 'No scores yet'}. Hole ${idx + 1}: ${here ?? 'not scored'}. ${open ? 'Hide' : 'Show'} scoring.`}
+      aria-label={`${round.quiet ? 'Running score hidden' : today ? `Today ${strokesOnly ? '' : `${today}, `}${t.strokes} strokes ${thru}` : 'No scores yet'}. Hole ${idx + 1}: ${here ?? 'not scored'}. ${open ? 'Hide' : 'Show'} scoring.`}
       onClick={onToggle}
     >
       <b className={today?.startsWith('-') ? 'under' : undefined}>{today ?? (here ?? '–')}</b>

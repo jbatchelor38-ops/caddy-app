@@ -23,6 +23,8 @@ import { SafeBoundary } from './SafeBoundary'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { LastShot } from './LastShot'
 import { LearnMore } from './LearnMore'
+import { GoalCard } from './Goal'
+import { PlayOptions } from './PlayOptions'
 import { LieRows } from './LiePicker'
 import { lieTip, stanceTip } from '../domain/lie'
 import { lieFactorWords, realWorld } from '../domain/profile'
@@ -119,7 +121,8 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   const u = unitShort(units)
   const d = (y: number) => `${inUnits(y, units)} ${u}`
   const player = loc.fix?.position
-  const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, plan: chosenPlan, choices, chosen, picked, choose, onTee, lie, steadier, ball, setLie, lieCost } = useCaddy(view)
+  const caddy = useCaddy(view)
+  const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, plan: chosenPlan, choices, chosen, picked, choose, onTee, lie, steadier, ball, setLie, lieCost, switched } = caddy
   const [logOpen, setLogOpen] = useState(false)
   const middle = greenMiddle(hole.green)
   // With one edge of the green mapped, that's what the numbers are to.
@@ -171,6 +174,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
     else if (advice.kind === 'putt') tips.push("You're right by the green. Putt if it's smooth, chip if there's fringe in the way.")
     else if (advice.kind === 'pitch') tips.push(`A soft pitch with your ${advice.club?.name}.`)
     else if (steadier) tips.unshift(`Your ${steadier.club.name} over the ${steadier.instead.name}: ${steadier.why}`)
+    else if (switched) tips.unshift(switched.why)
     else if (advice.kind === 'layup' && lie && lieNote) {
       if (!plan) tips.push(`It's ${d(yards ?? 0)} to ${where}. Move it up with your ${advice.club?.name} and go from there.`)
     }
@@ -259,11 +263,13 @@ function CaddyView({ view, course, onCourses, onPlan }: {
           </div>
         )}
       </div>
+      {good && !farAway && middle && !target && <PlayOptions key={idx} caddy={caddy} d={d} toGreen={player ? yardsBetween(player, middle) : 0} />}
       {good && !farAway && middle && <LieRows ball={ball} setLie={setLie} />}
       <div className="link-row">
         <button className="text-btn plan-link" onClick={() => setCoach(true)}>Pre-Shot Routine <ChevronRight size={14} /></button>
         <button className="text-btn plan-link" onClick={onPlan}>Game Plan for every hole <ChevronRight size={14} /></button>
       </div>
+      {round && <GoalCard round={round} holes={view.holes} />}
       {round && <ResetCard round={round} holes={view.holes} idx={idx} />}
       {coach && <Coach mode="routine" onClose={() => setCoach(false)} />}
 
@@ -277,7 +283,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
               </button>
             ))}
           </div>
-          {chosen && pickYards !== undefined && !lieNote && (
+          {chosen && pickYards !== undefined && !lieNote && (caddy.shown?.approach ?? true) && (
             <p className="footnote">
               {chosen.name} carries {d(chosen.carry)}:{' '}
               {chosen.carry === pickYards

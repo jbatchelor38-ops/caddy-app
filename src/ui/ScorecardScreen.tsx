@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { goalLine, goalName, goalProgress } from '../domain/goal'
+import { GoalRows } from './Goal'
 import { progressLabel, roundHoles, toParLabel, totals, upDownResult } from '../domain/scoring'
 import type { Course, HoleScore, Round } from '../domain/types'
 import type { AppData } from '../state/data'
@@ -101,6 +103,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   const isActive = shown === active
   const realPars = parsAreReal(shown, course)
   const ud = holes.map((h, i) => upDownResult(h, shown.scores[i] ?? {})).filter((v) => v !== undefined)
+  const reached = shown.goal && goalProgress(shown.goal, holes, shown.scores)
   const upDown = { made: ud.filter(Boolean).length, chances: ud.length }
 
   return (
@@ -117,7 +120,9 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
         </div>
         <div className="head-row">
           <div className="chips">
-            {all.holesPlayed ? (
+            {isActive && shown.quiet ? (
+              <span className="chip">Score hidden</span>
+            ) : all.holesPlayed ? (
               <>
                 {realPars && <span className="chip accent">{toParLabel(all.strokes, all.parPlayed)}</span>}
                 <span className="chip">{all.strokes} strokes</span>
@@ -141,6 +146,9 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
       )}
 
       {isActive && course && <CurrentHole round={shown} course={course} />}
+      {isActive && course && <GoalRows round={shown} course={course} />}
+
+      {!isActive && shown.goal && reached?.holesLeft === 0 && <p className="footnote">Your goal was {goalName(shown.goal)}. {goalLine(reached)}</p>}
 
       {!isActive && shown.finishedAt && all.holesPlayed > 0 && (
         <button className="btn-filled" onClick={() => setRecap(true)}><ShareIcon /> Share Recap Card</button>
@@ -155,10 +163,10 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
       {!isActive && <RoundLog roundId={shown.id} />}
 
       {!realPars && <p className="footnote warn">The pars here are stand-ins, so the marks for over and under par, greens and up and downs are only a guess. Fill in the real pars in Courses &amp; Settings and they're worked out again.</p>}
-      <Card round={shown} course={course} onHole={isActive ? (i) => update((d) => withRound(d, { ...shown, current: i })) : undefined} />
+      <Card quiet={isActive && shown.quiet} round={shown} course={course} onHole={isActive ? (i) => update((d) => withRound(d, { ...shown, current: i })) : undefined} />
 
       <div className="group stats">
-        <div><span>{holes.length > 9 ? '18 holes' : 'Total'}</span><b>{all.strokes || '–'}</b></div>
+        <div><span>{holes.length > 9 ? '18 holes' : 'Total'}</span><b>{(!(isActive && shown.quiet) && all.strokes) || '–'}</b></div>
         <div><span>Putts</span><b>{all.putts || '–'}</b></div>
         <div><span>Fairways</span><b>{all.fairwayChances ? `${all.fairwaysHit}/${all.fairwayChances}` : '–'}</b></div>
         <div><span>Greens</span><b>{all.girChances ? `${all.greensInReg}/${all.girChances}` : '–'}</b></div>

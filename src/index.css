@@ -1357,3 +1357,24 @@ p.hole-sub.no-yards { padding: 8px 4px 6px; font-size: 0.8235rem; line-height: 1
 .page-head .chips { align-items: center; }
 /* Keeps screen-reader text inside the table's own scroll area. */
 .table-wrap { position: relative; }
+
+/* ---- Ways to play a shot, and why ---- */
+.play-option { width: 100%; text-align: left; margin-left: 0; padding: 8px 16px; }
+.play-option .play-kind { font-weight: 600; }
+.play-option[aria-pressed='true'] { background: var(--gold-tint); }
+.play-option[aria-pressed='true'] .play-kind::after { content: ' \2713'; }
+/* The words say the risk; the color only repeats it. */
+.risk { flex: none; font-size: 0.8235rem; font-weight: 600; }
+.risk-low { color: var(--green-text); }
+.risk-some { color: var(--orange-text); }
+.risk-high { color: var(--red-text); }
+.reasons { margin: 0; padding: 4px 16px 14px; display: grid; gap: 10px; }
+.reasons dt { font-size: 0.8235rem; font-weight: 600; color: var(--secondary); }
+.reasons dd { margin: 0; font-size: 0.9412rem; line-height: 1.35; }
+.goal-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
+.goal-head .card-title { margin: 0; font-size: 1.0588rem; }
+.goal-card p { margin: 0; }
+.landing-label {
+  background: rgba(0, 0, 0, 0.62); color: #ffd60a; padding: 1px 8px; border-radius: 9px;
+  font-weight: 600; font-size: 0.7059rem; pointer-events: none; white-space: nowrap;
+}

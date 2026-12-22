@@ -75,7 +75,7 @@ describe('game plan', () => {
     const p = planRound({ tee: 'White', bag, holes: [{ nineName: 'F', hole: hole(5, 5, 520, 13, (t) => [{ id: 'w', kind: 'water', a: at(t, 500, -25), b: at(t, 530, -25) }]) }] })
     const h = p.holes[0]
     expect(h.mode).toBe('attack')
-    expect(h.notes.some((n) => /^Three easy shots: then your .+, leaving about \d+ yd for your wedge\.$/.test(n))).toBe(true)
+    expect(h.notes.some((n) => /^Three easy shots: then your .+, leaving about \d+ yd for a full swing\.$/.test(n))).toBe(true)
   })
   it('sets your par and target from the handicap, and says how you usually score', () => {
     const holes = [hole(1, 4, 400, 1, (t) => [{ id: 'b', kind: 'bunker', a: at(t, 230, 20) }]), hole(2, 5, 500, 2), hole(3, 3, 150, 3)]
