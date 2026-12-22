@@ -6,7 +6,7 @@ import type { LngLat } from '../domain/types'
 import { currentPosition, roughPosition } from '../platform/location'
 import { homeCourse } from '../state/forecast'
 import { useStore } from '../state/store'
-import { awayText } from './format'
+import { distanceFrom } from './format'
 import { ChevronRight } from './icons'
 
 /**
@@ -30,7 +30,8 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
   const [query, setQuery] = useState(initial)
   const [results, setResults] = useState<PlaceMatch[]>([])
   const [searched, setSearched] = useState('')
-  const [from, setFrom] = useState<LngLat>()
+  // Where the miles on each row count from: you, or a named place when location is off.
+  const [from, setFrom] = useState<{ at: LngLat; who: string }>()
   const [busy, setBusy] = useState<'name' | 'near'>()
   const [msg, setMsg] = useState('')
   const abort = useRef<AbortController | undefined>(undefined)
@@ -63,13 +64,13 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
       if (signal.aborted) return ''
       const { places: found, town, guessed } = await findCourse(query, here ?? home, signal)
       if (signal.aborted) return ''
-      setFrom(here)
+      setFrom(here ? { at: here, who: 'you' } : town ? { at: town.center, who: town.name } : home ? { at: home, who: 'your home course' } : undefined)
       setResults(found)
       if (town) {
-        setFrom(town.center)
         const place = [town.name, town.where].filter(Boolean).join(', ')
         const unnamed = found.some((p) => p.unnamed) ? ' Some have no name on the map, so check the street.' : ''
-        if (found.length) return guessed ? `The map has no \u201c${query.trim()}\u201d near there, so here are the golf courses around ${place}, nearest first.${unnamed}` : `Golf courses around ${place}, nearest first.${unnamed}`
+        const order = here ? `closest to ${town.name} first. Miles are from you` : `closest first. Your location isn\u2019t available, so miles are from ${town.name}`
+        if (found.length) return guessed ? `The map has no \u201c${query.trim()}\u201d near there, so here are the golf courses around ${place}, ${order}.${unnamed}` : `Golf courses around ${place}, ${order}.${unnamed}`
         return `OpenStreetMap shows no golf courses within about 25 miles of ${place}. You can enter it yourself.`
       }
       return found.length === 0
@@ -93,7 +94,7 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
       setMsg('Looking for courses near you…')
       const found = await nearbyCourses(here, signal)
       if (signal.aborted) return ''
-      setFrom(here)
+      setFrom({ at: here, who: 'you' })
       setResults(found)
       return found.length ? `Nearest first, in a straight line.${found.some((p) => p.unnamed) ? ' Some have no name on the map, so check the street.' : ''}` : 'OpenStreetMap shows no golf courses within about 25 miles. Search by name, or enter it yourself.'
     })
@@ -143,7 +144,7 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
                 <span className="stack">
                   <span>{p.name}</span>
                   <span className="secondary small">
-                    {[from ? awayText(from, p.center, data.settings.units) : '', p.golf ? '' : 'Not marked as a golf course', p.where, tag?.(p)].filter(Boolean).join(' · ')}
+                    {[from ? distanceFrom(from.at, p.center, data.settings.units, from.who) : '', p.golf ? '' : 'Not marked as a golf course', p.where, tag?.(p)].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <ChevronRight size={16} />
