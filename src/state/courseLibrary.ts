@@ -202,11 +202,21 @@ export function newCourse(courses: Course[], input: { name: string; nines: numbe
   return course
 }
 
-/** The course in your list this probably is, so one place doesn't end up in it twice. */
+/** The course in your list this is, by name and place, so one doesn't end up in it twice. */
 export function sameCourse(courses: Course[], name: string, center?: LngLat): Course | undefined {
   const key = courseKey(name)
   if (!key) return undefined
-  return courses.find((c) => courseKey(c.name) === key && (!center || c.unplaced || metersBetween(c.center, center) < SAME_PLACE_METERS))
+  return courses.find((c) => courseKey(c.name) === key && (!center || (!c.unplaced && metersBetween(c.center, center) < SAME_PLACE_METERS)))
+}
+
+/**
+ * A course of yours that goes by this name but isn't on the map yet. A name
+ * alone doesn't make it this one (there can be same-named golf clubs on three
+ * continents), so this is only something to ask about.
+ */
+export function maybeCourse(courses: Course[], name: string): Course | undefined {
+  const key = courseKey(name)
+  return key ? courses.find((c) => c.unplaced && courseKey(c.name) === key) : undefined
 }
 
 /** Puts a course on the map. */
@@ -236,7 +246,9 @@ export function mergeCourses(courses: Course[], saved: Course[]): { courses: Cou
     .filter((s) => mappedHoleCount(s) > 0)
     .map((s) => {
       if (courses.some((c) => c.id === s.id)) return s
-      const mine = sameCourse(courses, s.name, s.unplaced ? undefined : s.center)
+      const full = s.name.trim().toLowerCase()
+      // A file someone chose to add: an unplaced course has to have the very same name.
+      const mine = sameCourse(courses, s.name, s.unplaced ? undefined : s.center) ?? courses.find((c) => c.unplaced && c.name.trim().toLowerCase() === full)
       return mine ? { ...s, id: mine.id } : ({ ...s, source: 'added' } as Course)
     })
   for (const s of from) {
