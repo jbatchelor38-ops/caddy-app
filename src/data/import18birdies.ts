@@ -222,9 +222,13 @@ export function mergeImport<T extends { history: PastRound[]; shots: Shot[] }>(
   now = Date.now(),
 ): { data: T; rounds: number; shots: number } {
   const haveRounds = new Set(data.history.map((h) => h.id))
+  // The same round under a new id (18Birdies has changed them) isn't a new round, nor are its shots.
+  const print = (h: PastRound) => `${h.at}|${h.holeStrokes.join()}`
+  const prints = new Set(data.history.map(print))
+  const again = new Set(imp.history.filter((h) => !haveRounds.has(h.id) && prints.has(print(h))).map((h) => h.id))
   const haveShots = new Set(data.shots.map((s) => s.id))
-  const rounds = imp.history.filter((h) => !haveRounds.has(h.id)).map((h) => ({ ...h, importedAt: now }))
-  const shots = imp.shots.filter((s) => !haveShots.has(s.id))
+  const rounds = imp.history.filter((h) => !haveRounds.has(h.id) && !again.has(h.id)).map((h) => ({ ...h, importedAt: now }))
+  const shots = imp.shots.filter((s) => !haveShots.has(s.id) && !(s.roundId && again.has(s.roundId)))
   return {
     data: { ...data, history: [...data.history, ...rounds].sort((a, b) => b.at - a.at), shots: [...data.shots, ...shots] },
     rounds: rounds.length,

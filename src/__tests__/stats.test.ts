@@ -80,7 +80,7 @@ describe('round stats', () => {
     const holes = d.courses[0].nines[0].holes.concat(d.courses[0].nines[1].holes)
     const at = new Date(2026, 5, 1, 9).getTime()
     d.rounds = [{ id: 'r', courseId: d.courses[0].id, courseName: 'Star Hill', nineOrder: [0, 1], tee: 'White', startedAt: at, finishedAt: at + 1, current: 0, scores: holes.map((h) => ({ strokes: h.par + 1 })) } as never]
-    d.history = [past({ id: 'same', at: at + 3_600_000 }), past({ id: 'other', at: at + 2 * day })]
+    d.history = [past({ id: 'same', at: at + 3_600_000, holeStrokes: holes.map((h) => h.par + 1) }), past({ id: 'other', at: at + 2 * day })]
     expect(allRounds(d).map((r) => [r.id, r.source])).toEqual([['r', 'app'], ['other', '18birdies']])
   })
 

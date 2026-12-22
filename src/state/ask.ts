@@ -11,6 +11,8 @@ import type { Club, Course } from '../domain/types'
 import { caddyContext, practiceInput } from './caddyContext'
 import type { CaddyContext } from './caddyContext'
 import type { AppData } from './data'
+import { countedHistory, pastPutts } from './imported'
+import { pastToPar } from './stats'
 import { planForCourse, roundDebrief, usualTee } from './plan'
 import { tracking } from './tracking'
 import { logPatterns, TAG_NAMES } from '../domain/caddyLog'
@@ -342,10 +344,9 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
     }
     case 'lastRound': {
       const r = d.rounds.filter((x) => x.finishedAt).sort((a, b) => b.startedAt - a.startedAt)[0]
-      const h = d.history.slice().sort((a, b) => b.at - a.at)[0]
-      // The same day in both apps: the app's own round has the full details.
-      const day = (t: number) => new Date(t).toDateString()
-      if (r && (!h || r.startedAt >= h.at || day(r.startedAt) === day(h.at))) {
+      // A round kept in both apps: the app's own copy has the full details.
+      const h = countedHistory(d).slice().sort((a, b) => b.at - a.at)[0]
+      if (r && (!h || r.startedAt >= h.at)) {
         const course = d.courses.find((c) => c.id === r.courseId)
         if (!course) return reply(`Your last round was at ${r.courseName}, but that course isn\u2019t on the phone any more, so I can\u2019t go through it.`)
         const db = roundDebrief(d, r, course)
@@ -359,12 +360,13 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
       }
       if (h) {
         const parts = [
-          h.putts !== undefined ? `${h.putts} putts` : '',
+          pastPutts(h) !== undefined ? `${pastPutts(h)} putts` : '',
           h.fairways?.tracked ? `${h.fairways.hit} of ${h.fairways.tracked} fairways` : '',
           h.greens?.tracked ? `${h.greens.hit} of ${h.greens.tracked} greens` : '',
         ].filter(Boolean)
+      const over = pastToPar(d, h)
         return reply(
-          `${h.strokes}${h.toPar !== undefined ? ` (${h.toPar > 0 ? '+' : ''}${h.toPar})` : ''} at ${h.courseName}, ${new Date(h.at).toLocaleDateString()}, from 18Birdies.`,
+          `${h.strokes}${over !== undefined ? ` (${over > 0 ? '+' : ''}${over})` : ''} at ${h.courseName}, ${new Date(h.at).toLocaleDateString()}, from 18Birdies.`,
           parts.length ? [parts.join(', ') + '.', 'Finish a round in this app for the full debrief: where the strokes went and what to practice.'] : undefined,
           ['What should I practice?'],
         )

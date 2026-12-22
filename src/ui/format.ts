@@ -28,3 +28,6 @@ export function planWords(
   if (plan.kind === 'tee') return `${club}, ${side} side of the fairway`
   return n >= 12 ? `${club}, ${side} edge of the green` : `${club}, aim ${n} ${unitShort(units)} ${side}`
 }
+
+/** Over or under par with a true minus sign: +4, E, −1. */
+export const signedPar = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `\u2212${-n}`)

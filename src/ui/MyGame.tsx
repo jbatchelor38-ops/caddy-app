@@ -12,6 +12,7 @@ import { dispersion } from '../domain/dispersion'
 import { SWINGS, wedgeChart } from '../domain/wedges'
 import { isWedge } from '../domain/learning'
 import { gameSummary, setShotExcluded, shotsForClub } from '../state/game'
+import { knownRounds } from '../state/imported'
 import { useStore } from '../state/store'
 import { LearnMore } from './LearnMore'
 import { ChevronLeft, ChevronRight } from './icons'
@@ -153,14 +154,14 @@ export function MyGameScreen({ onBack, onStats }: { onBack: () => void; onStats:
 /** Scoring by par 3, 4 and 5, and how a round's scores are made up. */
 function ScoreMixSection() {
   const { data } = useStore()
-  const mix = useMemo(() => scoreMix(data.rounds, data.courses), [data.rounds, data.courses])
+  const mix = useMemo(() => scoreMix(knownRounds(data), data.courses), [data])
   if (mix.holes < MIN_MIX_HOLES) {
     return (
       <>
         <span className="group-label">Scoring by Hole</span>
         <p className="footnote">
           Play a round in the app and your scoring on par 3s, 4s and 5s, and your mix of pars, bogeys and doubles, show up here.
-          Imported 18Birdies rounds don't say which holes were which, so they can't fill it.
+          Imported 18Birdies rounds join in once you add which nines they were, on the Card tab.
         </p>
       </>
     )
@@ -203,8 +204,8 @@ function ScoreMixSection() {
           </>
         }
       >
-        From your last {mix.holes} scored holes played in the app (about {rounds} round{rounds === 1 ? '' : 's'} of 18), shown per 18 holes.
-        Imported 18Birdies rounds don't say which holes were which, so they aren't in this.
+        From your last {mix.holes} scored holes (about {rounds} round{rounds === 1 ? '' : 's'} of 18), shown per 18 holes.
+        Imported 18Birdies rounds count once you add which nines they were, on the Card tab.
         Cutting one double a round to a bogey is worth a stroke a round, the same as an extra birdie, and usually much easier.
       </LearnMore>
     </>
@@ -244,6 +245,8 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
           : 'Finish rounds on rated tees, or import your 18Birdies rounds in Courses & Settings.'}
         {t.nextCourseHandicap?.lowerWith ? ` A ${t.nextCourseHandicap.lowerWith} or better there would lower your index.` : ''}
         {t.unrated ? ` ${t.unrated} round${t.unrated === 1 ? ' is' : 's are'} left out because those tees have no rating; add it on the course page.` : ''}
+        {h.tooShort ? ` ${h.tooShort} round${h.tooShort === 1 ? ' is' : 's are'} too short to count: the rules need a finished nine.` : ''}
+        {h.recent.some((l) => l.played) ? ' When you play 10 to 17 holes, the rest are filled in with your expected score. That part is an approximation, because the exact hole ratings aren\u2019t published.' : ''}
         {h.ninesWaiting ? ' One nine-hole round is waiting for another nine to make an 18.' : ''}
         {' '}Tap Handicap for the scores behind it. Up and down: on in one from off the green, then one putt (or holed it).
         Scrambling: par or better after missing the green.
@@ -257,7 +260,8 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
                 <span className="secondary small">
                   {new Date(l.at).toLocaleDateString()}
                   {l.ags !== undefined ? ` · adjusted score ${l.ags}${l.holes === 9 ? ' for 9' : ''}` : ''}
-                  {l.source === '18birdies' ? ' · from 18Birdies' : ''}
+                  {l.played ? ` · ${l.played} holes, the rest expected` : ''}
+                  {l.source === '18birdies' ? (l.ags === undefined ? ' · 18Birdies\u2019 own figure' : ' · from 18Birdies') : ''}
                   {l.counts ? ' · counts' : ''}
                 </span>
               </span>
@@ -288,10 +292,11 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
         short={sg.weakest
           ? `${SG_NAMES[sg.weakest]} is where you lose the most for your level: the part to practice.`
           : sg.level !== undefined
-            ? `Strokes a round better (+) or worse (\u2212) than a typical ${Math.round(sg.level)} handicap.`
+            ? `Strokes a round better (+) or worse (\u2212) than a typical ${Math.round(sg.level)} handicap, estimated.`
             : 'Strokes a round gained or lost against a tour pro.'}
       >
         {sg.weakest && sg.level !== undefined ? `Numbers are strokes a round better (+) or worse (\u2212) than a typical ${Math.round(sg.level)} handicap. ` : ''}
+        {sg.level !== undefined ? 'What a typical golfer at your level loses in each part is an estimate, so read these to the nearest half stroke. ' : ''}
         {sg.level === undefined ? 'Once you have a handicap, it compares you with golfers at your level instead. ' : ''}
         {waiting.length > 0 &&
           `Still to come: ${waiting.map((k) => `${SG_NAMES[k].toLowerCase()} (${sg.holes[k]} of ${MIN_SG_HOLES[k]} ${k === 'offTee' || k === 'approach' ? 'par 4s and 5s' : 'holes'})`).join(', ')}. It needs putts and the first putt on each hole. For the tee and approach on par 4s and 5s, also log your drive with the Caddy tab's shot logging and mark Tee shot on the card.`}

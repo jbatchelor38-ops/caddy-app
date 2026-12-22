@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { byYear, recentChange, rollingAverage } from '../domain/trends'
 import { allRounds, fairwayPoints, full18, greenPoints, ninePoints, puttPoints, rollingRate, scorePoints, strokesTable, toParPoints } from '../state/stats'
+import { knownRounds } from '../state/imported'
 import { useStore } from '../state/store'
 import { tracking } from '../state/tracking'
 import { ChevronLeft } from './icons'
@@ -21,6 +22,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
   }, [])
   const rounds = useMemo(() => allRounds(data), [data])
   const t = useMemo(() => tracking(data), [data])
+  const known = useMemo(() => new Set(knownRounds(data).map((r) => r.courseId)), [data])
   const scores = scorePoints(rounds)
   const last10 = scores.slice(-10).map((p) => p.value)
   // Over par, not strokes, so a round at a shorter course doesn't look like progress.
@@ -138,7 +140,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
       )}
 
       {data.courses
-        .filter((c) => data.rounds.some((r) => r.finishedAt && r.courseId === c.id))
+        .filter((c) => known.has(c.id))
         .map((c) => <CourseAverages key={c.id} data={data} courseId={c.id} name={c.name} />)}
 
       {hcp.index !== undefined &&

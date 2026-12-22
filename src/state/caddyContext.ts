@@ -5,6 +5,7 @@ import type { PracticeInput, PracticePlan } from '../domain/practice'
 import type { SGSummary } from '../domain/strokesGained'
 import type { Club, MissCounts } from '../domain/types'
 import type { AppData } from './data'
+import { countedHistory, pastPutts } from './imported'
 import { knownHandicap } from '../domain/gameplan'
 import { isGreenInRegulation, roundHoles } from '../domain/scoring'
 import { tracking } from './tracking'
@@ -39,9 +40,7 @@ const pct = (m: MissCounts) => (m.tracked >= 18 ? (m.hit / m.tracked) * 100 : un
 export function caddyContext(d: AppData): CaddyContext {
   const finished = d.rounds.filter((r) => r.finishedAt)
   // A round kept in both apps counts once: the app's own copy, as the handicap does.
-  const day = (t: number) => new Date(t).toDateString()
-  const appDays = new Set(finished.map((r) => day(r.startedAt)))
-  const history = d.history.filter((h) => !appDays.has(day(h.at)))
+  const history = countedHistory(d)
   // The newest rounds from both apps together.
   const recent = [
     ...finished.map((r) => ({ at: r.startedAt, app: r, past: undefined })),
@@ -69,7 +68,7 @@ export function caddyContext(d: AppData): CaddyContext {
       complete: r.scores.every((s) => s.strokes),
       putts: r.scores.every((s) => s.putts !== undefined) ? r.scores.reduce((a, s) => a + (s.putts ?? 0), 0) : undefined,
     })),
-    ...history.filter((h) => h.holeStrokes.length === 18).map((h) => ({ at: h.at, strokes: h.strokes, complete: h.holeStrokes.every((x) => x !== null), putts: h.putts })),
+    ...history.filter((h) => h.holeStrokes.length === 18).map((h) => ({ at: h.at, strokes: h.strokes, complete: h.holeStrokes.every((x) => x !== null), putts: pastPutts(h) })),
   ]
   const sc = scoring(full)
   return {

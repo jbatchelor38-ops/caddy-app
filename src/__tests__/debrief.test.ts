@@ -43,8 +43,8 @@ describe('round debrief', () => {
     const sg: HoleSG[] = holes.map((h) => ({ long: h.par >= 4, shortGame: -0.2, putting: -0.6 }))
     const d = debriefRound({ holes, scores, sg, index: 24 })
     const putting = d.sg.find((l) => l.category === 'putting')!
-    // 9 holes at −0.6 = −5.4; a typical 24 loses about 2.1 a round, half of that over nine.
-    expect(putting.vsLevel).toBeCloseTo(-4.3, 1)
+    // 9 holes at −0.6 = −5.4; a typical 24 loses about 4.4 a round, half of that over nine.
+    expect(putting.vsLevel).toBeCloseTo(-3.2, 1)
     expect(d.sg.some((l) => l.category === 'offTee')).toBe(false)
     expect(d.practice).toMatch(/^Lag putting/)
   })

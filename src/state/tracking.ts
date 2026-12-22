@@ -1,12 +1,12 @@
-import { dayKey } from './stats'
 import { courseHandicap, handicapIndex, roundRating, scoreToLower } from '../domain/handicap'
 import type { HandicapResult, ScoreRecord } from '../domain/handicap'
 import { isGreenInRegulation, roundHoles, upDownResult } from '../domain/scoring'
 import { holeStrokesGained, shotsOnHole, summarizeSG } from '../domain/strokesGained'
 import type { HoleSG, SGSummary } from '../domain/strokesGained'
 import { greenMiddle, yardsBetween } from '../geo/geo'
-import type { Hole, HoleScore, Round, Shot } from '../domain/types'
+import type { Course, Hole, HoleScore, Round, Shot } from '../domain/types'
 import type { AppData } from './data'
+import { asRound, countedHistory } from './imported'
 
 export interface ShortGame {
   upDowns: number
@@ -29,6 +29,20 @@ export interface Tracking {
   short: ShortGame
 }
 
+/** One rated round, with each nine's own rating for when only one was finished. */
+function record(r: Round, course: Course | undefined, rating: NonNullable<ReturnType<typeof roundRating>>, source: ScoreRecord['source']): ScoreRecord {
+  const nines = r.nineOrder.map((n, i) =>
+    roundRating(course, { nineOrder: [n], tee: r.tee, ...(r.card ? { card: { holes: r.card.holes.slice(i * 9, i * 9 + 9), ratings: [r.card.ratings?.[i] ?? null] } } : {}) }),
+  )
+  return {
+    id: r.id,
+    at: r.startedAt,
+    source,
+    label: `${r.courseName}, ${r.nineOrder.map((n) => course?.nines[n]?.name).join(' / ')} (${r.tee})`,
+    round: { holes: roundHoles(r, course), scores: r.scores, rating, nines },
+  }
+}
+
 /** Handicap, strokes gained and short game from everything saved on the phone. */
 export function tracking(d: AppData): Tracking {
   const finished = d.rounds.filter((r) => r.finishedAt).sort((a, b) => a.startedAt - b.startedAt)
@@ -44,21 +58,21 @@ export function tracking(d: AppData): Tracking {
       unrated++
       continue
     }
-    records.push({
-      id: r.id,
-      at: r.startedAt,
-      source: 'app',
-      label: `${r.courseName}, ${r.nineOrder.map((n) => course?.nines[n]?.name).join(' / ')} (${r.tee})`,
-      round: { holes: roundHoles(r, course), scores: r.scores, rating },
-    })
+    records.push(record(r, course, rating, 'app'))
   }
-  // 18Birdies works out a differential for each round it scores. It's only
-  // trusted for full 18-hole rounds; how it treats nine holes isn't known.
   // A round kept in both apps counts once: the app's own copy.
-  const appDays = new Set(finished.map((r) => dayKey(r.startedAt)))
-  for (const h of d.history) {
+  for (const h of countedHistory(d)) {
+    // With its nines and tees filled in, it's scored like any other round.
+    const r = asRound(d, h)
+    const course = r && courseOf(r.courseId)
+    const rating = r && roundRating(course, r)
+    if (r && rating && !(course?.parsUnchecked && !r.card)) {
+      records.push(record(r, course, rating, '18birdies'))
+      continue
+    }
+    // Otherwise, 18Birdies' own differential. It's only trusted for full
+    // 18-hole rounds; how it treats nine holes isn't known.
     if (h.handicap === undefined || h.holeStrokes.length !== 18 || h.holeStrokes.some((x) => !x)) continue
-    if (appDays.has(dayKey(h.at))) continue
     records.push({ id: h.id, at: h.at, source: '18birdies', label: h.courseName, differential: h.handicap })
   }
   const handicap = handicapIndex(records)

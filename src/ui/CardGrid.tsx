@@ -12,7 +12,7 @@ function Mark({ v, par }: { v?: number | null; par: number }) {
 }
 
 /** Laid out like a paper scorecard: holes across, one row each for par, you, putts and your group. */
-export function Card({ round, course, onHole }: { round: Round; course?: Course; onHole?: (i: number) => void }) {
+export function Card({ round, course, onHole, putts = true }: { round: Round; course?: Course; onHole?: (i: number) => void; putts?: boolean }) {
   const holes = roundHoles(round, course)
   const group = round.group ?? []
   const first = (n: string) => n.split(/\s+/)[0]
@@ -58,12 +58,12 @@ export function Card({ round, course, onHole }: { round: Round; course?: Course;
                   <td className="sum">{t.strokes || ''}</td>
                   {last && <td className="sum">{all.strokes || ''}</td>}
                 </tr>
-                <tr className="putts">
+                {putts && <tr className="putts">
                   <th scope="row">Putts</th>
                   {range.map(({ n }) => <td key={n} className={cur(n)}>{round.scores[n]?.putts ?? ''}</td>)}
                   <td className="sum">{t.putts || ''}</td>
                   {last && <td className="sum">{all.putts || ''}</td>}
-                </tr>
+                </tr>}
                 {group.map((p) => (
                   <tr key={p.id} className="player">
                     <th scope="row" className="player-name" title={p.name}>{first(p.name)}</th>

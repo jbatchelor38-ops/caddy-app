@@ -65,8 +65,9 @@ describe('practice plan', () => {
     expect(p.focus.every((f) => f.drills.length >= 2)).toBe(true)
   })
   it('prefers strokes gained when there is enough of it', () => {
-    const p = practicePlan({ ...base, puttsPerRound: 40, sgPerRound: { putting: -1.0, approach: -9.3 } })
+    const p = practicePlan({ ...base, puttsPerRound: 40, sgPerRound: { putting: -1.0, approach: -11.7 } })
     expect(p.focus[0].area).toBe('approach')
+    // A 19 loses about 24.1 in all by the estimate, 40% of it (9.6) on approaches.
     expect(p.focus[0].strokes).toBe(2.1)
     expect(p.basis).toContain('strokes gained')
   })

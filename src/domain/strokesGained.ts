@@ -148,7 +148,7 @@ export interface SGSummary {
   holes: Record<SGCategory, number>
   /** The handicap compared against, when there is one. */
   level?: number
-  /** Better (+) or worse (-) than a typical golfer at that handicap, a round. */
+  /** Better (+) or worse (-) than a typical golfer at that handicap, a round, to the half stroke. */
   vsLevel: Partial<Record<SGCategory, number>>
   /** The category that costs the most compared with golfers at your level. */
   weakest?: SGCategory
@@ -159,28 +159,25 @@ export const MIN_SG_HOLES: Record<SGCategory, number> = { offTee: 14, approach: 
 export const SG_CATEGORIES: SGCategory[] = ['offTee', 'approach', 'shortGame', 'putting']
 
 /**
- * What a typical golfer at each handicap loses to a tour pro in a round,
- * by part of the game (golfity.com benchmarks based on Mark Broadie's
- * research, checked Dec 2026). In between, it's read off a straight line.
+ * An estimate of what a typical golfer at each handicap loses to a tour pro
+ * in a round. The total is worked out: the World Handicap System expects an
+ * average round of about 1.04 x index + 2.4 over the course rating, and the
+ * tour baseline above plays a rating-71.5 course (6,550 yards) in about 69.6.
+ * The split is Mark Broadie's from Every Shot Counts (2014): approach 40%,
+ * driving 28%, short game 17%, putting 15%. He found it for the best pros
+ * against the field, and says putting's 15% holds between amateurs too.
  */
-const LEVELS: [number, Record<SGCategory, number>][] = [
-  [0, { offTee: -0.8, approach: -1.5, shortGame: -0.5, putting: -0.4 }],
-  [5, { offTee: -1.4, approach: -3.0, shortGame: -1.0, putting: -0.8 }],
-  [10, { offTee: -2.0, approach: -4.5, shortGame: -1.5, putting: -1.2 }],
-  [15, { offTee: -2.7, approach: -6.0, shortGame: -2.0, putting: -1.5 }],
-  [20, { offTee: -3.4, approach: -7.5, shortGame: -2.5, putting: -1.8 }],
-  [25, { offTee: -4.2, approach: -9.0, shortGame: -3.0, putting: -2.2 }],
-  [30, { offTee: -5.0, approach: -10.5, shortGame: -3.5, putting: -2.5 }],
-]
+const TOUR_UNDER_RATING = 1.9
+const SPLIT: Record<SGCategory, number> = { offTee: 0.28, approach: 0.4, shortGame: 0.17, putting: 0.15 }
 
 export function typicalAtLevel(index: number): Record<SGCategory, number> {
-  const xs = LEVELS.map(([h]) => h)
-  return Object.fromEntries(
-    SG_CATEGORIES.map((k) => [k, Math.round(interp(xs, LEVELS.map(([, v]) => v[k]), index) * 10) / 10]),
-  ) as Record<SGCategory, number>
+  const total = Math.max(0, 1.04 * index + 2.4 + TOUR_UNDER_RATING)
+  return Object.fromEntries(SG_CATEGORIES.map((k) => [k, -round1(total * SPLIT[k])])) as Record<SGCategory, number>
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10
+/** The level is an estimate, so the gap to it is given to the half stroke. */
+const toHalf = (n: number) => Math.round(n * 2) / 2 + 0
 
 export function summarizeSG(holes: HoleSG[], index?: number): SGSummary {
   const perRound: SGSummary['perRound'] = {}
@@ -207,10 +204,11 @@ export function summarizeSG(holes: HoleSG[], index?: number): SGSummary {
   let weakest: SGCategory | undefined
   if (index !== undefined) {
     const typical = typicalAtLevel(index)
-    for (const k of SG_CATEGORIES) if (perRound[k] !== undefined) vsLevel[k] = round1(perRound[k]! - typical[k])
+    const gap = (k: SGCategory) => perRound[k]! - typical[k]
+    for (const k of SG_CATEGORIES) if (perRound[k] !== undefined) vsLevel[k] = toHalf(gap(k))
     const shown = SG_CATEGORIES.filter((k) => vsLevel[k] !== undefined)
     // Only name a weakest part once at least two can be compared.
-    if (shown.length >= 2) weakest = shown.reduce((a, b) => (vsLevel[b]! < vsLevel[a]! ? b : a))
+    if (shown.length >= 2) weakest = shown.reduce((a, b) => (gap(b) < gap(a) ? b : a))
   }
   return { perRound, holes: counts, level: index, vsLevel, weakest }
 }

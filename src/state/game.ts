@@ -2,14 +2,17 @@ import { clubStats, clubTip, distanceSuggestions, fairwayCounts, greenCounts, in
 import type { ClubStats } from '../domain/learning'
 import type { Club, LngLat, Round, Shot } from '../domain/types'
 import type { AppData } from './data'
+import { countedHistory, pastPutts } from './imported'
 import { newId } from './helpers'
 import { tracking } from './tracking'
 
 /** Everything the caddy has learned from your shots and rounds. */
 export function gameSummary(d: AppData) {
   const stats = clubStats(d.shots, d.bag)
-  const fairways = fairwayCounts(d.rounds.map((r) => r.scores), d.history)
-  const greens = greenCounts(d.history)
+  // A round kept in both apps counts once.
+  const history = countedHistory(d)
+  const fairways = fairwayCounts(d.rounds.map((r) => r.scores), history)
+  const greens = greenCounts(history)
   const appRounds = d.rounds
     .filter((r) => r.finishedAt && r.scores.length === 18)
     .map((r) => {
@@ -22,9 +25,9 @@ export function gameSummary(d: AppData) {
         putts: puttsEntered ? r.scores.reduce((a, s) => a + (s.putts ?? 0), 0) : undefined,
       }
     })
-  const pastRounds = d.history
+  const pastRounds = history
     .filter((h) => h.holeStrokes.length === 18)
-    .map((h) => ({ at: h.at, strokes: h.strokes, complete: h.holeStrokes.every((x) => x !== null), putts: h.putts }))
+    .map((h) => ({ at: h.at, strokes: h.strokes, complete: h.holeStrokes.every((x) => x !== null), putts: pastPutts(h) }))
   return {
     stats,
     fairways,

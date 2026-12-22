@@ -7,6 +7,7 @@ import { clubStats, fairwayCounts, greenCounts, missDepth, missSide, realLateral
 import { aimSide, playsLike } from '../domain/playsLike'
 import { alongAcross, hazardsInPlay, planShot, troubleLong } from '../domain/strategy'
 import type { HazardRead, ShotPlan } from '../domain/strategy'
+import { countedHistory } from './imported'
 import { caddyAdvice, holeView } from './round'
 import { useStore } from './store'
 
@@ -66,8 +67,9 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   const learned = useMemo(() => {
     const stats = clubStats(data.shots, data.bag)
     const greens = greenCounts(data.history)
-    const teeMiss = missSide(fairwayCounts(data.rounds.map((r) => r.scores), data.history))
+    const teeMiss = missSide(fairwayCounts(data.rounds.map((r) => r.scores), countedHistory(data)))
     return { stats, greens, teeMiss, shortOfGreens: missDepth(greens) === 'short' }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.shots, data.bag, data.history, data.rounds])
 
   // Trouble on this hole, measured from where you stand toward the green.

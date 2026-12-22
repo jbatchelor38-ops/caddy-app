@@ -5,6 +5,7 @@ import { metersBetween } from '../geo/geo'
 import type { AppData } from './data'
 import { validTeeRating } from './data'
 import { withCourse } from './helpers'
+import { asRound } from './imported'
 import { mappedHoleCount, restoreMaps } from './maps'
 
 /** A place with more than this is several courses: add each one on its own. */
@@ -68,13 +69,20 @@ export function editCourse(d: AppData, id: string, change: (c: Course) => Course
     if (out !== r) touched = true
     return out
   })
-  return withCourse(touched ? { ...d, rounds } : d, next)
+  const history = d.history.map((h) => {
+    const details = h.details && keep(h.details)
+    if (details === h.details) return h
+    touched = true
+    return { ...h, details }
+  })
+  return withCourse(touched ? { ...d, rounds, history } : d, next)
 }
 
 /** Finished rounds here that keep an older scorecard. */
 export function roundsOnOldCard(d: AppData, id: string): Round[] {
   const c = d.courses.find((x) => x.id === id)
-  return c ? d.rounds.filter((r) => r.courseId === id && r.finishedAt && r.card && cardChanged(r.card, cardOf(c, r))) : []
+  const old = (r: Played & { courseId: string }) => r.courseId === id && r.card && cardChanged(r.card, cardOf(c!, r))
+  return c ? [...d.rounds.filter((r) => r.finishedAt && old(r)), ...d.history.filter((h) => h.details && old(h.details)).flatMap((h) => asRound(d, h) ?? [])] : []
 }
 
 /** The old card was simply wrong: score past rounds on today's. */
@@ -85,6 +93,11 @@ export function applyCardToPastRounds(d: AppData, id: string): AppData {
       if (r.courseId !== id || !r.card) return r
       const { card: _, ...rest } = r
       return rest
+    }),
+    history: d.history.map((h) => {
+      if (h.details?.courseId !== id || !h.details.card) return h
+      const { card: _, ...details } = h.details
+      return { ...h, details }
     }),
   }
 }
@@ -106,7 +119,14 @@ export function putCourseBack(before: AppData, id: string): (d: AppData) => AppD
       if (original) out.original = was.original ?? original
       return out
     })
-    return { ...d, courses, rounds }
+    const past = new Map(before.history.map((h) => [h.id, h.details]))
+    const history = d.history.map((h) => {
+      const was = past.get(h.id)
+      if (!h.details || h.details.courseId !== id || was?.courseId !== id) return h
+      const { card: _, ...rest } = h.details
+      return { ...h, details: { ...rest, tee: was.tee, ...(was.card ? { card: was.card } : {}) } }
+    })
+    return { ...d, courses, rounds, history }
   }
 }
 
@@ -146,7 +166,7 @@ export function renameTee(d: AppData, id: string, from: string, name: string, no
   if (!c || from === to || !c.tees.includes(from) || teeNameProblem(c, to, from)) return d
   const next: Course = { ...withTeeKey(c, from, to), tees: c.tees.map((t) => (t === from ? to : t)), updatedAt: now }
   const move = <T extends { courseId: string; tee: string }>(r: T): T => (r.courseId === id && r.tee === from ? { ...r, tee: to } : r)
-  return withCourse({ ...d, rounds: d.rounds.map((r) => { const m = move(r); return m.original ? { ...m, original: move(m.original) } : m }) }, next)
+  return withCourse({ ...d, rounds: d.rounds.map((r) => { const m = move(r); return m.original ? { ...m, original: move(m.original) } : m }), history: d.history.map((h) => (h.details ? { ...h, details: move(h.details) } : h)) }, next)
 }
 
 export const removeTee = (c: Course, tee: string): Course => (c.tees.length < 2 ? c : { ...withTeeKey(c, tee, undefined), tees: c.tees.filter((t) => t !== tee) })
@@ -162,7 +182,8 @@ export function addNine(d: AppData, id: string, now = Date.now()): AppData {
   let k = c.nines.length + 1
   while (names.has(`nine ${k}`)) k++
   const rounds = c.parsUnchecked ? d.rounds : d.rounds.map((r) => (r.finishedAt && r.courseId === id && !r.card ? { ...r, card: cardOf(c, r) } : r))
-  return withCourse({ ...d, rounds }, { ...c, nines: [...c.nines, standInNine(`Nine ${k}`, 4)], parsUnchecked: true, updatedAt: now })
+  const history = c.parsUnchecked ? d.history : d.history.map((h) => (h.details?.courseId === id && !h.details.card ? { ...h, details: { ...h.details, card: cardOf(c, h.details) } } : h))
+  return withCourse({ ...d, rounds, history }, { ...c, nines: [...c.nines, standInNine(`Nine ${k}`, 4)], parsUnchecked: true, updatedAt: now })
 }
 
 /** Only the last nine can go, and only when no round was played on it. */
@@ -170,7 +191,7 @@ export function canRemoveNine(d: AppData, c: Course): boolean {
   const last = c.nines.length - 1
   const on = (r: { courseId: string; nineOrder: number[] }) => r.courseId === c.id && r.nineOrder.includes(last)
   // Star Hill's third nine comes back by itself, so don't offer it.
-  return last > 0 && c.id !== STAR_HILL_ID && !d.rounds.some((r) => on(r) || (r.original && on(r.original)))
+  return last > 0 && c.id !== STAR_HILL_ID && !d.rounds.some((r) => on(r) || (r.original && on(r.original))) && !d.history.some((h) => h.details && on(h.details))
 }
 
 export const removeLastNine = (c: Course): Course => ({ ...c, nines: c.nines.slice(0, -1) })
@@ -227,7 +248,7 @@ export function placeCourse(c: Course, center: LngLat): Course {
 
 /** Only courses you added, with no rounds on them: rounds need their course for pars. */
 export function canDeleteCourse(d: AppData, c: Course): boolean {
-  return c.source === 'added' && !d.rounds.some((r) => r.courseId === c.id || r.original?.courseId === c.id)
+  return c.source === 'added' && !d.rounds.some((r) => r.courseId === c.id || r.original?.courseId === c.id) && !d.history.some((h) => h.details?.courseId === c.id)
 }
 
 export function deleteCourse(d: AppData, id: string): AppData {
@@ -274,7 +295,8 @@ export function mergeCourses(courses: Course[], saved: Course[]): { courses: Cou
 export function lastPlayed(d: AppData): Map<string, number> {
   const byKey = new Map<string, number>()
   for (const h of d.history) {
-    const k = courseKey(h.courseName)
+    // Where you say it was beats the name in the file.
+    const k = courseKey(d.courses.find((c) => c.id === h.details?.courseId)?.name ?? h.courseName)
     if (k) byKey.set(k, Math.max(byKey.get(k) ?? 0, h.at))
   }
   const out = new Map<string, number>()

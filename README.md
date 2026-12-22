@@ -50,7 +50,9 @@ caddy can learn your distances and misses. Rounds imported from 18Birdies keep
 only scores, round stats, course names and tracked shot positions; nothing
 else in that file is read, and the file never leaves the phone. The app fetches satellite photos from Esri or USGS
 (which see the map area you're viewing, not your GPS fix), and contacts
-OpenStreetMap's Overpass servers only when you press the OSM button.
+OpenStreetMap's servers only when you ask: finding a course's holes, a course
+search (which sends your words and a box several hundred miles across around
+where you are, or your home course when location is off), or Courses Near Me (which sends the area around you).
 
 For plays-like distances (each can be switched off in Settings):
 

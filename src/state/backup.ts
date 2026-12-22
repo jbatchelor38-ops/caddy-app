@@ -141,6 +141,9 @@ export function userDataSignature(data: AppData): string {
   // Courses you added yourself: their names and scorecards.
   const added = data.courses.filter((c) => c.source === 'added').map((c) => [c.id, c.name, c.tees, c.nines.map((n) => [n.name, n.ratings, n.holes.map((h) => [h.par, h.handicap, h.yards])])])
   if (added.length) parts.push(['added', added])
+  // What you've filled in on imported rounds.
+  const filled = data.history.filter((h) => h.details || h.separate).map((h) => [h.id, h.details, h.separate])
+  if (filled.length) parts.push(['filled', filled])
   return hash(JSON.stringify(parts))
 }
 
