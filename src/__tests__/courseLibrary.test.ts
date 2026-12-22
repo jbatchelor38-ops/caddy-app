@@ -196,7 +196,7 @@ describe('honest maps', () => {
     }
     const file = parseBackup(coursesJson({ ...defaults(), courses: [mk('Pinecrest Golf Club', 5), mk('Other', 3)] }, 'course-pinecrest-golf-club')).data.courses.filter((c) => c.id !== STAR_HILL_ID)
     expect(file).toHaveLength(1)
-    const blank: Course = { ...newCourse([], { name: 'Pinecrest', nines: 2 }, T), favorite: true, id: 'played-pinecrest', source: '18birdies' }
+    const blank: Course = { ...newCourse([], { name: 'Pinecrest golf club', nines: 2 }, T), favorite: true, id: 'played-pinecrest', source: '18birdies' }
     const got = mergeCourses([blank], file)
     expect(got.restored).toBe(1)
     expect(got.courses).toHaveLength(1)

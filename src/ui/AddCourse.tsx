@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PlaceMatch } from '../data/findCourse'
 import type { LngLat } from '../domain/types'
-import { MAX_NINES, editCourse, mergeCourses, newCourse, placeCourse, sameCourse } from '../state/courseLibrary'
+import { MAX_NINES, editCourse, mergeCourses, maybeCourse, newCourse, placeCourse, sameCourse } from '../state/courseLibrary'
 import { useStore } from '../state/store'
 import { cantUse, readBackup, useAddMaps } from './Backup'
 import { PlaceSearch } from './PlaceSearch'
@@ -28,9 +28,7 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
   const pick = (p: PlaceMatch) => {
     const mine = sameCourse(data.courses, p.name, p.center)
     if (!mine) return setDraft({ name: p.name, center: p.center, where: p.where, nines: p.holes ? Math.max(1, Math.round(p.holes / 9)) : 2 })
-    // Already in the list: put it on the map if it wasn't, and open it.
-    if (mine.unplaced) update((d) => editCourse(d, mine.id, (c) => placeCourse(c, p.center)))
-    onAdded(mine.id, Boolean(mine.unplaced))
+    onAdded(mine.id, false)
   }
 
   const add = (d0: Draft) => {
@@ -59,6 +57,8 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
 
   if (draft) {
     const same = sameCourse(data.courses, draft.name, draft.center)
+    // One of yours by name, waiting to be found. Only you know if it's this one.
+    const maybe = !same && draft.center ? maybeCourse(data.courses, draft.name) : undefined
     return (
       <div className="page">
         <header className="page-head">
@@ -66,6 +66,21 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
           <h1 className="large-title">New Course</h1>
           {draft.where && <span className="secondary">{draft.where}</span>}
         </header>
+        {maybe && (
+          <div className="group confirm">
+            <p>{maybe.name} is already in your courses but isn&rsquo;t on the map yet. Is it this one{draft.where ? `, in ${draft.where}` : ''}?</p>
+            <div className="btn-row">
+              <button
+                className="btn-tinted"
+                onClick={() => {
+                  const at = draft.center!
+                  update((d) => editCourse(d, maybe.id, (c) => placeCourse(c, at)))
+                  onAdded(maybe.id, true)
+                }}
+              >Yes, Use This Spot</button>
+            </div>
+          </div>
+        )}
         <div className="group">
           <label className="row-item">
             <span>Name</span>
