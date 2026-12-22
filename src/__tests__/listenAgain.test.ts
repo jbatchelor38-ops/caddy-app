@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultBag } from '../domain/bag'
-import { readTold } from '../domain/spoken'
+import { readTold, stitch } from '../domain/spoken'
 
-/** An iPhone stand-in: a session cut with abort() leaves every later one deaf, as in WebKit bug 321436. */
+/**
+ * An iPhone on iOS 27, as reported in WebKit bug 321436: once a session is cut
+ * off, or the phone hasn't spoken since the last one, the next hears nothing.
+ */
 let made: Phone[] = []
 let spoken = 0
-let deafUntilSpoken = false
+let cut = false
+let quietSince = false
 class Phone {
   onresult: ((e: unknown) => void) | null = null
   onerror: ((e: unknown) => void) | null = null
@@ -16,80 +20,148 @@ class Phone {
   start() {
     if (made.some((m) => m !== this && m.started)) throw new Error('still running')
     this.started = true
-    this.deaf = deafUntilSpoken
+    this.deaf = cut || quietSince
+    quietSince = true
   }
-  stop() { setTimeout(() => { this.started = false; this.onend?.() }, 100) }
-  abort() { deafUntilSpoken = true; this.started = false }
-  say(t: string) { if (!this.deaf && this.started) this.onresult?.({ results: [[{ transcript: t }]] }) }
+  stop() { if (this.started) cut = true; setTimeout(() => this.finish(), 30) }
+  abort() { throw new Error('never abort') }
+  /** It ends by itself, a moment after you stop talking. */
+  finish() { if (!this.started) return; this.started = false; this.onend?.() }
+  hear(t: string) { if (!this.deaf && this.started) this.onresult?.({ results: [[{ transcript: t }]] }) }
+  say(t: string) { this.hear(t); setTimeout(() => this.finish(), 2500) }
 }
-const setUp = async () => {
-  const { listen } = await import('../platform/listen')
-  return () => {
+const setUp = async (agent = 'iPhone') => {
+  vi.stubGlobal('navigator', { userAgent: agent, maxTouchPoints: 5 })
+  const m = await import('../platform/listen')
+  return { ...m, go: () => {
     const on = { ready: vi.fn(), words: vi.fn(), done: vi.fn(), trouble: vi.fn() }
-    return { ...on, ear: listen(on) }
-  }
+    return { ...on, ear: m.listen(on) }
+  } }
 }
 beforeEach(() => {
   made = []
   spoken = 0
-  deafUntilSpoken = false
+  cut = quietSince = false
+  const kept = new Map<string, string>()
   vi.useFakeTimers()
   vi.resetModules()
+  vi.stubGlobal('sessionStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) })
   vi.stubGlobal('webkitSpeechRecognition', Phone)
   vi.stubGlobal('SpeechSynthesisUtterance', class { onend?: () => void; volume = 1 })
-  vi.stubGlobal('window', { speechSynthesis: { speak: (u: { onend?: () => void }) => { spoken++; deafUntilSpoken = false; setTimeout(() => u.onend?.(), 50) }, cancel() {} } })
+  vi.stubGlobal('window', { speechSynthesis: { getVoices: () => [], speak: (u: { onend?: () => void }) => { spoken++; quietSince = false; setTimeout(() => u.onend?.(), 1300) }, cancel() {} } })
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 const last = () => made[made.length - 1]
+const run = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
 describe('the microphone, over and over', () => {
-  it('hears you every time, not just the first', async () => {
-    const go = await setUp()
-    for (const words of ['five with two putts', 'how far to the middle', 'use my 7 iron']) {
+  it('hears you every time, and never cuts a session off', async () => {
+    const { go } = await setUp()
+    for (const words of ['five with two putts', 'how far to the middle', 'use my 7 iron', 'a four']) {
       const on = go()
-      await vi.advanceTimersByTimeAsync(1500)
+      // Tapped again soon after: the last session may still be finishing.
+      await run(3000)
       expect(on.ready).toHaveBeenCalledTimes(1)
       last().say(words)
-      await vi.advanceTimersByTimeAsync(1900)
+      await run(1900)
       expect(on.done.mock.calls).toEqual([[words]])
       expect(on.trouble).not.toHaveBeenCalled()
     }
-    // The first starts at once, inside the tap; the rest go after a silent utterance.
-    expect(spoken).toBe(2)
+    expect(cut).toBe(false)
+    expect(spoken).toBe(3)
   })
-  it('copes with a tap straight after the last one, and after Cancel', async () => {
-    const go = await setUp()
-    go().ear?.cancel()
-    const on = go()
-    await vi.advanceTimersByTimeAsync(300)
+  it('speaks first after a reload too, which doesn\u2019t clear the bug', async () => {
+    const one = await setUp()
+    one.go()
     last().say('a five')
-    await vi.advanceTimersByTimeAsync(1900)
+    await run(4000)
+    vi.resetModules()
+    const on = (await setUp()).go()
+    expect(spoken).toBe(1)
+    await run(2000)
+    last().say('a four')
+    await run(1900)
+    expect(on.done).toHaveBeenCalledWith('a four')
+  })
+  it('carries on with the same session after a quick Cancel', async () => {
+    const { go } = await setUp()
+    go().ear?.cancel()
+    await run(1000)
+    const on = go()
+    expect(made.length).toBe(1)
+    last().say('a five')
+    await run(1900)
     expect(on.done).toHaveBeenCalledWith('a five')
+    await run(6000)
+    expect(cut).toBe(false)
   })
-  it('tries once more when a session never hears a thing', async () => {
-    const go = await setUp()
-    go().ear?.cancel()
-    await vi.advanceTimersByTimeAsync(500)
+  it('never leaves the microphone on after Cancel, and hears nothing more', async () => {
+    const { go } = await setUp()
     const on = go()
-    await vi.advanceTimersByTimeAsync(300)
-    last().deaf = true
-    const n = made.length
-    await vi.advanceTimersByTimeAsync(4500)
-    expect(made.length).toBe(n + 1)
-    last().say('two putts')
-    await vi.advanceTimersByTimeAsync(1900)
-    expect(on.done).toHaveBeenCalledWith('two putts')
+    on.ear?.cancel()
+    last().hear('private')
+    await run(6500)
+    expect(last().started).toBe(false)
+    expect(on.words).not.toHaveBeenCalled()
+    expect(on.done).not.toHaveBeenCalled()
   })
-  it('still gives up in the end, and starts nothing after Cancel', async () => {
-    const go = await setUp()
-    go().ear?.cancel()
+  it('hands over to the keyboard for a minute when the phone goes deaf, with no on and off', async () => {
+    const { go, listeningRests } = await setUp()
+    cut = true
     const on = go()
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(on.trouble.mock.calls).toEqual([['silent']])
-    const n = made.length
-    go().ear?.cancel()
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(made.length).toBe(n)
+    await run(8500)
+    expect(on.trouble.mock.calls).toEqual([['deaf']])
+    expect(made.length).toBe(1)
+    expect(last().started).toBe(false)
+    expect(listeningRests()).toBe(true)
+    await run(60_000)
+    expect(listeningRests()).toBe(false)
+  })
+  it('starts nothing when canceled while the caddy is speaking', async () => {
+    const { go } = await setUp()
+    go()
+    last().say('a five')
+    await run(4000)
+    const on = go()
+    await run(500)
+    on.ear?.cancel()
+    await run(10_000)
+    expect(made.length).toBe(1)
+  })
+  it('stays quiet on other phones', async () => {
+    const { go } = await setUp('Android')
+    go()
+    last().say('a five')
+    await run(4000)
+    cut = quietSince = false
+    const on = go()
+    last().say('a four')
+    await run(1900)
+    expect(on.done).toHaveBeenCalledWith('a four')
+    expect(spoken).toBe(0)
+  })
+  it('keeps the first half when the phone starts its text over', async () => {
+    const { go } = await setUp()
+    const on = go()
+    for (const t of ['5', '5 with', '5 with 2 putts', 'and', 'and one', 'and one penalty']) { last().hear(t); await run(300) }
+    await run(1900)
+    expect(on.done).toHaveBeenCalledWith('5 with 2 putts and one penalty')
+  })
+})
+
+describe('putting the words back together', () => {
+  const all = (...t: string[]) => { const h = t.reduce(stitch, { before: '', now: '' }); return `${h.before} ${h.now}`.trim() }
+  it('takes corrections, and the whole sentence when it comes back', () => {
+    expect(all('five', 'five width', 'five with two', 'five with two putts')).toBe('five with two putts')
+    expect(all('5 with 2 putts', 'one penalty', '5 with 2 putts and 1 penalty')).toBe('5 with 2 putts and 1 penalty')
+    expect(all('how far', 'how', 'how far is it')).toBe('how far is it')
+  })
+})
+
+describe('a score with a penalty', () => {
+  const told = (t: string) => readTold(t, { bag: defaultBag(), par: () => 4 })
+  it.each(['5 with 2 putts and 1 penalty', 'Five with two putts and one penalty.', 'five with two putts and a penalty', '5 with two pots and one penalty', 'fine with two putts and one penalty', '5 with 2 putts one penalty', 'five two putts one penalty', '5 2 putts and one penalty', 'I had a five with two putts and one penalty', '5 with 2 putts and 1 penalty stroke', '5 width 2 putts and one penalty'])('%s', (t) => {
+    expect(told(t)).toMatchObject({ kind: 'score', score: { strokes: 5, putts: 2, penalties: 1 }, check: [] })
   })
 })
 

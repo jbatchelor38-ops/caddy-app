@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { inStyle, manner } from '../domain/persona'
 import { readTold } from '../domain/spoken'
 import { tap } from '../platform/haptics'
-import { listen } from '../platform/listen'
+import { listen, listeningRests, micFree } from '../platform/listen'
 import type { Listening, ListenTrouble } from '../platform/listen'
 import { readVoicePrefs, speak, stopSpeaking } from '../platform/speech'
 import { recognizerClass } from '../platform/voiceNotes'
@@ -24,9 +24,11 @@ let kept: { id: string; chat: Entry[] } = { id: '', chat: [] }
 let nextId = 1
 
 const KEYBOARD = 'Tap the box and use the microphone key on your keyboard, or type it.'
+const KEYBOARD_NOW = 'Use the microphone key on your keyboard, then tap Send.'
 const TROUBLE: Record<ListenTrouble, string> = {
   denied: `The microphone is off for this app. ${KEYBOARD}`,
   unavailable: `Your iPhone isn\u2019t letting this app listen. ${KEYBOARD}`,
+  deaf: `Your iPhone stopped letting me hear you. That\u2019s an iPhone bug. For the next minute the microphone button opens your keyboard: use the microphone key there.`,
   silent: `I didn\u2019t hear anything. Try again, or tap the box and use the microphone key on your keyboard.`,
   network: `Listening needs a signal right now. You can type it instead.`,
 }
@@ -81,7 +83,7 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
     if (!question) return
     setText('')
     setTrouble(undefined)
-    const aloud = (t: string) => spoken && readVoicePrefs().answers && speak(t)
+    const aloud = (t: string) => spoken && readVoicePrefs().answers && void micFree().then(() => speak(t))
     // Put the keyboard away so the answer isn't hidden behind it.
     input.current?.blur()
     const told = onTell?.(question)
@@ -106,6 +108,12 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
 
   const talk = () => {
     if (ear.current) return ear.current.stop()
+    if (listeningRests()) {
+      // Inside the tap, so the keyboard comes up.
+      input.current?.focus()
+      setTrouble(KEYBOARD_NOW)
+      return
+    }
     setTrouble(undefined)
     // Listening while the phone is talking hears the phone, or nothing at all.
     stopSpeaking()
