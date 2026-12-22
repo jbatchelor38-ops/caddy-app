@@ -855,6 +855,8 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 .group-setup { padding: 0 16px; display: flex; flex-direction: column; }
 .group-names { gap: 6px; padding-top: 10px; }
 .group-setup > .footnote { padding-bottom: 12px; }
+/* A row after it needs the usual line between. */
+.group-setup:not(:last-child) { margin-left: 16px; padding-left: 0; border-bottom: 0.5px solid var(--separator); }
 .group-setup > .ask-box { margin: 8px 0; }
 .sc .player-col { max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -1525,7 +1527,12 @@ button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 1
 .told-note { width: 100%; border: 0; border-radius: 12px; padding: 10px 12px; background: var(--fill-light); color: var(--label); font: inherit; resize: vertical; }
 
 /* New Round fits the folded screen without scrolling; it only scrolls once you add to it. */
-.page.new-round { padding-bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 8px + env(safe-area-inset-bottom)); }
+.page.new-round { gap: 8px; padding-bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 8px + env(safe-area-inset-bottom)); }
+.new-round .row-item { padding-top: 2px; padding-bottom: 2px; }
+/* Sideways the tabs are on the left, so nothing needs clearing at the bottom. */
+@media (orientation: landscape) and (min-width: 600px) {
+  .page.new-round { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+}
 .row-pair { display: flex; flex-wrap: wrap; column-gap: 16px; margin-left: 16px; border-bottom: 0.5px solid var(--separator); }
 .row-pair > .row-item { flex: 1 1 auto; width: auto; margin-left: 0; border-bottom: 0; }
 .row-pair select { max-width: none; }
