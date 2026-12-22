@@ -241,7 +241,8 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
       const now = today(chosen, target, false)
       area = landingArea({ club: chosen, stats: statsForClub(learned.stats, chosen), help: now.help - (first.inReach ? (first.playsLike?.elevation ?? 0) : 0), drift: -now.windAim, lieFactor: factor })
     }
-    if (area) landing = { area, ring: landingRing(area, player, aimAt) }
+    // Too close for a full swing with this club: a part swing's finish isn't known, so none is drawn.
+    if (area && chosen.carry <= yardsBetween(player, aimAt) * 1.25) landing = { area, ring: landingRing(area, player, aimAt) }
   }
   const choose = (id: string) => setPick(id === result.advice?.club?.id ? undefined : { clubId: id, key: pickKey })
 

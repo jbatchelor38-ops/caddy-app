@@ -117,7 +117,7 @@ describe('updating to plays-like', () => {
     expect(data.rounds).toEqual(saved.rounds)
     expect(data.bag).toEqual(saved.bag)
     expect(data.activeRoundId).toBe('r-live')
-    expect(data.settings).toEqual({ ...saved.settings, useWind: true, useElevation: true, useTemperature: true, landingArea: true, appearance: 'auto' })
+    expect(data.settings).toEqual({ ...saved.settings, useWind: true, useElevation: true, useTemperature: true, landingArea: true, zoomGreen: true, appearance: 'auto' })
   })
 
   it('remembers plays-like switches turned off', () => {

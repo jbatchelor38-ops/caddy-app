@@ -179,6 +179,12 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
           </span>
         </label>
         <label className="row-item">
+          <span>Zoom in near the green</span>
+          <span className="switch">
+            <input type="checkbox" checked={data.settings.zoomGreen} onChange={(e) => setSettings({ zoomGreen: e.target.checked })} />
+          </span>
+        </label>
+        <label className="row-item">
           <span>Favorite distance into greens</span>
           <select value={data.settings.approachYards ?? ''} onChange={(e) => setSettings({ approachYards: Number(e.target.value) || undefined })}>
             <option value="">Auto ({dist(favorite.yards)})</option>

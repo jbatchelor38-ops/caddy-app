@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { clubTip, MIN_AIMED, MIN_SHOTS, realLateral, statsForClub } from '../domain/learning'
 import { aimSide, describeWind, makesNoDifference } from '../domain/playsLike'
-import { hazardLabel } from '../domain/strategy'
-import type { ShotPlan } from '../domain/strategy'
 import type { PlaysLike } from '../domain/playsLike'
 import type { Course, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, greenSpot, trueMiddle, yardsBetween } from '../geo/geo'
@@ -12,7 +10,7 @@ import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
-import { planWords, unitShort } from './format'
+import { inUnits, planSentence, planWords, unitShort } from './format'
 import { ChevronRight, NoteIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { logAdvice } from '../state/log'
@@ -21,6 +19,7 @@ import { Coach } from './Coach'
 import { ResetCard } from './ResetCard'
 import { SafeBoundary } from './SafeBoundary'
 import { GamePlan, PlanBoundary } from './GamePlan'
+import { HazardList } from './HazardList'
 import { LastShot } from './LastShot'
 import { LearnMore } from './LearnMore'
 import { GoalCard } from './Goal'
@@ -29,6 +28,7 @@ import { LieRows } from './LiePicker'
 import { lieTip, stanceTip } from '../domain/lie'
 import { lieFactorWords, realWorld } from '../domain/profile'
 import { SpeakButton } from './Speak'
+import { useNow } from './useNow'
 
 /** A wind reading this old gets a warning under the big number. */
 const STALE_WIND_MIN = 15
@@ -56,36 +56,10 @@ export function CaddyScreen({ onCourses }: { onCourses: () => void }) {
   return <CaddyView view={holeView(active.round, active.course)} course={active.course} onCourses={onCourses} onPlan={() => setShowPlan(true)} />
 }
 
-/** Yards in the user's units, rounded. */
-function inUnits(yards: number, units: Units) {
-  return units === 'yards' ? Math.round(yards) : Math.round(yards * 0.9144)
-}
-
 /** Yards to aim right (+) or left (−) for the crosswind. */
 function windAim(pl: PlaysLike | undefined): number {
   const side = pl ? aimSide(pl) : undefined
   return side && pl?.driftYards ? (side === 'right' ? pl.driftYards : -pl.driftYards) : 0
-}
-
-/** "Aim 6 yd left of the middle: your 7 Iron misses right, water right of the green." */
-function planSentence(plan: ShotPlan, units: Units, spot: 'middle' | 'front' | 'back'): string {
-  const why = plan.reasons.length ? `: ${plan.reasons.join(', ')}` : ''
-  const n = Math.abs(plan.shift)
-  const side = plan.shift > 0 ? 'right' : 'left'
-  const d = (y: number) => `${inUnits(y, units)} ${unitShort(units)}`
-  const amount = `${d(n)} ${side}`
-  if (plan.kind === 'approach') {
-    if (n < 3) return `Aim at the ${spot} of the green${why}.`
-    if (n >= 12) return `Aim at the ${side} edge of the green${why}.`
-    return `Aim ${amount} of the ${spot}${why}.`
-  }
-  const lands = `Your ${plan.club} lands about ${d(plan.yards)} from you`
-  // It may be a dogleg: say which side, not a spot on the straight line.
-  if (!plan.exact) return n < 3 ? `${lands}.` : `Favor the ${side} side${why}. ${lands}.`
-  const leaves = plan.leaves !== undefined ? `, leaving about ${d(plan.leaves)}` : ''
-  const ref = plan.toFairway ? 'your fairway target' : 'the line to the green'
-  if (n < 3) return `${lands}${leaves}. Aim at ${plan.toFairway ? 'your fairway target' : 'the green'}${why}.`
-  return `${lands}${leaves}. Aim ${amount} of ${ref}${why}.`
 }
 
 /** "Aim 6 yd right", capped so it never points far off at trouble. */
@@ -107,12 +81,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   const [coach, setCoach] = useState(false)
   const { loc, target, weather, weatherStatus, refreshWeather } = useLive()
   const online = useOnline()
-  // A clock that ticks each minute, to say how old the wind reading is.
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(t)
-  }, [])
+  const now = useNow()
   const windAgeMin = weather ? Math.max(0, Math.round((now - weather.at) / 60_000)) : 0
   const staleWind = Boolean(weather) && windAgeMin >= STALE_WIND_MIN
   const { hole, idx } = view
@@ -225,6 +194,8 @@ function CaddyView({ view, course, onCourses, onPlan }: {
         </div>
       </header>
 
+      <div className="two-col">
+      <div className="col">
       <div className="card hero-card">
         <div className="hero-top">
           <div className="stack">
@@ -297,40 +268,9 @@ function CaddyView({ view, course, onCourses, onPlan }: {
         </>
       )}
 
-      {hazards.length > 0 && (
-        <>
-          <span className="group-label">Trouble ahead</span>
-          <div className="group">
-            {hazards.map((r) => (
-              <div key={r.hazard.id} className="row-item hazard-row">
-                <span className="stack">
-                  <span><i className={`hz hz-${r.hazard.kind}`} aria-hidden="true" /> {hazardLabel(r)}</span>
-                  {r.side === 'across' ? (
-                    <span className="secondary small">{d(r.reachPlays ?? r.reach)} to reach{r.reachPlays !== undefined ? ' today' : ''}</span>
-                  ) : (
-                    <span className="secondary small">{r.alongside ? 'Beside you now' : r.spot ? 'One spot' : `Starts ${d(r.reach)}`}</span>
-                  )}
-                </span>
-                {r.side === 'across' ? (
-                  <span className="stack end">
-                    <b>{inUnits(r.clearPlays ?? r.clear, units)}</b>
-                    <span className="secondary small">{r.clearPlays !== undefined ? `to clear today (${d(r.clear)})` : 'to clear'}</span>
-                  </span>
-                ) : (
-                  <span className="stack end">
-                    <b>{inUnits(r.spot ? r.reach : r.clear, units)}</b>
-                    <span className="secondary small">{r.spot ? 'to it' : 'ends'}</span>
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-          <p className="footnote">
-            {hazards.some((r) => r.clearPlays !== undefined) ? 'Today counts the wind and temperature. ' : ''}
-            Across your line: to its near and far banks on your line. Beside it: to where it starts and ends.
-          </p>
-        </>
-      )}
+      </div>
+      <div className="col">
+      <HazardList hazards={hazards} units={units} />
 
       {fromLog.lastTime && (
         <div className="card log-card">
@@ -446,6 +386,8 @@ function CaddyView({ view, course, onCourses, onPlan }: {
           treetops and the flag too.
         </LearnMore>
       )}
+      </div>
+      </div>
     </div>
   )
 }

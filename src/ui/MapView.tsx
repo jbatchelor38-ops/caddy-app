@@ -3,7 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef } from 'react'
 import type { GreenPoints, Hazard, LngLat, Settings } from '../domain/types'
-import { bearingBetween, greenMiddle } from '../geo/geo'
+import { bearingBetween, greenMiddle, offset } from '../geo/geo'
 
 // MapLibre 6 loads its worker from a separate file; point it at the bundled copy.
 maplibregl.setWorkerUrl(workerUrl)
@@ -21,7 +21,7 @@ const IMAGERY = {
   },
 } as const
 
-export type MarkerKind = 'tee' | 'fairway' | 'front' | 'middle' | 'back' | 'player' | 'target' | 'aim'
+export type MarkerKind = 'tee' | 'fairway' | 'front' | 'middle' | 'back' | 'player' | 'target' | 'aim' | 'pin'
 
 export interface MapViewProps {
   holeKey: string
@@ -49,6 +49,17 @@ export interface MapViewProps {
   targetToGreenLabel?: string
   playerToGreenLabel?: string
   onTap: (p: LngLat) => void
+  /** The pin you placed. It can be dragged while the map is on the green. */
+  pin?: LngLat
+  onPin?: (p: LngLat) => void
+  /** What to frame: the whole hole, the shot into the green, or the green itself. */
+  focus?: 'hole' | 'approach' | 'green'
+  /** A new number frames the hole again after you've moved the map. */
+  refit?: number
+  /** The info panel is open beside the map. */
+  panel?: boolean
+  /** Whether you've moved the map yourself. The framing leaves it alone from then on. */
+  onMoved?: (moved: boolean) => void
 }
 
 export function MapView(props: MapViewProps) {
@@ -60,8 +71,16 @@ export function MapView(props: MapViewProps) {
   const pendingLines = useRef<GeoJSON.FeatureCollection>(emptyLines())
   const pendingLanding = useRef<GeoJSON.FeatureCollection>(emptyLines())
   const pendingHazards = useRef<GeoJSON.FeatureCollection>(emptyLines())
+  const onPin = useRef(props.onPin)
+  const onMoved = useRef(props.onMoved)
+  // Kept across small reframes, so moving the map by hand stays moved until you ask for more.
+  const moved = useRef<{ key: string; by: boolean }>({ key: '', by: false })
+  const spots = useRef({ player: props.player, pin: props.pin })
   useEffect(() => {
     onTap.current = props.onTap
+    onPin.current = props.onPin
+    onMoved.current = props.onMoved
+    spots.current = { player: props.player, pin: props.pin }
   })
 
   useEffect(() => {
@@ -181,11 +200,20 @@ export function MapView(props: MapViewProps) {
 
   // Frame the hole: tee at the bottom, green at the top.
   const middle = greenMiddle(props.green)
+  const focus = props.focus ?? 'hole'
   useEffect(() => {
     const m = map.current
     if (!m) return
     const frame = () => {
-      if (props.tee && middle) {
+      const { player, pin } = spots.current
+      if (focus !== 'hole' && middle) {
+        // Close in: the green with room around it, and you when you're playing to it.
+        const from = props.tee ?? player
+        const bounds = new maplibregl.LngLatBounds(middle, middle)
+        const near = focus === 'green' ? [0, 90, 180, 270].map((b) => offset(middle, 20, b)) : [player]
+        for (const p of [props.green.front, props.green.back, pin, ...near]) if (p) bounds.extend(p)
+        m.fitBounds(bounds, { bearing: from ? bearingBetween(from, middle) : 0, padding: framePadding(m.getContainer()), maxZoom: 19.8, duration: 600 })
+      } else if (props.tee && middle) {
         const bounds = new maplibregl.LngLatBounds(props.tee, props.tee).extend(middle)
         if (props.green.back) bounds.extend(props.green.back)
         m.fitBounds(bounds, {
@@ -202,21 +230,33 @@ export function MapView(props: MapViewProps) {
         m.easeTo({ center: props.courseCenter, zoom: 15.5, bearing: 0, duration: 600 })
       }
     }
+    const key = `${props.holeKey}:${props.refit ?? 0}:${focus === 'green'}`
+    if (moved.current.key !== key) {
+      moved.current = { key, by: false }
+      onMoved.current?.(false)
+    }
     // Camera moves work before tiles finish loading, so frame right away.
-    frame()
+    if (!moved.current.by) frame()
     // The hole card and the bottom panel can change size after that (the
     // caddy's line arrives, the score opens): frame again, unless you've
     // moved the map yourself since.
-    let moved = false
     const mine = (e: { originalEvent?: unknown }) => {
-      if (e.originalEvent) moved = true
+      if (!e.originalEvent || moved.current.by) return
+      moved.current.by = true
+      onMoved.current?.(true)
     }
+    // A pinch or a wheel turn says so itself: its zoom can start without naming the finger behind it.
+    const pinch = (e: maplibregl.MapTouchEvent) => {
+      if (e.originalEvent.touches.length > 1) mine(e)
+    }
+    m.on('wheel', mine)
+    m.on('touchmove', pinch)
     m.on('dragstart', mine)
     m.on('zoomstart', mine)
     m.on('rotatestart', mine)
     let timer: ReturnType<typeof setTimeout> | undefined
     const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
-      if (moved) return
+      if (moved.current.by) return
       clearTimeout(timer)
       timer = setTimeout(frame, 150)
     })
@@ -224,16 +264,20 @@ export function MapView(props: MapViewProps) {
       const el = document.querySelector(sel)
       if (el) ro?.observe(el)
     }
+    // Folding, unfolding and turning the phone change the map itself, and the panel beside it.
+    ro?.observe(m.getContainer())
     return () => {
       ro?.disconnect()
       clearTimeout(timer)
+      m.off('wheel', mine)
+      m.off('touchmove', pinch)
       m.off('dragstart', mine)
       m.off('zoomstart', mine)
       m.off('rotatestart', mine)
     }
-    // Only reframe when the hole changes or gets its first positions.
+    // Only reframe when the hole changes, gets its first positions, or the focus does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.holeKey, props.imagery, Boolean(props.tee && middle)])
+  }, [props.holeKey, props.imagery, Boolean(props.tee && middle), focus, props.refit, props.panel])
 
   // Markers.
   useEffect(() => {
@@ -243,11 +287,13 @@ export function MapView(props: MapViewProps) {
       ['tee', props.tee],
       ['fairway', props.fairway],
       ['front', props.green.front],
-      ['middle', middle],
+      // The flag stands there instead, or beside it.
+      ['middle', focus === 'green' ? undefined : middle],
       ['back', props.green.back],
       ['player', props.player],
       ['target', props.target],
       ['aim', props.target ? undefined : props.aim],
+      ['pin', props.pin],
     ]
     for (const [kind, pos] of wanted) {
       const existing = markers.current.get(kind)
@@ -260,9 +306,13 @@ export function MapView(props: MapViewProps) {
       else {
         const div = document.createElement('div')
         div.className = `marker marker-${kind}`
-        markers.current.set(kind, new maplibregl.Marker({ element: div }).setLngLat(pos).addTo(m))
+        // The pin stands on its foot, and drags on the green.
+        const marker = new maplibregl.Marker({ element: div, anchor: kind === 'pin' ? 'bottom' : 'center' }).setLngLat(pos).addTo(m)
+        if (kind === 'pin') marker.on('dragend', () => onPin.current?.(marker.getLngLat().toArray() as LngLat))
+        markers.current.set(kind, marker)
       }
     }
+    markers.current.get('pin')?.setDraggable(focus === 'green')
     markers.current.get('player')?.getElement().classList.toggle('stale', Boolean(props.playerStale))
   })
 
@@ -429,6 +479,8 @@ function framePadding(map: HTMLElement): { top: number; bottom: number; left: nu
     else if (r.left > c.left + c.width / 2) pad.right = Math.max(pad.right, c.right - r.left + extra)
     else if (r.right < c.left + c.width / 2) pad.left = Math.max(pad.left, r.right - c.left + extra)
   }
+  const side = rect('.side-panel')
+  if (side) pad.left = Math.max(pad.left, side.right - c.left + gap)
   room(rect('.hole-bar'))
   room(rect('.sheet'))
   room(rect('.tools'), 8)

@@ -108,6 +108,8 @@ export interface Round {
   goal?: RoundGoal
   /** You'd rather not see your running total while you play. */
   quiet?: boolean
+  /** Where you put the pin in Green View, by hole index from 0. Only for that day. */
+  pins?: Record<number, LngLat>
   /** The round as it was finished, kept from the first correction so it can always be put back. */
   original?: RoundOriginal
 }
@@ -176,6 +178,8 @@ export interface Settings {
   useTemperature: boolean
   /** Show where the ball will probably finish on the hole map. */
   landingArea: boolean
+  /** Zoom the hole map in to the green as you get near it. */
+  zoomGreen: boolean
   /** The distance you like to have left into a green, in yards. Worked out from your clubs when not set. */
   approachYards?: number
   /** Light, Dark, or Auto (follow the phone). */
