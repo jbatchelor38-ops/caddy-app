@@ -6,36 +6,19 @@ import { sanitize } from '../state/data'
 import { MAX_BACKUP_BYTES, backupFileName, backupJson, backupNudge, coursesJson, dataCounts, parseBackup, restoredData, userDataSignature } from '../state/backup'
 import type { ReadBackup } from '../state/backup'
 import { STAR_HILL_ID } from '../data/starHill'
-import { mappedHoleCount, restoreMaps } from '../state/maps'
+import { mappedHoleCount } from '../state/maps'
 import { useStore } from '../state/store'
+import { mergeCourses } from '../state/courseLibrary'
+import { shareFile } from './shareFile'
 
-/** Checks a backup file, and says what's wrong in words when it can't be used. */
-async function readBackup(f: File): Promise<ReadBackup> {
+/** Checks a backup or course file, and says what's wrong in words when it can't be used. */
+export async function readBackup(f: File): Promise<ReadBackup> {
   if (f.size > MAX_BACKUP_BYTES) throw new Error('it is far too big to be a Caddy backup.')
   return parseBackup(await f.text())
 }
 
-const cantUse = (e: unknown) => `Nothing was changed. That file can't be used: ${(e as Error).message}`
-const NOT_ALL_HERE = "Some saved data didn't open, so this isn't safe right now. Close the app fully, open it again, then try once more."
-
-/** Opens the share sheet with a file, or downloads it where there isn't one. False when the user backs out. */
-async function shareFile(file: File, title: string): Promise<'shared' | 'downloaded' | 'canceled'> {
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
-  if (nav.share && nav.canShare?.({ files: [file] })) {
-    try {
-      await nav.share({ files: [file], title })
-      return 'shared'
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return 'canceled'
-    }
-  }
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(file)
-  a.download = file.name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-  return 'downloaded'
-}
+export const cantUse = (e: unknown) => `Nothing was changed. That file can't be used: ${(e as Error).message}`
+export const NOT_ALL_HERE = "Some saved data didn't open, so this isn't safe right now. Close the app fully, open it again, then try once more."
 
 /**
  * Saves a backup file. On iPhone this opens the share sheet, so it can go to
@@ -58,12 +41,11 @@ function useSaveBackup() {
 }
 
 /** Fills unmapped holes from a backup's maps. Returns how many holes it filled. */
-function useAddMaps() {
+export function useAddMaps() {
   const { data, update } = useStore()
   return (backup: AppData) => {
-    const mapped = backup.courses.filter((c) => mappedHoleCount(c) > 0)
-    const { restored } = restoreMaps(data.courses, mapped)
-    if (restored) update((d) => ({ ...d, courses: restoreMaps(d.courses, mapped).courses }))
+    const { restored } = mergeCourses(data.courses, backup.courses)
+    if (restored) update((d) => ({ ...d, courses: mergeCourses(d.courses, backup.courses).courses }))
     return restored
   }
 }

@@ -2,7 +2,7 @@ import { defaultBag } from '../domain/bag'
 import type { Course } from '../domain/types'
 import { sanitize } from './data'
 import type { AppData } from './data'
-import { holeMapped, mappedHoleCount } from './maps'
+import { holeMapped, isBuiltInMap, mappedHoleCount } from './maps'
 
 export const BACKUP_APP = 'caddy'
 /** A file with only course maps and scorecards. Its own name, so an older app can't mistake it for a full backup. */
@@ -22,9 +22,9 @@ export function backupJson(data: AppData): string {
  * Nothing about you: no rounds, clubs, shots, notes or settings, and not the
  * par worked out from your own scores.
  */
-export function coursesJson(data: AppData): string {
+export function coursesJson(data: AppData, onlyId?: string): string {
   const courses = data.courses
-    .filter((c) => mappedHoleCount(c) > 0)
+    .filter((c) => mappedHoleCount(c) > 0 && (!onlyId || c.id === onlyId))
     .map(({ id, name, center, nines, tees, updatedAt, parsUnchecked }): Course => ({ id, name, center, nines, tees, updatedAt, ...(parsUnchecked ? { parsUnchecked } : {}) }))
   const body = { courses }
   return JSON.stringify({ app: COURSES_APP, version: BACKUP_VERSION, savedAt: new Date().toISOString(), check: hash(JSON.stringify(body)), data: body }, null, 1)
@@ -138,14 +138,16 @@ export function userDataSignature(data: AppData): string {
   if (data.practice.length) parts.push(data.practice.map((p) => p.id))
   const edited = data.rounds.filter((r) => r.finishedAt && r.editedAt).map((r) => [r.id, r.editedAt])
   if (edited.length) parts.push(['edited', edited])
+  // Courses you added yourself: their names and scorecards.
+  const added = data.courses.filter((c) => c.source === 'added').map((c) => [c.id, c.name, c.tees, c.nines.map((n) => [n.name, n.ratings, n.holes.map((h) => [h.par, h.handicap, h.yards])])])
+  if (added.length) parts.push(['added', added])
   return hash(JSON.stringify(parts))
 }
 
 /** True when the user has made anything of their own worth backing up. */
 export function hasUserData(data: AppData): boolean {
-  const mapped = data.courses.some((c) =>
-    c.nines.some((n) => n.holes.some((h) => h.tee || h.green.front || h.green.middle || h.green.back || h.fairway || h.hazards?.length)),
-  )
+  // The Star Hill map that comes with the app isn't the user's own work.
+  const mapped = data.courses.some((c) => mappedHoleCount(c) > 0 && !isBuiltInMap(c))
   const sameBag = JSON.stringify(data.bag.map((c) => [c.name, c.carry])) === JSON.stringify(defaultBag().map((c) => [c.name, c.carry]))
   return mapped || !sameBag || data.rounds.some((r) => r.finishedAt) || data.shots.length > 0 || data.history.length > 0 || data.log.length > 0 || data.practice.length > 0
 }

@@ -3,7 +3,7 @@ import { addMissingStarHillNines, addMissingStarHillRatings, starHillCourse } fr
 import { defaultBag } from '../domain/bag'
 import { ALL_TAGS, LOG_KINDS, MAX_NOTE, MAX_PLAN } from '../domain/caddyLog'
 import type { LogEntry, LogKind, LogTag } from '../domain/caddyLog'
-import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, RoundOriginal, Settings, Shot, TeeRating } from '../domain/types'
+import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, RoundCard, RoundOriginal, Settings, Shot, TeeRating } from '../domain/types'
 import { GAMES, MAX_SCORES_PER_GAME } from '../domain/practiceGames'
 import type { PracticeScore } from '../domain/practiceGames'
 
@@ -86,9 +86,10 @@ function validCourse(c: unknown): c is Course {
 
 /** The flags a course from your 18Birdies rounds carries: kept only when they look right. */
 function cleanCourseFlags(c: Course): Course {
-  const { source, unplaced, parsUnchecked, historyPar, ...rest } = c
+  const { source, unplaced, parsUnchecked, historyPar, favorite, ...rest } = c
   const out: Course = { ...rest }
-  if (source === '18birdies') out.source = source
+  if (source === '18birdies' || source === 'added') out.source = source
+  if (favorite === true) out.favorite = true
   if (unplaced === true) out.unplaced = true
   if (parsUnchecked === true) out.parsUnchecked = true
   if (inRange(historyPar, 27, 90)) out.historyPar = historyPar
@@ -98,6 +99,8 @@ function cleanCourseFlags(c: Course): Course {
 /** Pars run 3 to 6 (7 at a rare few courses), and stroke indexes 1 to 18 (27 at some three-nine clubs). */
 export const validPar = (v: unknown): v is number => Number.isInteger(v) && inRange(v, 3, 7)
 export const validStrokeIndex = (v: unknown): v is number => Number.isInteger(v) && inRange(v, 1, 27)
+/** Longer than any hole there is, and shorter than any worth a card. */
+export const validYards = (v: unknown): v is number => Number.isInteger(v) && inRange(v, 20, 1200)
 const hasBadPar = (c: Course) => c.nines.some((n) => n.holes.some((h) => !validPar(h.par)))
 
 const HAZARD_KINDS: HazardKind[] = ['water', 'bunker', 'trees', 'ob']
@@ -113,7 +116,7 @@ function cleanHazard(z: unknown): Hazard | undefined {
 
 /** Keeps a hole's good parts: a hole from before hazards existed has none. */
 function cleanHole(h: Hole): Hole {
-  const { hazards, fairway, tee, handicap, ...rest } = h
+  const { hazards, fairway, tee, handicap, yards, fromOsm, ...rest } = h
   const green: Hole['green'] = {}
   for (const k of ['front', 'middle', 'back'] as const) if (isLngLat(h.green?.[k])) green[k] = h.green[k]
   const out: Hole = { ...rest, green }
@@ -121,6 +124,8 @@ function cleanHole(h: Hole): Hole {
   if (validPar(h.par)) out.par = h.par
   else out.par = 4
   if (validStrokeIndex(handicap)) out.handicap = handicap
+  if (isObj(yards)) out.yards = Object.fromEntries(Object.entries(yards).filter(([t, y]) => t.length <= 40 && validYards(y))) as Record<string, number>
+  if (fromOsm === true) out.fromOsm = true
   if (isLngLat(tee)) out.tee = tee
   if (isLngLat(fairway)) out.fairway = fairway
   if (Array.isArray(hazards)) {
@@ -243,6 +248,20 @@ function cleanGroup(v: unknown, holes: number): GroupPlayer[] | undefined {
   return out.length ? out : undefined
 }
 
+/** The scorecard a round was played on. Kept only when every par on it makes sense. */
+function cleanCard(v: unknown): RoundCard | undefined {
+  if (!isObj(v) || !Array.isArray(v.holes) || !v.holes.length || v.holes.length > 27 || !v.holes.every((h) => isObj(h) && validPar(h.par))) return undefined
+  const card: RoundCard = {
+    holes: (v.holes as Record<string, unknown>[]).map((h) => ({
+      par: h.par as number,
+      ...(validStrokeIndex(h.handicap) ? { handicap: h.handicap } : {}),
+      ...(validYards(h.yards) ? { yards: h.yards } : {}),
+    })),
+  }
+  if (Array.isArray(v.ratings)) card.ratings = v.ratings.slice(0, 3).map((r) => (validTeeRating(r) ? { rating: r.rating, slope: r.slope } : null))
+  return card
+}
+
 /** The round as it was before any corrections. Kept only when it's whole. */
 function cleanOriginal(v: unknown): RoundOriginal | undefined {
   if (!isObj(v) || typeof v.courseId !== 'string' || !Array.isArray(v.nineOrder) || !Array.isArray(v.scores) || v.scores.length > 27) return undefined
@@ -257,6 +276,8 @@ function cleanOriginal(v: unknown): RoundOriginal | undefined {
   }
   const g = cleanGroup(v.group, scores.length)
   if (g) out.group = g
+  const card = cleanCard(v.card)
+  if (card) out.card = card
   return out
 }
 
@@ -358,7 +379,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
     d.rounds = placed
       .slice(0, MAX_ROUNDS)
       .map((r) => {
-        const { group, original, editedAt, ...rest } = r
+        const { group, original, editedAt, card, ...rest } = r
         const out: Round = {
           ...rest,
           current: typeof r.current === 'number' ? r.current : 0,
@@ -370,6 +391,8 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
         const g = cleanGroup(group, out.scores.length)
         if (g) out.group = g
         if (finite(editedAt)) out.editedAt = editedAt
+        const kept = cleanCard(card)
+        if (kept) out.card = kept
         const o = cleanOriginal(original)
         if (o) out.original = o
         return out

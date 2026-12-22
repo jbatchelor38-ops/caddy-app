@@ -31,6 +31,8 @@ export interface Hole {
   fairway?: LngLat
   green: GreenPoints
   hazards?: Hazard[]
+  /** The tee and green came from OpenStreetMap and you haven't moved them yet. */
+  fromOsm?: boolean
 }
 
 /** USGA Course Rating and Slope Rating for one nine from one set of tees (9-hole values). */
@@ -55,8 +57,10 @@ export interface Course {
   tees: string[]
   note?: string
   updatedAt: number
-  /** Added from the courses in your 18Birdies rounds. */
-  source?: '18birdies'
+  /** Added from the courses in your 18Birdies rounds, or by you. */
+  source?: '18birdies' | 'added'
+  /** One of your favorites: listed first. */
+  favorite?: boolean
   /** Where it is isn't known yet, so `center` is a stand-in: find it on the map before playing. */
   unplaced?: boolean
   /** Pars are stand-ins (all 4s) until OpenStreetMap or you fill them in. */
@@ -98,8 +102,21 @@ export interface Round {
   group?: GroupPlayer[]
   /** When a finished round was last corrected. */
   editedAt?: number
+  /** The course's scorecard as it was, kept once the course's card changes after this round. */
+  card?: RoundCard
   /** The round as it was finished, kept from the first correction so it can always be put back. */
   original?: RoundOriginal
+}
+
+/**
+ * The scorecard a finished round was played on, in playing order, for the
+ * round's own tees. A value the card didn't have then is left out, and the
+ * course's own is used if it's filled in later.
+ */
+export interface RoundCard {
+  holes: { par: number; handicap?: number; yards?: number }[]
+  /** 9-hole ratings, one for each nine played. */
+  ratings?: (TeeRating | null)[]
 }
 
 /** Everything a correction can change about a finished round. */
@@ -110,6 +127,7 @@ export interface RoundOriginal {
   tee: string
   scores: HoleScore[]
   group?: GroupPlayer[]
+  card?: RoundCard
   /** The round's shots logged in the app. */
   shots: Shot[]
 }

@@ -11,7 +11,7 @@ import type { Course, Hole, LngLat, Nine, PastRound, Shot } from '../domain/type
 /** Tees offered on a course you haven't set up yet. */
 export const PLAYED_TEES = ['Blue', 'White', 'Gold', 'Red']
 /** Stand-in spot for a course that hasn't been found on the map yet. */
-const NOWHERE: LngLat = [0, 0]
+export const NOWHERE: LngLat = [0, 0]
 /** More than anyone plays; a history that names more is damaged. */
 const MAX_PLAYED_COURSES = 300
 const MIN_SHOTS_FOR_SPOT = 3
@@ -41,7 +41,7 @@ export function courseKey(name: string): string {
   return (kept.length ? kept : words).join('')
 }
 
-const slug = (name: string) =>
+export const slug = (name: string) =>
   name
     .toLowerCase()
     .replace(/&/g, 'and')
@@ -77,7 +77,7 @@ function parFrom(rounds: PastRound[], holes: 9 | 18): number | undefined {
   return mostCommon(pars)
 }
 
-function standInNine(name: string, par: number): Nine {
+export function standInNine(name: string, par: number): Nine {
   const holes: Hole[] = Array.from({ length: 9 }, (_, i) => ({ number: i + 1, par, green: {} }))
   return { name, holes }
 }

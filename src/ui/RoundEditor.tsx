@@ -54,7 +54,7 @@ export function RoundEditor({ round, onDone }: { round: Round; onDone: (before?:
   const here = holes[idx]
   const changed = useMemo(() => draftChanged(data, draft), [data, draft])
   const last = lastHoleUsed(data, draft)
-  const courses = data.courses.filter((c) => c.id === r.courseId || (!c.unplaced && layoutChoices(c, last).length > 0))
+  const courses = data.courses.filter((c) => c.id === r.courseId || layoutChoices(c, last).length > 0)
   const layouts = course ? layoutChoices(course, last) : []
 
   const was = totals(roundHoles(round, data.courses.find((c) => c.id === round.courseId)), round.scores)

@@ -12,6 +12,9 @@ export interface OsmElement {
   id: number
   tags?: Record<string, string>
   geometry?: { lat: number; lon: number }[]
+  lat?: number
+  lon?: number
+  center?: { lat: number; lon: number }
 }
 
 export interface OsmHole {
@@ -21,6 +24,33 @@ export interface OsmHole {
   green: GreenPoints
 }
 
+/** Long enough for a busy server, short enough not to leave you waiting on a weak signal. */
+const TIMEOUT_MS = 30_000
+
+/** Asks OpenStreetMap's Overpass servers, trying each in turn. */
+export async function overpass(query: string, signal?: AbortSignal): Promise<OsmElement[]> {
+  let lastError: unknown
+  for (const url of ENDPOINTS) {
+    const ctl = new AbortController()
+    const stop = () => ctl.abort()
+    signal?.addEventListener('abort', stop)
+    const timer = setTimeout(stop, TIMEOUT_MS)
+    try {
+      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: ctl.signal })
+      if (!res.ok) throw new Error(`${res.status}`)
+      const json = (await res.json()) as { elements?: OsmElement[] }
+      return Array.isArray(json.elements) ? json.elements : []
+    } catch (e) {
+      if (signal?.aborted) throw e
+      lastError = e
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', stop)
+    }
+  }
+  throw new Error(`Couldn't reach OpenStreetMap. Check your signal and try again. (${lastError instanceof Error ? lastError.message : 'no answer'})`)
+}
+
 /** Fetches golf holes and greens within ~1 km of the course centre. */
 export async function fetchOsmHoles(course: Course, signal?: AbortSignal): Promise<OsmHole[]> {
   const [lon, lat] = course.center
@@ -28,23 +58,7 @@ export async function fetchOsmHoles(course: Course, signal?: AbortSignal): Promi
   const d = 0.009
   const bbox = `${lat - d},${lon - d},${lat + d},${lon + d}`
   const query = `[out:json][timeout:25];(way["golf"="hole"](${bbox});way["golf"="green"](${bbox}););out geom;`
-  let lastError: unknown
-  for (const url of ENDPOINTS) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        body: new URLSearchParams({ data: query }),
-        signal,
-      })
-      if (!res.ok) throw new Error(`${res.status}`)
-      const json = (await res.json()) as { elements: OsmElement[] }
-      return parseOsm(json.elements)
-    } catch (e) {
-      if (signal?.aborted) throw e
-      lastError = e
-    }
-  }
-  throw new Error(`OpenStreetMap lookup failed (${String(lastError)})`)
+  return parseOsm(await overpass(query, signal))
 }
 
 export function parseOsm(elements: OsmElement[]): OsmHole[] {
@@ -76,9 +90,13 @@ export function parseOsm(elements: OsmElement[]): OsmHole[] {
 
 /**
  * Copies OSM positions onto holes that have not been mapped by hand.
- * Hole refs 1-9 go to the first nine, 10-18 to the second.
+ * Hole refs 1-9 go to the first nine, 10-18 to the second. A number that
+ * shows up at two different tees (two courses side by side) could be either
+ * one, so it's left for you to map.
  */
-export function applyOsmHoles(course: Course, osm: OsmHole[]): { course: Course; filled: number; pars: number } {
+export function applyOsmHoles(course: Course, osm: OsmHole[]): { course: Course; filled: number; pars: number; unsure: number } {
+  const twice = new Set(osm.filter((o) => osm.some((x) => x !== o && x.ref === o.ref && metersBetween(x.tee, o.tee) > 40)).map((o) => o.ref))
+  osm = osm.filter((o) => !twice.has(o.ref))
   let filled = 0
   let pars = 0
   const holeCount = course.nines.reduce((n, x) => n + x.holes.length, 0)
@@ -96,11 +114,11 @@ export function applyOsmHoles(course: Course, osm: OsmHole[]): { course: Course;
       }
       if (h.tee || h.green.front || h.green.middle || h.green.back) return out
       filled++
-      return { ...out, tee: match.tee, green: match.green }
+      return { ...out, tee: match.tee, green: match.green, fromOsm: true }
     }),
   }))
   const next: Course = { ...course, nines, updatedAt: Date.now() }
   // Every par filled in: they're real now.
   if (course.parsUnchecked && pars === holeCount) delete next.parsUnchecked
-  return { course: next, filled, pars }
+  return { course: next, filled, pars, unsure: twice.size }
 }

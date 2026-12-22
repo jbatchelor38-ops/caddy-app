@@ -90,6 +90,8 @@ export function tracking(d: AppData): Tracking {
   const short: ShortGame = { upDowns: 0, upDownChances: 0, scrambles: 0, scrambleChances: 0, threePutts: 0, puttHoles: 0 }
   for (const r of finished) {
     const course = courseOf(r.courseId)
+    // Stand-in pars can't say what was on in regulation or what a hole should take.
+    if (course?.parsUnchecked && !r.card) continue
     const holes = roundHoles(r, course)
     holes.forEach((hole, i) => {
       const s = r.scores[i]

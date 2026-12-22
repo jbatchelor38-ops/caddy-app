@@ -51,7 +51,7 @@ export default function App() {
   return (
     <LiveProvider
       active={inRound}
-      center={data.settings.useWind || data.settings.useTemperature ? live?.course.center : undefined}
+      center={data.settings.useWind || data.settings.useTemperature ? live?.course.unplaced ? undefined : live?.course.center : undefined}
     >
       <div className={onMap ? (tabsOpen ? 'app on-map menu-open' : 'app on-map') : 'app'}>
         {storageError && <div className="banner warn" role="alert">{storageError}</div>}

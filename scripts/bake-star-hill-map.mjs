@@ -20,7 +20,7 @@ const nines = course.nines.map((n) => ({
       for (const k of ['front', 'middle', 'back']) if (pt(h.green?.[k])) out.green[k] = pt(h.green[k])
       if (pt(h.tee)) out.tee = pt(h.tee)
       if (pt(h.fairway)) out.fairway = pt(h.fairway)
-      const hz = (h.hazards ?? []).map((z) => ({ id: z.id, kind: z.kind, a: pt(z.a), ...(pt(z.b) ? { b: pt(z.b) } : {}) })).filter((z) => z.a)
+      const hz = (h.hazards ?? []).map((z, i) => ({ id: `star-hill-${n.name.toLowerCase()}-${h.number}-${i + 1}`, kind: z.kind, a: pt(z.a), ...(pt(z.b) ? { b: pt(z.b) } : {}) })).filter((z) => z.a)
       if (hz.length) out.hazards = hz
       return out
     })

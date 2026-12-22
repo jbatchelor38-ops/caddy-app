@@ -49,6 +49,7 @@ const snapshot = ({ round: r, shots }: RoundDraft): RoundOriginal => ({
   tee: r.tee,
   scores: r.scores,
   ...(r.group ? { group: r.group } : {}),
+  ...(r.card ? { card: r.card } : {}),
   shots,
 })
 
@@ -89,8 +90,13 @@ export function layoutChoices(course: Course, lastHole: number): NineChoice[] {
  * the hole, such as a fairway on what's now a par 3, are cleared.
  */
 export function setLayout(draft: RoundDraft, course: Course, nineOrder: number[], tee: string): RoundDraft {
-  const { group, ...rest } = draft.round
-  const base = { ...rest, courseId: course.id, courseName: course.name, nineOrder, tee }
+  const { group, card, ...rest } = draft.round
+  const base: Round = { ...rest, courseId: course.id, courseName: course.name, nineOrder, tee }
+  // A kept scorecard belongs to the nines and tees it was for. New tees on
+  // the same nines keep its pars.
+  if (card && rest.courseId === course.id && rest.nineOrder.join() === nineOrder.join()) {
+    base.card = rest.tee === tee ? card : { holes: card.holes.map(({ yards: _, ...h }) => h) }
+  }
   const holes = roundHoles(base, course)
   const scores = holes.map((h, i): HoleScore => {
     const s = { ...rest.scores[i] }
@@ -138,7 +144,7 @@ export function restoreOriginal(d: AppData, id: string, now = Date.now()): AppDa
   const saved = draftOf(d, id)
   const o = saved?.round.original
   if (!saved || !o) return d
-  const { original: _o, group: _g, ...rest } = saved.round
+  const { original: _o, group: _g, card: _c, ...rest } = saved.round
   const { shots, ...was } = o
   // Marked as changed, so a backup made in between counts as out of date.
   return put(d, { round: { ...rest, ...was, current: Math.min(rest.current, was.scores.length - 1), editedAt: now }, shots })

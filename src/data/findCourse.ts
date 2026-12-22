@@ -1,4 +1,7 @@
 import type { LngLat } from '../domain/types'
+import { metersBetween } from '../geo/geo'
+import { overpass } from './osm'
+import type { OsmElement } from './osm'
 
 /**
  * Looks a course up by name in OpenStreetMap's place search (Nominatim), to
@@ -17,6 +20,8 @@ export interface PlaceMatch {
   center: LngLat
   /** OpenStreetMap calls it a golf course. */
   golf: boolean
+  /** How many holes, when OpenStreetMap says. */
+  holes?: number
 }
 
 interface NominatimPlace {
@@ -123,4 +128,34 @@ export async function findCourse(name: string, signal?: AbortSignal): Promise<Pl
     if (signal?.aborted) throw e
     return found
   }
+}
+
+const NEARBY_METERS = 40_000
+const MAX_NEARBY = 25
+
+/** Golf courses in Overpass's answer, nearest first. One with no name on the map is left out. */
+export function parseNearby(elements: OsmElement[], from: LngLat): PlaceMatch[] {
+  const out: PlaceMatch[] = []
+  for (const e of elements) {
+    const name = e.tags?.name?.trim()
+    const at = e.center ?? (e.lat !== undefined && e.lon !== undefined ? { lat: e.lat, lon: e.lon } : undefined)
+    if (!name || !at || !Number.isFinite(at.lat) || !Number.isFinite(at.lon)) continue
+    const center: LngLat = [at.lon, at.lat]
+    // A course can be on the map as both an outline and a point.
+    if (out.some((p) => p.name === name && metersBetween(p.center, center) < 2000)) continue
+    const holes = Number(e.tags?.holes ?? e.tags?.['golf:holes'])
+    const where = [e.tags?.['addr:city'], e.tags?.['addr:state']].filter(Boolean).join(', ')
+    out.push({ name: name.slice(0, 80), where: where.slice(0, 120), center, golf: true, ...(Number.isInteger(holes) && holes > 0 ? { holes } : {}) })
+  }
+  return out.sort((a, b) => metersBetween(from, a.center) - metersBetween(from, b.center)).slice(0, MAX_NEARBY)
+}
+
+/** The query for courses near a spot. Where you are is rounded to about a kilometer before it's sent. */
+export function nearbyQuery([lon, lat]: LngLat): string {
+  return `[out:json][timeout:25];nwr["leisure"="golf_course"](around:${NEARBY_METERS},${lat.toFixed(2)},${lon.toFixed(2)});out tags center;`
+}
+
+/** Golf courses within about 25 miles, from OpenStreetMap. */
+export async function nearbyCourses(from: LngLat, signal?: AbortSignal): Promise<PlaceMatch[]> {
+  return parseNearby(await overpass(nearbyQuery(from), signal), from)
 }

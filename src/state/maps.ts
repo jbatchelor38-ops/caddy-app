@@ -1,4 +1,5 @@
 import type { Course, Hole } from '../domain/types'
+import { trueMiddle } from '../geo/geo'
 import { STAR_HILL_ID } from '../data/starHill'
 import { STAR_HILL_MAP } from '../data/starHillMap'
 
@@ -25,6 +26,33 @@ export function mappedHoleCount(c: Course): number {
   return c.nines.reduce((n, nine) => n + nine.holes.filter(holeMapped).length, 0)
 }
 
+/** What a hole still needs before the app can give front, middle and back yardages and know the tee. */
+export function missingOnHole(h: Hole): string[] {
+  const g = h.green
+  return [!h.tee && 'tee', !g.front && 'front', !trueMiddle(g) && 'middle', !g.back && 'back'].filter((x): x is string => Boolean(x))
+}
+
+export type HoleMapStatus = 'full' | 'partial' | 'none'
+
+/** Full means the tee and the whole green: front, middle and back. Anything less is only partly mapped. */
+export function holeMapStatus(h: Hole): HoleMapStatus {
+  if (!missingOnHole(h).length) return 'full'
+  return holeMapped(h) ? 'partial' : 'none'
+}
+
+export function courseMapStatus(c: Course): { full: number; partial: number; total: number } {
+  const all = c.nines.flatMap((n) => n.holes.map(holeMapStatus))
+  return { full: all.filter((s) => s === 'full').length, partial: all.filter((s) => s === 'partial').length, total: all.length }
+}
+
+/** "All 27 holes mapped", "12 of 18 mapped, 2 partly" or "No holes mapped". */
+export function mapStatusLabel(c: Course): string {
+  const { full, partial, total } = courseMapStatus(c)
+  if (full === total) return `All ${total} holes mapped`
+  if (!full && !partial) return 'No holes mapped'
+  return `${full} of ${total} mapped${partial ? `, ${partial} partly` : ''}`
+}
+
 /** The vault copy of the courses: only those with something mapped. */
 export function vaultOf(courses: Course[], now = Date.now()): MapVault {
   return { version: 1, savedAt: now, courses: courses.filter((c) => mappedHoleCount(c) > 0) }
@@ -36,6 +64,7 @@ function mapParts(h: Hole): Partial<Hole> {
   if (h.tee) out.tee = h.tee
   if (h.fairway) out.fairway = h.fairway
   if (h.hazards?.length) out.hazards = h.hazards
+  if (h.fromOsm) out.fromOsm = true
   return out
 }
 
@@ -82,6 +111,16 @@ export function readVault(v: unknown): MapVault | undefined {
   const o = v as Record<string, unknown>
   if (o.version !== 1 || typeof o.savedAt !== 'number' || !Array.isArray(o.courses)) return undefined
   return { version: 1, savedAt: o.savedAt, courses: o.courses as Course[] }
+}
+
+/** Star Hill exactly as the app ships it, with nothing moved, added or cleared. */
+export function isBuiltInMap(c: Course, baked = STAR_HILL_MAP): boolean {
+  if (c.id !== STAR_HILL_ID || !baked.length) return false
+  const points = (h: Partial<Hole> | undefined) => JSON.stringify([h?.tee, h?.fairway, h?.green?.front, h?.green?.middle, h?.green?.back, (h?.hazards ?? []).map((z) => [z.kind, z.a, z.b])])
+  return c.nines.every((n) => {
+    const src = baked.find((b) => nineKey(b.name) === nineKey(n.name))
+    return n.holes.every((h) => points(h) === points(src?.holes.find((x) => x.number === h.number)))
+  })
 }
 
 /**

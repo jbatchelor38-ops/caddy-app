@@ -78,3 +78,6 @@ export const PlayIcon = ({ size = 16 }: { size?: number }) => (
 export const TabsIcon = ({ size = 20 }: { size?: number }) => (
   <svg {...base} width={size} height={size}><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></svg>
 )
+export const StarIcon = ({ size = 18, filled = false }: { size?: number; filled?: boolean }) => (
+  <svg {...base} width={size} height={size}><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill={filled ? 'currentColor' : 'none'} /></svg>
+)

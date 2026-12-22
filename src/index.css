@@ -1340,3 +1340,18 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
   .editor-save { bottom: 14px; }
   .editor-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 }
+
+/* Course library */
+.fav-mark { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--green-text); }
+button.chip.fav { display: inline-flex; align-items: center; gap: 6px; }
+button.chip.fav.on { background: var(--green-tint); }
+.row-item .wide-input { flex: 1; width: 100%; max-width: none !important; text-align: left !important; }
+.tee-row input { flex: 1; min-width: 0; max-width: none !important; text-align: left !important; }
+.sc.edit.holes input { min-width: 40px; min-height: 44px; }
+.sc.edit.holes th:first-child { position: sticky; left: 0; z-index: 1; background: var(--card-solid, var(--card)); padding-right: 8px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A course that isn't on the map yet: plain fairway green, no photo. */
+.no-map { position: absolute; inset: 0; background: linear-gradient(#2f5a35, #21432a); }
+p.hole-sub.no-yards { padding: 8px 4px 6px; font-size: 0.8235rem; line-height: 1.35; color: var(--label); text-align: center; }
+.page-head .chips { align-items: center; }
+/* Keeps screen-reader text inside the table's own scroll area. */
+.table-wrap { position: relative; }

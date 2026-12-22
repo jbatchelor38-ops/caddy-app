@@ -4,6 +4,7 @@ import type { Course, HoleScore, Round } from '../domain/types'
 import type { AppData } from '../state/data'
 import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
+import { parsAreReal } from '../state/courseLibrary'
 import { useStore } from '../state/store'
 import { ChevronLeft, ChevronRight, NoteIcon, PencilIcon, ShareIcon } from './icons'
 import { CaddyLogSheet, LogRow } from './CaddyLog'
@@ -93,6 +94,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   const holes = roundHoles(shown, course)
   const all = totals(holes, shown.scores)
   const isActive = shown === active
+  const realPars = parsAreReal(shown, course)
   const ud = holes.map((h, i) => upDownResult(h, shown.scores[i] ?? {})).filter((v) => v !== undefined)
   const upDown = { made: ud.filter(Boolean).length, chances: ud.length }
 
@@ -112,7 +114,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
           <div className="chips">
             {all.holesPlayed ? (
               <>
-                <span className="chip accent">{toParLabel(all.strokes, all.parPlayed)}</span>
+                {realPars && <span className="chip accent">{toParLabel(all.strokes, all.parPlayed)}</span>}
                 <span className="chip">{all.strokes} strokes</span>
                 <span className="chip">{progressLabel(holes, shown.scores, !isActive)}</span>
               </>
@@ -147,6 +149,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
 
       {!isActive && <RoundLog roundId={shown.id} />}
 
+      {!realPars && <p className="footnote warn">The pars here are stand-ins, so the marks for over and under par, greens and up and downs are only a guess. Fill in the real pars in Courses &amp; Settings and they're worked out again.</p>}
       <Card round={shown} course={course} onHole={isActive ? (i) => update((d) => withRound(d, { ...shown, current: i })) : undefined} />
 
       <div className="group stats">

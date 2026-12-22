@@ -129,7 +129,7 @@ export interface NineChoice {
   group: 9 | 18
 }
 
-/** Every 18 (any two different nines, either order) and every single nine. */
+/** Every 18 (any two different nines, either order; a lone nine twice) and every single nine. */
 export function nineChoices(names: string[]): NineChoice[] {
   const eighteens: NineChoice[] = []
   names.forEach((a, i) =>
@@ -138,5 +138,7 @@ export function nineChoices(names: string[]): NineChoice[] {
     }),
   )
   const nines: NineChoice[] = names.map((a, i) => ({ v: `${i}`, label: a, group: 9 }))
+  // One nine is a whole course: play it once, or twice for 18.
+  if (names.length === 1) return [...nines, { v: '0,0', label: `${names[0]}, twice`, group: 18 }]
   return [...eighteens, ...nines]
 }
