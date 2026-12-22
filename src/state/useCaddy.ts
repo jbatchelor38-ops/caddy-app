@@ -6,11 +6,15 @@ import { useLive } from './live'
 import { clubStats, fairwayCounts, greenCounts, missDepth, missSide, realLateral, statsForClub } from '../domain/learning'
 import { aimSide, playsLike } from '../domain/playsLike'
 import { alongAcross, hazardsInPlay, planShot, troubleLong } from '../domain/strategy'
-import type { HazardRead, ShotPlan } from '../domain/strategy'
+import type { HazardRead } from '../domain/strategy'
+import { favoriteDistance } from '../domain/favorite'
+import { landingArea, landingRing } from '../domain/landing'
+import { shotOptions } from '../domain/options'
+import type { Look, ShotOption } from '../domain/options'
+import { clubsForLie, lieDoubt } from '../domain/lie'
 import { countedHistory } from './imported'
 import { caddyAdvice, holeView } from './round'
 import { useStore } from './store'
-import { lieDoubt } from '../domain/lie'
 import { isRisky, lieFactor, realWorld, riskWords, steadierClub } from '../domain/profile'
 import { ballKey, ballSpot, relie } from './ball'
 
@@ -87,7 +91,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
 
   const lieCost = useMemo(() => lieFactor(data.shots, learned.stats, ball.lie), [data.shots, learned, ball.lie])
 
-  const result = caddyAdvice(data, view, player, loc.quality, target, {
+  const first = caddyAdvice(data, view, player, loc.quality, target, {
     weather,
     fromFt,
     toFt,
@@ -99,7 +103,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   })
 
   // Trouble ahead, with what it takes to reach and clear it today.
-  const ready = here && !result.farAway ? here : undefined
+  const ready = here && !first.farAway ? here : undefined
   const use = { wind: s.useWind, temperature: s.useTemperature, elevation: false }
   const hazards: HazardRead[] = ready
     ? reads.map((r) => {
@@ -112,75 +116,133 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
       })
     : []
 
-  /** Where to aim with this club, and why. None once you've tapped your own target, or near the green. */
-  const planFor = (club: Club | undefined): ShotPlan | undefined => {
-    const kind = result.advice?.kind
-    if (!ready || !club || target || kind === 'putt' || kind === 'pitch' || !kind) return undefined
-    // A punch out goes wherever the gap is: there's no line to plan.
-    if (result.lie === 'recovery') return undefined
-    const approach = kind !== 'driver' && kind !== 'layup'
-    const odds = realWorld(data.shots, club, statsForClub(learned.stats, club))
-    const doubt = lieDoubt(result.lie) ?? (odds && isRisky(odds) ? riskWords(odds, club.name) : undefined)
-    const fmt = (y: number) => (s.units === 'yards' ? `${Math.round(y)} yd` : `${Math.round(y * 0.9144)} m`)
+  const factor = lieCost?.factor ?? 1
+  const favorite = useMemo(() => favoriteDistance(data.bag, learned.stats, s.approachYards), [data.bag, learned, s.approachYards])
+  const fmt = (y: number) => (s.units === 'yards' ? `${Math.round(y)} yd` : `${Math.round(y * 0.9144)} m`)
+  // Worked out once for the bag, not on every GPS fix.
+  const odds = useMemo(() => new Map(data.bag.map((c) => [c.id, realWorld(data.shots, c, statsForClub(learned.stats, c))])), [data.shots, data.bag, learned])
+
+  /** What today does to a full swing with this club at that spot: yards added or lost, and yards to aim off for the wind. */
+  const today = (club: Club, at: LngLat, slope: boolean) => {
+    const rise = slope ? (first.playsLike?.elevation ?? 0) : 0
+    if (!ready || !weather || (!s.useWind && !s.useTemperature)) return { help: -rise, windAim: 0 }
+    const pw = playsLike({ yards: club.carry, shotBearingDeg: bearingBetween(ready.player, at), weather, use })
+    const side = aimSide(pw)
+    return { help: club.carry - pw.playsLike - rise, windAim: side && pw.driftYards ? (side === 'right' ? pw.driftYards : -pw.driftYards) : 0 }
+  }
+
+  // Your fairway target, while you're still short of it.
+  const fw = view.hole.fairway
+  const fairway =
+    ready && fw && alongAcross(ready.player, ready.middle, fw).along > 40
+      ? { at: fw, hazards: hazardsInPlay(view.hole.hazards, ready.player, fw, yardsBetween(ready.player, fw) + 60) }
+      : undefined
+
+  const kind = first.advice?.kind
+  // No plan once you've tapped your own target, for a putt, a pitch, or a
+  // punch out, which goes wherever the gap is.
+  const plannable = Boolean(ready && !target && kind && kind !== 'putt' && kind !== 'pitch' && first.lie !== 'recovery')
+  const greenInReach = kind !== 'driver' && kind !== 'layup'
+
+  /** Where to aim with this club, why, and where it will probably finish. */
+  const look = (club: Club, approach: boolean): Look | undefined => {
+    if (!ready || !plannable) return undefined
+    const mine = odds.get(club.id)
+    const doubt = lieDoubt(first.lie) ?? (mine && isRisky(mine) ? riskWords(mine, club.name) : undefined)
+    const stats = statsForClub(learned.stats, club)
+    const common = { from: ready.player, green: ready.middle, club, bag: data.bag, prefer: favorite.yards, fmt }
     if (approach) {
-      const pl = result.playsLike
+      const now = today(club, ready.middle, true)
+      const pl = first.playsLike
       const side = pl ? aimSide(pl) : undefined
-      return planShot({
-        from: ready.player,
-        green: ready.middle,
-        club,
+      const plan = planShot({
+        ...common,
         approach,
         hazards,
-        bag: data.bag,
-        clubMiss: realLateral(statsForClub(learned.stats, club)),
+        clubMiss: realLateral(stats),
         windAim: side && pl?.driftYards ? (side === 'right' ? pl.driftYards : -pl.driftYards) : 0,
         lieFactor: lieCost?.factor,
         doubt,
-        fmt,
       })
+      return { club, approach, plan, reads, odds: mine, carries: club.carry * factor + now.help, area: landingArea({ club, stats, help: now.help, drift: -now.windAim, lieFactor: factor }) }
     }
     // A tee shot or lay-up: down the fairway target when you're still short of it.
-    const fw = view.hole.fairway
-    const fairway =
-      fw && alongAcross(ready.player, ready.middle, fw).along > 40
-        ? { at: fw, hazards: hazardsInPlay(view.hole.hazards, ready.player, fw, yardsBetween(ready.player, fw) + 60) }
-        : undefined
     // What this club really carries today, and how far the crosswind moves it.
-    let carries = club.carry
-    let windAim = 0
-    if (weather && (s.useWind || s.useTemperature)) {
-      const shotBearingDeg = bearingBetween(ready.player, fairway?.at ?? ready.middle)
-      const pw = playsLike({ yards: club.carry, shotBearingDeg, weather, use })
-      carries = club.carry - (pw.playsLike - club.carry)
-      const side = aimSide(pw)
-      if (side && pw.driftYards) windAim = side === 'right' ? pw.driftYards : -pw.driftYards
-    }
-    return planShot({
-      from: ready.player,
-      green: ready.middle,
-      club,
-      carries: carries * (lieCost?.factor ?? 1),
+    const now = today(club, fairway?.at ?? ready.middle, false)
+    const carries = (club.carry + now.help) * factor
+    const plan = planShot({
+      ...common,
+      carries,
       approach,
       hazards: reads,
       fairway,
-      maybeDogleg: result.onTee && view.hole.par >= 4 && !fairway,
-      bag: data.bag,
-      teeMiss: result.onTee ? learned.teeMiss : undefined,
-      windAim,
+      maybeDogleg: first.onTee && view.hole.par >= 4 && !fairway,
+      teeMiss: first.onTee ? learned.teeMiss : undefined,
+      windAim: now.windAim,
       // Off the tee the steadier club is already the pick.
-      doubt: result.onTee ? undefined : doubt,
-      fmt,
+      doubt: first.onTee ? undefined : doubt,
     })
+    return { club, approach, plan, reads: fairway?.hazards ?? reads, odds: mine, carries, area: landingArea({ club, stats, help: now.help, drift: -now.windAim, lieFactor: factor }) }
   }
+
+  // Up to three ways to play it. The recommended one is the caddy's call.
+  const options: ShotOption[] =
+    ready && plannable && first.advice?.club
+      ? shotOptions({
+          pick: first.advice.club,
+          approach: greenInReach,
+          toGreen: yardsBetween(ready.player, ready.middle),
+          bag: clubsForLie(data.bag, first.lie),
+          look,
+          par3Tee: first.onTee && view.hole.par === 3,
+          onTee: first.onTee,
+          prefer: favorite.yards,
+          preferSet: favorite.from === 'you',
+          doubt: lieDoubt(first.lie),
+          steadierWhy: first.steadier?.why,
+          fmt,
+        })
+      : []
+  const call = options.find((o) => o.kind === 'recommended')
+  // The trouble, or the distance it leaves, changed the caddy's mind.
+  const switched = call && first.advice?.club && call.club.id !== first.advice.club.id ? { from: first.advice.club, why: call.why } : undefined
+  const result = switched
+    ? {
+        ...first,
+        steadier: undefined,
+        advice: { label: call!.approach || first.onTee ? call!.club.name : `Lay up: ${call!.club.name}`, club: call!.club, kind: call!.approach ? ('full' as const) : first.onTee ? ('driver' as const) : ('layup' as const) },
+        ...(call!.approach ? {} : { playsLike: undefined, clubUp: false, clubUpReason: undefined }),
+      }
+    : first
 
   // Three clubs to choose from: the caddy's pick, one shorter and one longer.
   // The one you choose is shared with the Hole tab's aim ring.
   const pickKey = `${data.activeRoundId ?? ''}:${view.idx}:${result.advice?.club?.id ?? ''}`
   const clubs = data.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => a.carry - b.carry)
   const pickIdx = result.advice?.club ? clubs.findIndex((c) => c.id === result.advice!.club!.id) : -1
-  const choices: Club[] = pickIdx >= 0 ? clubs.slice(Math.max(0, pickIdx - 1), pickIdx + 2) : []
+  // Plus any club from the ways to play it.
+  const near = pickIdx >= 0 ? clubs.slice(Math.max(0, pickIdx - 1), pickIdx + 2) : []
+  const choices: Club[] = clubs.filter((c) => near.includes(c) || options.some((o) => o.club.id === c.id))
   const mine = pick?.key === pickKey ? choices.find((c) => c.id === pick.clubId) : undefined
   const chosen = mine ?? result.advice?.club
+  const chosenOption = options.find((o) => o.club.id === chosen?.id)
+  // Going for the green only makes sense with a club that about gets there.
+  const gets = (club: Club) => Boolean(ready && club.carry * factor + today(club, ready.middle, true).help >= yardsBetween(ready.player, ready.middle) - 30)
+  const shown: Look | undefined = chosenOption ?? (chosen ? look(chosen, greenInReach && gets(chosen)) : undefined)
+
+  // Where the club in hand will probably finish, for the map: at the plan's
+  // aim spot, or straight at a target you tapped.
+  const aimAt = target ?? (shown?.plan.exact ? shown.plan.at : undefined)
+  const swing = chosen && kind && kind !== 'putt' && kind !== 'pitch' && first.lie !== 'recovery' && loc.quality === 'good' && player && !first.farAway
+  let landing: { ring: LngLat[]; area: Look['area'] } | undefined
+  if (swing && aimAt) {
+    let area = shown?.area
+    if (target) {
+      const now = today(chosen, target, false)
+      area = landingArea({ club: chosen, stats: statsForClub(learned.stats, chosen), help: now.help - (first.inReach ? (first.playsLike?.elevation ?? 0) : 0), drift: -now.windAim, lieFactor: factor })
+    }
+    if (area) landing = { area, ring: landingRing(area, player, aimAt) }
+  }
   const choose = (id: string) => setPick(id === result.advice?.club?.id ? undefined : { clubId: id, key: pickKey })
 
   /** Says where the ball is: on the shot already logged here, or for the one you're about to hit. */
@@ -190,7 +252,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     setBall(lie || stance ? { lie, stance, key: ballKey(round, view.idx), setAt: Date.now(), at: player } : undefined)
   }
 
-  return { ...result, ball, setLie, lieCost, learned, hazards, planFor, choices, chosen, picked: Boolean(mine), choose, plan: planFor(chosen) }
+  return { ...result, ball, setLie, lieCost, learned, hazards, options, option: chosenOption, shown, switched, favorite, landing, choices, chosen, picked: Boolean(mine), choose, plan: shown?.plan }
 }
 
 /** Looks up every tee and green on the round's holes, a few at a time, so they're ready offline. Returns how many heights are known. */

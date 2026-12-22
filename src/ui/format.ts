@@ -1,6 +1,7 @@
 import type { LngLat, Units } from '../domain/types'
 import { metersBetween } from '../geo/geo'
 export const unitShort = (u: Units) => (u === 'yards' ? 'yd' : 'm')
+export const displayYards = (y: number, u: Units) => `${Math.round(u === 'yards' ? y : y * 0.9144)} ${unitShort(u)}`
 
 /** "3.2 mi from you" or "5.1 km from Millport": always says where it's measured from. */
 export function distanceFrom(a: LngLat, b: LngLat, units: Units, who: string): string {

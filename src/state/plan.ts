@@ -2,6 +2,7 @@ import { debriefRound } from '../domain/debrief'
 import { knownHandicap, planRound } from '../domain/gameplan'
 import type { GamePlan } from '../domain/gameplan'
 import { courseHandicap, roundRating } from '../domain/handicap'
+import { favoriteDistance } from '../domain/favorite'
 import { clubStats, fairwayCounts, missSide, realLateral, statsForClub } from '../domain/learning'
 import { roundHoles } from '../domain/scoring'
 import type { Club, Course, Round } from '../domain/types'
@@ -18,6 +19,7 @@ export function planIndex(d: AppData): number | undefined {
 export function planMisses(d: AppData) {
   const stats = clubStats(d.shots, d.bag)
   return {
+    prefer: favoriteDistance(d.bag, stats, d.settings.approachYards).yards,
     teeMiss: missSide(fairwayCounts(d.rounds.map((r) => r.scores), countedHistory(d))),
     clubMiss: (c: Club) => realLateral(statsForClub(stats, c)),
   }
@@ -61,6 +63,7 @@ export function planForCourse(
     history: holes.map((x) => past.get(`${x.nineIdx}-${x.hole.number}`) ?? []),
     teeMiss: misses.teeMiss,
     clubMiss: misses.clubMiss,
+    prefer: misses.prefer,
     fmt,
   })
 }

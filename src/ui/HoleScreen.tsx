@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Course, GreenPoints, Hazard, HazardKind, Hole, HoleScore, LngLat, Round } from '../domain/types'
+import type { Course, GreenPoints, Hazard, HazardKind, Hole, HoleScore, LngLat, Round, RoundGoal } from '../domain/types'
 import { HAZARD_NAMES } from '../domain/strategy'
 import { displayDistance, greenMiddle, greenSpot, yardsBetween } from '../geo/geo'
 import { useOnline } from '../platform/network'
@@ -25,6 +25,7 @@ import { VoiceNoteSheet } from './VoiceNote'
 import { MapView } from './MapView'
 import { ResetCard } from './ResetCard'
 import { LearnMore } from './LearnMore'
+import { GoalPicker } from './Goal'
 import { LiePill } from './LiePicker'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
@@ -57,6 +58,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   const [pickedTee, setTee] = useState('')
   // A tee picked for one course may not exist on the next one.
   const tee = course?.tees.includes(pickedTee) ? pickedTee : (course?.tees[1] ?? course?.tees[0] ?? '')
+  const [goal, setGoal] = useState<RoundGoal>()
   const [players, setPlayers] = useState<string[]>([])
   const sections = useMemo(() => courseSections(data), [data])
 
@@ -85,6 +87,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
       scores: Array.from({ length: nineOrder.length * 9 }, () => ({})),
       current: 0,
     }
+    if (goal) round.goal = goal
     if (players.length) round.group = players.map((n) => newPlayer(n, round.scores.length))
     update((d) => ({ ...d, rounds: [round, ...d.rounds], activeRoundId: round.id }))
   }
@@ -106,7 +109,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
         {has18 && (
           <div className="segmented compact head-seg" role="group" aria-label="Number of holes">
             {([18, 9] as const).map((n) => (
-              <button key={n} type="button" aria-pressed={holesCount === n} onClick={() => setLength(n)}>
+              <button key={n} type="button" aria-pressed={holesCount === n} onClick={() => { setLength(n); setGoal(undefined) }}>
                 {n} Holes
               </button>
             ))}
@@ -118,7 +121,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
       <div className="group">
         <label className="row-item">
           <span>Course</span>
-          <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+          <select value={courseId} onChange={(e) => { setCourseId(e.target.value); setGoal(undefined) }}>
             {([['Favorites', sections.favorites], ['Recently Played', sections.recent], ['Other Courses', sections.others], ['Played Before', sections.before]] as const).map(([name, list]) =>
               list.length ? (
                 <optgroup key={name} label={name}>
@@ -140,6 +143,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
             {course.tees.map((t) => <option key={t}>{t}</option>)}
           </select>
         </label>
+        <GoalPicker key={`${course.id}:${holesCount}`} course={course} nineOrder={orderValue.split(',').map(Number)} tee={tee} goal={goal} onChange={setGoal} />
       </div>
       <GroupSetup names={players} setNames={setPlayers} />
       <button className="btn-filled" onClick={start}>Start Round</button>
@@ -215,7 +219,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const player = fix?.position
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
-  const { advice, farAway, playsLike, plan, hazards, chosen, picked, onTee, ball, setLie } = useCaddy(view)
+  const { advice, farAway, playsLike, plan, landing, hazards, chosen, picked, onTee, ball, setLie } = useCaddy(view)
   const noteShot = shotForNote(data, round, idx + 1)
   const nearGreenNow = Boolean(player && middle && yardsBetween(player, middle) < 40)
   const score = useScoreOpen(round, idx, nearGreenNow)
@@ -331,6 +335,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           playerStale={!trusted}
           target={target}
           aim={!editing && plan && !farAway && plan.exact && (plan.kind === 'tee' || Math.abs(plan.shift) >= 3) ? plan.at : undefined}
+          landing={!editing && data.settings.landingArea && landing ? { ring: landing.ring, own: landing.area.source === 'yours' } : undefined}
           // Hazards are drawn only while mapping: the caddy calls them out instead.
           hazards={editing ? hole.hazards : undefined}
           flash={flash}

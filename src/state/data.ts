@@ -4,7 +4,7 @@ import { defaultBag } from '../domain/bag'
 import { ALL_TAGS, LOG_KINDS, MAX_NOTE, MAX_PLAN } from '../domain/caddyLog'
 import type { LogEntry, LogKind, LogTag } from '../domain/caddyLog'
 import { isLie, isStance } from '../domain/lie'
-import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastDetails, PastRound, Round, RoundCard, RoundOriginal, Settings, Shot, TeeRating } from '../domain/types'
+import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastDetails, PastRound, Round, RoundCard, RoundGoal, RoundOriginal, Settings, Shot, TeeRating } from '../domain/types'
 import { GAMES, MAX_SCORES_PER_GAME } from '../domain/practiceGames'
 import type { PracticeScore } from '../domain/practiceGames'
 
@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   useWind: true,
   useElevation: true,
   useTemperature: true,
+  landingArea: true,
   appearance: 'auto',
 }
 
@@ -341,6 +342,14 @@ function cleanPracticeScore(v: unknown): PracticeScore | undefined {
   return { id: v.id, gameId: v.gameId, score: v.score, at: v.at }
 }
 
+const GOAL_KINDS = ['break', 'best', 'handicap', 'custom'] as const
+
+function cleanGoal(v: unknown): RoundGoal | undefined {
+  if (!isObj(v) || !inRange(v.target, 18, 250)) return undefined
+  const kind = GOAL_KINDS.find((k) => k === v.kind)
+  return kind && { kind, target: Math.round(v.target) }
+}
+
 function validClub(c: unknown): c is Club {
   return isObj(c) && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.carry === 'number'
 }
@@ -400,7 +409,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
     d.rounds = placed
       .slice(0, MAX_ROUNDS)
       .map((r) => {
-        const { group, original, editedAt, card, ...rest } = r
+        const { group, original, editedAt, card, goal, quiet, ...rest } = r
         const out: Round = {
           ...rest,
           current: typeof r.current === 'number' ? r.current : 0,
@@ -412,6 +421,9 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
         const g = cleanGroup(group, out.scores.length)
         if (g) out.group = g
         if (finite(editedAt)) out.editedAt = editedAt
+        const aim = cleanGoal(goal)
+        if (aim) out.goal = aim
+        if (quiet === true) out.quiet = true
         const kept = cleanCard(card)
         if (kept) out.card = kept
         const o = cleanOriginal(original)
@@ -455,8 +467,10 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
       useElevation: s.useElevation !== false,
       useTemperature: s.useTemperature !== false,
       // Added with dark mode: older saves follow the phone.
+      landingArea: s.landingArea !== false,
       appearance: s.appearance === 'light' || s.appearance === 'dark' ? s.appearance : 'auto',
     }
+    if (inRange(s.approachYards, 40, 200)) d.settings.approachYards = Math.round(s.approachYards)
     if (typeof s.lastBackupAt === 'number' && Number.isFinite(s.lastBackupAt)) d.settings.lastBackupAt = s.lastBackupAt
     if (typeof s.lastBackupSig === 'string') d.settings.lastBackupSig = s.lastBackupSig
   }

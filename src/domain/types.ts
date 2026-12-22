@@ -104,8 +104,18 @@ export interface Round {
   editedAt?: number
   /** The course's scorecard as it was, kept once the course's card changes after this round. */
   card?: RoundCard
+  /** What you set out to shoot, picked before or during the round. */
+  goal?: RoundGoal
+  /** You'd rather not see your running total while you play. */
+  quiet?: boolean
   /** The round as it was finished, kept from the first correction so it can always be put back. */
   original?: RoundOriginal
+}
+
+/** A scoring goal: `target` is the most strokes that still makes it. */
+export interface RoundGoal {
+  kind: 'break' | 'best' | 'handicap' | 'custom'
+  target: number
 }
 
 /**
@@ -164,6 +174,10 @@ export interface Settings {
   useWind: boolean
   useElevation: boolean
   useTemperature: boolean
+  /** Show where the ball will probably finish on the hole map. */
+  landingArea: boolean
+  /** The distance you like to have left into a green, in yards. Worked out from your clubs when not set. */
+  approachYards?: number
   /** Light, Dark, or Auto (follow the phone). */
   appearance: Appearance
   /** When a backup file was last saved or shared. */
