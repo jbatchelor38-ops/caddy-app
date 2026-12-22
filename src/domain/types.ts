@@ -96,6 +96,22 @@ export interface Round {
   current: number
   /** The others in your group, for keeping their score. Not part of your stats. */
   group?: GroupPlayer[]
+  /** When a finished round was last corrected. */
+  editedAt?: number
+  /** The round as it was finished, kept from the first correction so it can always be put back. */
+  original?: RoundOriginal
+}
+
+/** Everything a correction can change about a finished round. */
+export interface RoundOriginal {
+  courseId: string
+  courseName: string
+  nineOrder: number[]
+  tee: string
+  scores: HoleScore[]
+  group?: GroupPlayer[]
+  /** The round's shots logged in the app. */
+  shots: Shot[]
 }
 
 /** Someone you're playing with: a name and their strokes on each hole. */

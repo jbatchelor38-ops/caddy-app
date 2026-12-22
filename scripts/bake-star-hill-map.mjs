@@ -1,4 +1,4 @@
-// Builds src/data/starHillMap.ts from a Caddy backup file, so the app ships
+// Builds src/data/starHillMap.ts from a Caddy backup or course maps file, so the app ships
 // with Star Hill already mapped. Only tee, fairway, green and hazard points
 // are copied: nothing about rounds, clubs or the golfer.
 // Usage: node scripts/bake-star-hill-map.mjs path/to/caddy-backup.json
@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 const file = process.argv[2]
 if (!file) throw new Error('Pass the backup file')
 const backup = JSON.parse(readFileSync(file, 'utf8'))
-if (backup.app !== 'caddy') throw new Error('Not a caddy backup')
+if (!['caddy', 'caddy-courses'].includes(backup.app)) throw new Error('Not a caddy backup')
 const course = backup.data.courses.find((c) => c.id === 'star-hill-cape-carteret')
 if (!course) throw new Error('No Star Hill in this backup')
 

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { loadVault, saveVault } from '../platform/mapVault'
+import { addSetAside } from '../platform/safetyCopy'
 import { createStorage, requestPersistence } from '../platform/storage'
 import type { AppData } from './data'
 import { defaults, sanitize } from './data'
@@ -15,6 +16,8 @@ export interface Store {
   ready: boolean
   /** Set when saved data couldn't be read or a save failed. */
   storageError?: string
+  /** Some saved data couldn't be opened, so what's on screen isn't everything: no backing up or restoring. */
+  incomplete: boolean
   /** A one-time note, such as maps brought back from the map vault. */
   notice?: string
   dismissNotice: () => void
@@ -51,6 +54,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(defaults)
   const [ready, setReady] = useState(false)
   const [storageError, setStorageError] = useState<string>()
+  const [incomplete, setIncomplete] = useState(false)
   const [notice, setNotice] = useState<string>()
   // Keys that couldn't be read are never written: saving the stand-in
   // defaults over them would wipe what's really there.
@@ -67,7 +71,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           failed.push(key)
         }
       }
-      let loaded = sanitize(raw).data
+      const checked = sanitize(raw)
+      let loaded = checked.data
       let restored = 0
       try {
         const vault = await loadVault()
@@ -85,6 +90,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       unreadable.current = new Set(failed)
       if (failed.length) {
+        setIncomplete(true)
         setStorageError(
           "Couldn't open some saved data on this phone. Nothing was deleted, and changes won't be saved over it. Close the app fully and open it again.",
         )
@@ -95,7 +101,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (restored) write('courses', loaded.courses).catch(() => undefined)
         void saveVault(vaultOf(loaded.courses))
       }
-      if (restored) setNotice(`Brought back ${restored} mapped hole${restored === 1 ? '' : 's'}.`)
+      const notes: string[] = []
+      if (restored) notes.push(`Brought back ${restored} mapped hole${restored === 1 ? '' : 's'}.`)
+      // Damaged items can't be used, but they're never just thrown away: the
+      // lists they were in are kept as they were before the good parts are saved.
+      if (checked.dropped.length) {
+        const parts = checked.damaged.filter((k): k is Key => KEYS.includes(k as Key))
+        try {
+          await addSetAside({ at: Date.now(), dropped: checked.dropped, raw: Object.fromEntries(parts.map((k) => [k, raw[k]])) })
+          for (const k of parts) if (k !== 'courses' || !restored) write(k, loaded[k]).catch(() => undefined)
+          notes.push(`Some saved items were damaged and set aside: ${checked.dropped.join(', ')}. See Backup in Courses & Settings.`)
+        } catch {
+          notes.push(`Some saved items are damaged and can't be shown: ${checked.dropped.join(', ')}.`)
+        }
+      }
+      if (notes.length) setNotice(notes.join(' '))
       setData(loaded)
       setReady(true)
       void requestPersistence()
@@ -115,7 +135,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const dismissNotice = useCallback(() => setNotice(undefined), [])
-  const value = useMemo(() => ({ data, ready, storageError, notice, dismissNotice, update }), [data, ready, storageError, notice, dismissNotice, update])
+  const value = useMemo(() => ({ data, ready, storageError, incomplete, notice, dismissNotice, update }), [data, ready, storageError, incomplete, notice, dismissNotice, update])
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }
 

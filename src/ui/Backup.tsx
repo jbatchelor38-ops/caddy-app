@@ -1,16 +1,40 @@
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { loadSafetyCopy, loadSetAside, saveSafetyCopy } from '../platform/safetyCopy'
+import type { SafetyCopy, SetAside } from '../platform/safetyCopy'
 import type { AppData } from '../state/data'
 import { sanitize } from '../state/data'
-import { BACKUP_APP, backupFileName, backupJson, backupNudge, userDataSignature } from '../state/backup'
+import { MAX_BACKUP_BYTES, backupFileName, backupJson, backupNudge, coursesJson, dataCounts, parseBackup, restoredData, userDataSignature } from '../state/backup'
+import type { ReadBackup } from '../state/backup'
 import { STAR_HILL_ID } from '../data/starHill'
 import { mappedHoleCount, restoreMaps } from '../state/maps'
 import { useStore } from '../state/store'
 
-/** Reads a backup file, keeping only the parts that look right. */
-async function readBackup(f: File) {
-  const parsed = JSON.parse(await f.text()) as { app?: string; data?: unknown }
-  if (parsed.app !== BACKUP_APP || typeof parsed.data !== 'object') throw new Error('not a caddy backup')
-  return sanitize(parsed.data)
+/** Checks a backup file, and says what's wrong in words when it can't be used. */
+async function readBackup(f: File): Promise<ReadBackup> {
+  if (f.size > MAX_BACKUP_BYTES) throw new Error('it is far too big to be a Caddy backup.')
+  return parseBackup(await f.text())
+}
+
+const cantUse = (e: unknown) => `Nothing was changed. That file can't be used: ${(e as Error).message}`
+const NOT_ALL_HERE = "Some saved data didn't open, so this isn't safe right now. Close the app fully, open it again, then try once more."
+
+/** Opens the share sheet with a file, or downloads it where there isn't one. False when the user backs out. */
+async function shareFile(file: File, title: string): Promise<'shared' | 'downloaded' | 'canceled'> {
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
+  if (nav.share && nav.canShare?.({ files: [file] })) {
+    try {
+      await nav.share({ files: [file], title })
+      return 'shared'
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'canceled'
+    }
+  }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file)
+  a.download = file.name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  return 'downloaded'
 }
 
 /**
@@ -18,37 +42,17 @@ async function readBackup(f: File) {
  * Files, iCloud Drive, AirDrop or email. Elsewhere it downloads the file.
  */
 function useSaveBackup() {
-  const { data, update } = useStore()
+  const { data, incomplete, update } = useStore()
   const [msg, setMsg] = useState('')
-  const markSaved = () => {
-    const sig = userDataSignature(data)
-    update((d) => ({ ...d, settings: { ...d.settings, lastBackupAt: Date.now(), lastBackupSig: sig } }))
-  }
-  const download = (file: File) => {
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(file)
-    a.download = file.name
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-    markSaved()
-    setMsg('Backup saved to Downloads.')
-  }
   const save = async () => {
     setMsg('')
+    if (incomplete) return setMsg(NOT_ALL_HERE)
     const file = new File([backupJson(data)], backupFileName(), { type: 'application/json' })
-    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
-    if (nav.share && nav.canShare?.({ files: [file] })) {
-      try {
-        await nav.share({ files: [file], title: 'Caddy backup' })
-        markSaved()
-        setMsg('Backup saved. Keep it somewhere off this phone, like iCloud Drive.')
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') setMsg('Backup not saved.')
-        else download(file)
-      }
-      return
-    }
-    download(file)
+    const how = await shareFile(file, 'Caddy backup')
+    if (how === 'canceled') return setMsg('Backup not saved.')
+    const sig = userDataSignature(data)
+    update((d) => ({ ...d, settings: { ...d.settings, lastBackupAt: Date.now(), lastBackupSig: sig } }))
+    setMsg(how === 'shared' ? 'Backup saved. Keep it somewhere off this phone, like iCloud Drive.' : 'Backup saved to Downloads.')
   }
   return { save, msg }
 }
@@ -65,38 +69,63 @@ function useAddMaps() {
 }
 
 export function Backup() {
-  const { data, update } = useStore()
+  const { data, incomplete, update } = useStore()
   const addMaps = useAddMaps()
   const { save, msg: saveMsg } = useSaveBackup()
   const file = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
-  const [pending, setPending] = useState<{ data: AppData; summary: string } | undefined>()
+  const [pending, setPending] = useState<ReadBackup | undefined>()
+  const [busy, setBusy] = useState(false)
+  const [safety, setSafety] = useState<SafetyCopy | undefined>()
+  const [setAside, setSetAside] = useState<SetAside[]>([])
+  const [confirmBack, setConfirmBack] = useState(false)
   const last = data.settings.lastBackupAt
+  useEffect(() => {
+    void loadSafetyCopy().then(setSafety)
+    void loadSetAside().then(setSetAside)
+  }, [])
 
   const load = async (f: File) => {
     setMsg('')
+    setPending(undefined)
     try {
-      const { data: clean, dropped } = await readBackup(f)
-      const finished = clean.rounds.filter((r) => r.finishedAt).length
-      const holes = clean.courses.flatMap((c) => c.nines.flatMap((n) => n.holes))
-      const mapped = holes.filter((h) => h.green.middle || h.green.front || h.green.back).length
-      const hazards = holes.reduce((n, h) => n + (h.hazards?.length ?? 0), 0)
-      setPending({
-        data: clean,
-        summary:
-          `This backup has ${clean.courses.length} course(s) with ${mapped} mapped green(s), ` +
-          `${finished} finished round(s) and ${clean.bag.length} clubs` +
-          (hazards ? `, ${hazards} mapped hazard(s)` : '') +
-          (clean.shots.length ? `, ${clean.shots.length} logged shot(s)` : '') +
-          (clean.history.length ? `, ${clean.history.length} past round(s)` : '') +
-          (clean.log.length ? `, ${clean.log.length} Caddy Log note(s)` : '') +
-          '.' +
-          (dropped.length ? ` Skipping damaged parts: ${dropped.join(', ')}.` : ''),
-      })
+      setPending(await readBackup(f))
     } catch (e) {
-      setMsg(`Couldn't read that file: ${(e as Error).message}`)
+      setMsg(cantUse(e))
     }
   }
+
+  /** Swaps in other data, but only once a copy of what's here now is safely kept. */
+  const replaceWith = async (next: AppData, done: string) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await saveSafetyCopy(data)
+    } catch {
+      setMsg("Nothing was changed. The phone couldn't keep a safety copy first, which can happen when it's low on space.")
+      setBusy(false)
+      return
+    }
+    update(() => next)
+    setSafety(await loadSafetyCopy())
+    setPending(undefined)
+    setConfirmBack(false)
+    setMsg(done)
+    setBusy(false)
+  }
+
+  const shareCourses = async () => {
+    setMsg('')
+    if (incomplete) return setMsg(NOT_ALL_HERE)
+    const how = await shareFile(new File([coursesJson(data)], backupFileName(new Date(), 'caddy-course-maps'), { type: 'application/json' }), 'Caddy course maps')
+    setMsg(how === 'canceled' ? 'Course maps not saved.' : 'Course maps saved. This file has no scores, clubs or shots, so it is not a backup of your golf.')
+  }
+
+  const before = dataCounts(data)
+  const inFile = pending ? dataCounts(pending.data) : []
+  const fewer = inFile.filter((x, i) => x.n < before[i].n).map((x) => x.name.replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase()))
+  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  const safetyData = useMemo(() => (safety ? sanitize(safety.data).data : undefined), [safety])
 
   return (
     <>
@@ -105,7 +134,22 @@ export function Backup() {
           <span>Save Backup…</span>
           <span className="secondary small">{last ? `Last: ${new Date(last).toLocaleDateString()}` : 'Never'}</span>
         </button>
-        <button className="row-item link" onClick={() => file.current?.click()}><span>Restore Backup…</span></button>
+        <button className="row-item link" onClick={() => (incomplete ? setMsg(NOT_ALL_HERE) : file.current?.click())}><span>Restore Backup…</span></button>
+        {mappedAnywhere(data) && <button className="row-item link" onClick={() => void shareCourses()}><span>Share Course Maps Only…</span></button>}
+        {safety && safetyData && (
+          <button className="row-item link" onClick={() => setConfirmBack(true)}>
+            <span>Undo Restore…</span>
+            <span className="secondary small">{day(safety.at)}</span>
+          </button>
+        )}
+        {setAside.length > 0 && (
+          <button
+            className="row-item link"
+            onClick={() => void shareFile(new File([JSON.stringify(setAside, null, 1)], backupFileName(new Date(), 'caddy-damaged-items'), { type: 'application/json' }), 'Caddy damaged items')}
+          >
+            <span>Save Damaged Items…</span>
+          </button>
+        )}
       </div>
       <input
         ref={file}
@@ -118,41 +162,69 @@ export function Backup() {
           if (f) void load(f)
         }}
       />
-      {pending && (
-        <div className="group confirm">
+      {confirmBack && safety && safetyData && (
+        <div ref={showIt} className="group confirm" role="alert">
           <p>
-            {pending.summary} Replacing swaps in everything from the backup. Add maps only
-            fills in holes that aren't mapped here and changes nothing else.
+            Go back to how everything was just before the restore on {day(safety.at)}? Anything added since then is
+            swapped out, and you can undo this the same way.
           </p>
           <div className="btn-row">
-            <button
-              className="btn-destructive"
-              onClick={() => {
-                const restored = pending.data
-                update(() => ({
-                  ...restored,
-                  settings: { ...restored.settings, lastBackupAt: Date.now(), lastBackupSig: userDataSignature(restored) },
-                }))
-                setPending(undefined)
-                setMsg('Backup restored.')
-              }}
-            >Replace my data</button>
+            <button className="btn-destructive" disabled={busy} onClick={() => void replaceWith(safetyData, 'Everything is back the way it was before the restore.')}>Undo Restore</button>
+            <button className="btn-tinted" onClick={() => setConfirmBack(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {pending && (
+        <div ref={showIt} className="group confirm" role="alert">
+          <p>
+            <strong>{pending.kind === 'full' ? 'Backup' : 'Course maps'}{pending.savedAt ? ` from ${day(pending.savedAt)}` : ''}</strong>
+          </p>
+          {pending.warnings.map((w) => <p key={w} className="restore-warn">{w}</p>)}
+          {pending.kind === 'full' && (
+            <table className="restore-table">
+              <thead><tr><td /><th scope="col">Now</th><th scope="col">Backup</th></tr></thead>
+              <tbody>
+                {inFile.map((x, i) => (x.n || before[i].n) ? (
+                  <tr key={x.name}><th scope="row">{x.name}</th><td>{before[i].n}</td><td className={x.n < before[i].n ? 'fewer' : undefined}>{x.n}</td></tr>
+                ) : null)}
+              </tbody>
+            </table>
+          )}
+          {pending.kind === 'full' && fewer.length > 0 && (
+            <p className="restore-warn">The backup has fewer of these than this phone: {fewer.join(', ')}. Replacing would swap yours out.</p>
+          )}
+          <p>
+            {pending.kind === 'full'
+              ? "Replace swaps in everything from the backup and keeps a copy of what's here, so you can undo it. Add Maps only fills in holes that aren't mapped here."
+              : `This file maps ${inFile[0].n} hole(s). Adding them only fills in holes that aren't mapped here, and changes nothing else.`}
+          </p>
+          <div className="btn-row">
+            {pending.kind === 'full' && (
+              <button className="btn-destructive" disabled={busy} onClick={() => void replaceWith(restoredData(pending), 'Backup restored. To take it back, use Undo Restore.')}>Replace My Data</button>
+            )}
             <button
               className="btn-tinted"
               onClick={() => {
                 const restored = addMaps(pending.data)
                 setPending(undefined)
-                setMsg(restored ? `Added the maps for ${restored} hole(s). Everything else is as it was.` : 'Every hole in that backup is already mapped here.')
+                setMsg(restored ? `Added the maps for ${restored} hole(s). Everything else is as it was.` : 'Every hole in that file is already mapped here.')
               }}
-            >Add maps only</button>
+            >{pending.kind === 'full' ? 'Add Maps Only' : 'Add Maps'}</button>
             <button className="btn-tinted" onClick={() => setPending(undefined)}>Cancel</button>
           </div>
         </div>
       )}
-      {(msg || saveMsg) && <p className="footnote">{msg || saveMsg}</p>}
+      {(msg || saveMsg) && <p key={msg || saveMsg} ref={showIt} className="footnote" role="status">{msg || saveMsg}</p>}
     </>
   )
 }
+
+/** Backup sits at the end of a long page, so bring what it says clear of the tab bar. */
+const showIt = (el: HTMLElement | null) => {
+  el?.scrollIntoView({ block: 'center' })
+}
+
+const mappedAnywhere = (d: AppData) => d.courses.some((c) => mappedHoleCount(c) > 0)
 
 /** A reminder card shown when the user's maps or clubs have no recent backup. */
 export function BackupNudge() {
@@ -199,7 +271,7 @@ export function RestoreMapsCard({ courseId }: { courseId: string }) {
       const restored = addMaps(backup)
       setMsg(restored ? `Brought back ${restored} mapped hole(s) from your backup.` : 'That backup has no maps for holes missing here.')
     } catch (e) {
-      setMsg(`Couldn't read that file: ${(e as Error).message}`)
+      setMsg(cantUse(e))
     }
   }
   return (
