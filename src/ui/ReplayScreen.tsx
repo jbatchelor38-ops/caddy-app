@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useState } from 'react'
+import { shotName, whatHappened } from '../domain/caddyLog'
+import { adviceTaken, replayRound, shotConditions, shotResult } from '../domain/replay'
+import type { ReplayShot } from '../domain/replay'
+import { roundHoles, toParLabel } from '../domain/scoring'
+import type { Course, Round } from '../domain/types'
+import { roundLog } from '../state/log'
+import { roundShots } from '../state/plan'
+import { useStore } from '../state/store'
+import { displayYards } from './format'
+import { ChevronLeft, ChevronRight } from './icons'
+import { MapView } from './MapView'
+import { scrollToTop } from './RoundEditor'
+import { SafeBoundary } from './SafeBoundary'
+
+/** A finished round, hole by hole: the shots you tracked, on the map and in a list. */
+export function ReplayScreen({ round, course, onBack }: { round: Round; course: Course | undefined; onBack: () => void }) {
+  const { data } = useStore()
+  const units = data.settings.units
+  const fmt = (y: number) => displayYards(y, units)
+  const holes = useMemo(
+    () => replayRound({ holes: roundHoles(round, course), scores: round.scores, shots: roundShots(data, round.id), log: roundLog(data, round.id) }),
+    [data, round, course],
+  )
+  const [idx, setIdx] = useState(() => Math.max(0, holes.findIndex((h) => h.shots.length)))
+  const [picked, setPicked] = useState<string>()
+  useEffect(() => { scrollToTop() }, [])
+  const h = holes[idx]
+  const trail = useMemo(
+    () => h?.shots.map((s) => ({ id: s.shot.id, n: s.n, from: s.shot.from, to: s.shot.to, on: s.shot.id === picked })),
+    [h, picked],
+  )
+  if (!h) return null
+  const go = (i: number) => {
+    setIdx(i)
+    setPicked(undefined)
+  }
+  const { hole, score } = h
+  const nine = course?.nines[round.nineOrder[Math.floor(idx / 9)]]?.name
+  const yards = hole.yards?.[round.tee]
+  const line = [
+    nine && `${nine} ${hole.number}`,
+    `Par ${hole.par}`,
+    yards ? fmt(yards) : '',
+  ].filter(Boolean).join(' \u00b7 ')
+  const card = [
+    score.strokes ? `Score ${score.strokes} (${toParLabel(score.strokes, hole.par)})` : 'No score',
+    score.putts !== undefined ? `${score.putts} ${score.putts === 1 ? 'putt' : 'putts'}` : '',
+    score.penalties ? `${score.penalties} ${score.penalties === 1 ? 'penalty' : 'penalties'}` : '',
+  ].filter(Boolean).join(' \u00b7 ')
+  const toggle = (id: string) => setPicked((p) => (p === id ? undefined : id))
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Scorecard</button></div>
+        <div className="stack">
+          <h1 className="large-title">Round Replay</h1>
+          <span className="secondary">{round.courseName}, {new Date(round.startedAt).toLocaleDateString()}</span>
+        </div>
+      </header>
+      <div className="two-col">
+        <div className="col">
+          <div className="card replay-head">
+            <div className="card-head">
+              <button className="round-btn" disabled={idx === 0} onClick={() => go(idx - 1)} aria-label="Previous hole"><ChevronLeft /></button>
+              <div className="stack center" role="status">
+                <span className="card-title">Hole {idx + 1}</span>
+                <span className="secondary small">{line}</span>
+                <span className="small replay-score">{card}</span>
+              </div>
+              <button className="round-btn" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
+            </div>
+          </div>
+          {course && (h.shots.length > 0 || (hole.tee && hole.green.middle)) && (
+            <SafeBoundary message={'The map couldn\u2019t be shown. Your shots are listed below.'}>
+              <div className="replay-map">
+                <MapView
+                  holeKey={`replay:${round.id}:${idx}`}
+                  courseCenter={course.center}
+                  tee={hole.tee}
+                  green={hole.green}
+                  imagery={data.settings.imagery}
+                  onTap={() => setPicked(undefined)}
+                  trail={trail}
+                  onTrail={toggle}
+                />
+              </div>
+            </SafeBoundary>
+          )}
+        </div>
+        <div className="col">
+          {h.shots.length > 0 && (
+            <ol className="group replay-list">
+              {h.shots.map((s) => (
+                <li key={s.shot.id}>
+                  {s.gapBefore && <p className="replay-gap">A shot before this one wasn&rsquo;t tracked.</p>}
+                  <ShotRow s={s} on={s.shot.id === picked} onPick={() => toggle(s.shot.id)} fmt={fmt} />
+                </li>
+              ))}
+            </ol>
+          )}
+          {h.notes.length > 0 && (
+            <>
+              <h2 className="group-label">Caddy Log</h2>
+              <ul className="group debrief-list">
+                {h.notes.map((e) => (
+                  <li key={e.id}><b>{shotName(e)}.</b> {whatHappened(e, fmt)}{e.note ? ` \u201c${e.note}\u201d` : ''}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {h.missing && <p className="footnote">{h.missing}</p>}
+          {h.shots.length > 0 && <p className="footnote">Each line joins where you hit from and where the ball was found. It isn&rsquo;t the ball&rsquo;s path, and distances are straight lines measured by GPS.</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ShotRow({ s, on, onPick, fmt }: { s: ReplayShot; on: boolean; onPick: () => void; fmt: (y: number) => string }) {
+  const result = shotResult(s, fmt)
+  const advice = adviceTaken(s.shot)
+  const about = shotConditions(s.shot, fmt)
+  const more = [
+    ...(advice ? [advice.taken ? 'The caddy\u2019s club' : `The caddy had ${advice.club}`] : []),
+    ...about,
+  ]
+  return (
+    <>
+      <button className={on ? 'row-item replay-shot on' : 'row-item replay-shot'} aria-pressed={on} onClick={onPick}>
+        <span className="replay-n" aria-hidden="true">{s.n}</span>
+        <span className="stack">
+          <span><span className="visually-hidden">Shot {s.n}: </span>{s.shot.clubName}</span>
+          {result && <span className="secondary small">{result}</span>}
+          {s.left !== undefined && <span className="secondary small">{s.left < 8 ? 'Finished by the middle of the green' : `Left ${fmt(s.left)} to the middle`}</span>}
+          {more.length > 0 && <span className="secondary small">{more.join(' \u00b7 ')}</span>}
+        </span>
+        <b className="num">{s.yards !== undefined ? fmt(s.yards) : '\u2013'}</b>
+      </button>
+      {s.notes.map((e) => (
+        <p key={e.id} className="replay-note">
+          {[whatHappened(e, fmt), e.note ? `\u201c${e.note}\u201d` : '', e.plan ? `Plan: ${e.plan}` : ''].filter(Boolean).join(' \u00b7 ')}
+        </p>
+      ))}
+    </>
+  )
+}

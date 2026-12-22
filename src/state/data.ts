@@ -211,6 +211,9 @@ function cleanShot(s: unknown): Shot | undefined {
   if (isStance(s.stance)) shot.stance = s.stance
   if (inRange(s.fromError, 0, 1000)) shot.fromError = s.fromError
   if (inRange(s.toError, 0, 1000)) shot.toError = s.toError
+  if (typeof s.advised === 'string' && s.advised.trim()) shot.advised = s.advised.slice(0, 40)
+  if (isObj(s.wind) && inRange(s.wind.mph, 0, 150) && inRange(s.wind.from, 0, 360)) shot.wind = { mph: s.wind.mph, from: s.wind.from }
+  if (inRange(s.tempF, -60, 140)) shot.tempF = s.tempF
   return shot
 }
 
@@ -480,6 +483,8 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
       zoomGreen: s.zoomGreen !== false,
       appearance: s.appearance === 'light' || s.appearance === 'dark' ? s.appearance : 'auto',
     }
+    if (s.coachTips === 'few' || s.coachTips === 'off') d.settings.coachTips = s.coachTips
+    if (s.practiceLevel === 'easier' || s.practiceLevel === 'harder') d.settings.practiceLevel = s.practiceLevel
     if (inRange(s.approachYards, 40, 200)) d.settings.approachYards = Math.round(s.approachYards)
     if (typeof s.lastBackupAt === 'number' && Number.isFinite(s.lastBackupAt)) d.settings.lastBackupAt = s.lastBackupAt
     if (typeof s.lastBackupSig === 'string') d.settings.lastBackupSig = s.lastBackupSig

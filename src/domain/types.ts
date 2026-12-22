@@ -180,6 +180,10 @@ export interface Settings {
   landingArea: boolean
   /** Zoom the hole map in to the green as you get near it. */
   zoomGreen: boolean
+  /** Mental-game tips during a round. All when not set. */
+  coachTips?: 'few' | 'off'
+  /** How hard the practice targets are. Normal when not set. */
+  practiceLevel?: 'easier' | 'harder'
   /** The distance you like to have left into a green, in yards. Worked out from your clubs when not set. */
   approachYards?: number
   /** Light, Dark, or Auto (follow the phone). */
@@ -228,6 +232,11 @@ export interface Shot {
   /** How sure GPS was of the start and the finish, in yards. */
   fromError?: number
   toError?: number
+  /** The club the caddy recommended when it was hit. */
+  advised?: string
+  /** The weather it was hit in, when there was a fresh reading. */
+  wind?: { mph: number; from: number }
+  tempF?: number
 }
 
 export interface MissCounts {

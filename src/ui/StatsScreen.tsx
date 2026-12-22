@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { byYear, recentChange, rollingAverage } from '../domain/trends'
 import { allRounds, fairwayPoints, full18, greenPoints, ninePoints, puttPoints, rollingRate, scorePoints, strokesTable, toParPoints } from '../state/stats'
 import { knownRounds } from '../state/imported'
+import { scrollToTop } from './RoundEditor'
 import { useStore } from '../state/store'
 import { tracking } from '../state/tracking'
 import { ChevronLeft } from './icons'
@@ -18,7 +19,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
   const { data } = useStore()
   // Open at the top, not wherever the last page was scrolled to.
   useEffect(() => {
-    document.querySelector('.app main')?.scrollTo(0, 0)
+    scrollToTop()
   }, [])
   const rounds = useMemo(() => allRounds(data), [data])
   const t = useMemo(() => tracking(data), [data])

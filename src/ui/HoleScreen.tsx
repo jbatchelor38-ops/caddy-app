@@ -285,7 +285,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     playsLike: playsLike?.playsLike,
     onTee,
     farAway: Boolean(farAway),
-    ball: { lie: ball.lie, stance: ball.stance, error: fix ? fix.accuracy / 0.9144 : undefined },
+    ball: { lie: ball.lie, stance: ball.stance, error: fix ? fix.accuracy / 0.9144 : undefined, advised: advice?.club?.name, weather },
     onVoice: () => setVoiceOpen(true),
     lead: scoreChip,
   })

@@ -160,6 +160,19 @@ export function byLie(shots: Shot[], club: Club, least = 3): { lie: BallLie; sho
   return [...groups].filter(([, ys]) => ys.length >= least).map(([lie, ys]) => ({ lie, shots: ys.length, middle: middleOf(ys) }))
 }
 
+/** Clubs whose own numbers say to be careful, or that have changed: the reason, in plain words. */
+export function clubsToWatch(shots: Shot[], bag: Club[], stats: ClubStats[], fmt: (yards: number) => string): { club: Club; why: string }[] {
+  return bag
+    .filter((c) => c.enabled && c.carry > 0)
+    .sort((a, b) => b.carry - a.carry)
+    .flatMap((club) => {
+      const p = realWorld(shots, club, statsForClub(stats, club))
+      if (p && isRisky(p)) return [{ club, why: `${p.mishits} of your last ${p.shots} were mishits` }]
+      const t = recentTrend(shots, club, bag)
+      return t ? [{ club, why: `going ${fmt(Math.abs(t.yards))} ${t.yards > 0 ? 'longer' : 'shorter'} lately` }] : []
+    })
+}
+
 /** Clean shots in the "lately" group, and at least as many before it. */
 const RECENT = 10
 

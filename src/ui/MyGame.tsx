@@ -16,6 +16,7 @@ import { byLie, isRisky, MIN_PROFILE_SHOTS, realWorld, recentTrend } from '../do
 import { gameSummary, setShotUse, SHOT_USES, shotsForClub, shotUse } from '../state/game'
 import type { ShotUse } from '../state/game'
 import { knownRounds } from '../state/imported'
+import { scrollToTop } from './RoundEditor'
 import { useStore } from '../state/store'
 import { LearnMore } from './LearnMore'
 import { ChevronLeft, ChevronRight } from './icons'
@@ -92,7 +93,7 @@ export function MyGameScreen({ onBack, onStats }: { onBack: () => void; onStats:
   const game = useMemo(() => gameSummary(data), [data])
   // Open at the top, not wherever the Card page was scrolled to.
   useEffect(() => {
-    document.querySelector('.app main')?.scrollTo(0, 0)
+    scrollToTop()
   }, [])
   const { scoring: sc, fairways, greens } = game
   const fwPct = fairways.tracked ? Math.round((fairways.hit / fairways.tracked) * 100) : undefined

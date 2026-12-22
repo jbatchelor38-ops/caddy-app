@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { gapReport, MIN_GAP_SHOTS, OVERLAP_YARDS } from '../domain/gapping'
 import type { Gap, GapIssue } from '../domain/gapping'
 import { gameSummary } from '../state/game'
+import { scrollToTop } from './RoundEditor'
 import { useStore } from '../state/store'
 import { ChevronLeft } from './icons'
 import { choiceName, clubFor, SWINGS, wedgeChart } from '../domain/wedges'
@@ -14,7 +15,7 @@ const ISSUE_CLASS: Record<GapIssue['kind'], string> = { overlap: 'overlap', wide
 export function GappingScreen({ onBack, onEdit }: { onBack: () => void; onEdit: () => void }) {
   const { data } = useStore()
   useEffect(() => {
-    document.querySelector('.app main')?.scrollTo(0, 0)
+    scrollToTop()
   }, [])
   const stats = useMemo(() => gameSummary(data).stats, [data])
   const canTrack = useMemo(() => gapReport(data.bag, stats, true).trackedCount > 0, [data.bag, stats])

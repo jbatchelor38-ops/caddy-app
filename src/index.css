@@ -1458,3 +1458,49 @@ button.pill { min-height: 44px; border-radius: 22px; padding: 5px 14px; }
 .link-row { padding: 0 16px; }
 .own-target { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 16px; font-size: 0.8824rem; line-height: 1.35; }
 .own-target .btn-small { min-height: 44px; flex: none; white-space: nowrap; }
+/* ---------- Release 7: replay, debrief, practice, and the unfolded Game tab ---------- */
+
+/* What you open sits beside the bag and scrolls on its own. */
+.pane { position: sticky; top: calc(14px + env(safe-area-inset-top)); max-height: calc(100dvh - 28px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain; min-width: 0; border-radius: 14px; }
+.pane > .page { max-width: none; padding: 0 0 28px; }
+.pane .large-title { font-size: min(1.5rem, 36px); }
+/* The first page has nowhere to go back to. */
+.pane > .page:not(:has(> .page-head > h1)) .nav-row { display: none; }
+.bag-row.on { background: var(--green-tint); }
+
+.debrief-list { list-style: none; margin: 0; padding: 0; }
+.debrief-list li { padding: 11px 16px; line-height: 1.4; font-size: 0.9412rem; border-bottom: 0.5px solid var(--separator); }
+.debrief-list li:last-child { border-bottom: 0; }
+
+.replay-head { padding: 8px 10px; }
+.replay-head .card-head { margin: 0; }
+.replay-score { font-weight: 600; }
+.replay-map { position: relative; height: min(46vh, 420px); min-height: 260px; border-radius: 14px; overflow: hidden; background: #3b6b3f; }
+@media (orientation: landscape) and (min-width: 800px) {
+  .replay-map { height: calc(100dvh - 200px); }
+}
+/* A 44 pt target around a smaller dot. */
+.trail-dot { width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; padding: 0; cursor: pointer; }
+.trail-dot span {
+  min-width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; background: #fff; color: #000;
+  font: 700 15px/1 var(--rounded); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55);
+}
+.trail-dot.on { z-index: 2; }
+.trail-dot.on span { background: #ffd60a; }
+.trail-end { width: 14px; height: 14px; background: #1f7a45; }
+.replay-list { list-style: none; margin: 0; padding: 0; }
+.replay-list li + li { border-top: 0.5px solid var(--separator); }
+button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 12px; padding: 10px 16px; }
+.replay-shot .stack { flex: 1; gap: 1px; }
+.replay-shot.on { background: var(--gold-tint); }
+.replay-n { flex: none; min-width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; background: var(--fill); font-weight: 700; font-size: 0.8235rem; }
+.replay-shot.on .replay-n { background: #ffd60a; color: #000; }
+.replay-note { margin: 0; padding: 0 16px 10px 54px; font-size: 0.8235rem; line-height: 1.35; }
+.replay-gap { margin: 0; padding: 8px 16px; font-size: 0.8235rem; color: var(--secondary); background: var(--fill); }
+
+.challenge { gap: 10px; box-shadow: inset 4px 0 0 var(--gold); }
+.challenge-status { margin: 0; font-size: 0.8824rem; font-weight: 600; }
+.trend-word { display: block; text-align: right; font-weight: 400; }
+/* Beside the bag, four tiles sit two by two instead of leaving one alone. */
+.pane .tiles:not(.three):has(> .tile:nth-child(4):last-child) { grid-template-columns: repeat(2, 1fr); }
+.more-games { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
