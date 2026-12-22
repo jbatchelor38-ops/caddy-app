@@ -108,6 +108,8 @@ export interface Round {
   goal?: RoundGoal
   /** You'd rather not see your running total while you play. */
   quiet?: boolean
+  /** Played in Tournament Mode: distances and scoring only while it's going. */
+  tournament?: boolean
   /** Where you put the pin in Green View, by hole index from 0. Only for that day. */
   pins?: Record<number, LngLat>
   /** The round as it was finished, kept from the first correction so it can always be put back. */
@@ -182,6 +184,10 @@ export interface Settings {
   landingArea: boolean
   /** Zoom the hole map in to the green as you get near it. */
   zoomGreen: boolean
+  /** Uses less battery: the screen may sleep, and GPS rests away from the map. */
+  batterySaver?: boolean
+  /** The first-time welcome was finished or skipped. */
+  setupDone?: boolean
   /** Mental-game tips during a round. All when not set. */
   coachTips?: 'few' | 'off'
   /** How the caddy talks. Plain when not set. */

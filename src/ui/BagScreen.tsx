@@ -3,7 +3,7 @@ import { statsForClub } from '../domain/learning'
 import type { Club } from '../domain/types'
 import { gameSummary } from '../state/game'
 import { newId } from '../state/helpers'
-import { useStore } from '../state/store'
+import { StoreContext, useStore } from '../state/store'
 import { BackupNudge } from './Backup'
 import { ChevronRight } from './icons'
 import { CarrySuggestions, ClubShots, MyGameScreen } from './MyGame'
@@ -13,6 +13,8 @@ import { StatsScreen } from './StatsScreen'
 import { clubsToWatch } from '../domain/profile'
 import { displayYards } from './format'
 import { useWide } from './useWide'
+import { activeRound } from '../state/round'
+import { inTournament } from '../domain/tournament'
 
 /** Fewer good shots than this and a club's tracked average isn't shown. */
 const MIN_FOR_AVERAGE = 3
@@ -26,6 +28,16 @@ const AXIS_MAX = 280
 const pct = (y: number) => `${(Math.min(Math.max(y, AXIS_MIN), AXIS_MAX) - AXIS_MIN) / (AXIS_MAX - AXIS_MIN) * 100}%`
 
 export function BagScreen() {
+  const store = useStore()
+  // Tournament Mode: past rounds only. Working with today's shots, or turning a distance into a club, isn't allowed.
+  const playing = activeRound(store.data)?.round
+  const rules = inTournament(playing)
+  const before = useMemo(() => (rules && playing ? { ...store.data, shots: store.data.shots.filter((s) => s.roundId !== playing.id) } : store.data), [store.data, rules, playing])
+  const value = useMemo(() => ({ ...store, data: before }), [store, before])
+  return <StoreContext.Provider value={value}><Bag rules={rules} /></StoreContext.Provider>
+}
+
+function Bag({ rules }: { rules: boolean }) {
   const { data, update } = useStore()
   const [editing, setEditing] = useState(false)
   const [openClub, setOpenClub] = useState<string | undefined>()
@@ -142,7 +154,7 @@ export function BagScreen() {
           </span>
         </button>
       )}
-      {!editing && <ClubFinder clubs={gaps.clubs} />}
+      {!editing && (rules ? <p className="footnote">Tournament Mode is on, so these are your numbers from before today, and Which Club? is off.</p> : <ClubFinder clubs={gaps.clubs} />)}
       {!editing && <span className="group-label">My Bag · carry in the air, normal swing</span>}
 
       {editing ? (
@@ -222,7 +234,7 @@ export function BagScreen() {
         </>
       )}
 
-      {!editing && <CarrySuggestions game={game} onOpenClub={(id) => show({ club: id })} />}
+      {!editing && !rules && <CarrySuggestions game={game} onOpenClub={(id) => show({ club: id })} />}
 
       {!editing && (
         <button

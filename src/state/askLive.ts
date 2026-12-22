@@ -4,6 +4,7 @@ import { OPTION_NAMES } from '../domain/options'
 import type { OptionKind, Risk } from '../domain/options'
 import { totals, toParLabel } from '../domain/scoring'
 import type { BallLie, HazardKind, Hole, HoleScore, RoundGoal, Stance } from '../domain/types'
+import { TOURNAMENT_ANSWER, TOURNAMENT_LINES } from '../domain/tournament'
 import type { CaddyAnswer } from './ask'
 
 /**
@@ -25,6 +26,8 @@ export interface LiveHole {
   goal?: RoundGoal
   /** Why there's no advice yet: no GPS, not mapped, not there yet. */
   blocked?: string
+  /** Tournament Mode: distances and the score, and nothing else. */
+  tournament?: boolean
   /** You tapped your own target, so the advice is for that. */
   target: boolean
   /** Yards to the front, middle and back of the green, to a pin you set, and to your target. */
@@ -63,6 +66,26 @@ const spare = (k: HazardKind) => (k === 'water' || k === 'ob' ? 10 : 5)
 const NAMES: Record<HazardKind, string> = { water: 'water', bunker: 'bunker', trees: 'trees', ob: 'out of bounds' }
 
 export const LIVE_QUESTIONS = ['What should I hit?', 'Should I go for the green?', 'What\u2019s my safest option?']
+
+export const TOURNAMENT_QUESTIONS = ['How far to the middle?', 'What trouble is ahead?', 'How am I doing?']
+
+/** What the caddy may still say in Tournament Mode. `live` holds no picks then, so there's nothing to leak. */
+export function answerTournament(intent: { kind: string }, at: LiveHole, fmt: Fmt, reply: Reply): CaddyAnswer {
+  // Straight distances only, even if a plays-like number ever gets this far.
+  const live: LiveHole = { ...at, playsLike: undefined, hazards: at.hazards.map((h) => ({ ...h, clearToday: undefined })) }
+  if (intent.kind === 'standing') {
+    const t = totals(live.holes, live.scores)
+    return reply(t.holesPlayed ? `${t.strokes} through ${t.holesPlayed} hole${t.holesPlayed === 1 ? '' : 's'}, ${toParLabel(t.strokes, t.parPlayed)}.` : 'No scores on the card yet.')
+  }
+  if (intent.kind === 'yardage') return { ...answerLive(intent as LiveIntent, live, fmt, reply), follow: undefined }
+  if (intent.kind === 'hazard') {
+    if (live.blocked) return reply(live.blocked)
+    const kind = (intent as { hazard?: HazardKind }).hazard
+    const found = live.hazards.filter((h) => !kind || h.kind === kind)
+    return found.length ? reply('Straight distances, nothing added for wind or slope.', found.map((h) => hazardLine(h, fmt))) : reply(`No ${kind ? NAMES[kind] : 'trouble'} is mapped ahead of you on this hole.`)
+  }
+  return reply(TOURNAMENT_ANSWER, TOURNAMENT_LINES, TOURNAMENT_QUESTIONS.slice(0, 2))
+}
 
 export function answerLive(intent: LiveIntent, live: LiveHole, fmt: Fmt, reply: Reply): CaddyAnswer {
   if (intent.kind === 'standing') return standing(live, reply)
@@ -161,10 +184,7 @@ function hazards(kind: HazardKind | undefined, live: LiveHole, fmt: Fmt, reply: 
     return reply(`No ${kind ? NAMES[kind] : 'trouble'} is mapped ahead of you on this hole.`, [...other, 'I only know the trouble that\u2019s been mapped, so trust your eyes too.'], ['What should I hit?'])
   }
   const across = found.filter((h) => h.side === 'across').sort((a, b) => a.clear - b.clear)
-  const say = (h: LiveHole['hazards'][number]) =>
-    h.side === 'across'
-      ? `${h.label}: ${fmt(h.reach)} to reach it, ${fmt(h.clear)} to carry it${h.clearToday !== undefined ? ` (${fmt(h.clearToday)} as it plays today)` : ''}.`
-      : `${h.label}: ${h.spot ? `about ${fmt(h.reach)} out` : h.alongside ? `beside you now, and it runs to ${fmt(h.clear)}` : `from ${fmt(h.reach)} to ${fmt(h.clear)}`}.`
+  const say = (h: LiveHole['hazards'][number]) => hazardLine(h, fmt)
   const h = across[0]
   if (!h) return reply(`Nothing to carry: ${found.length === 1 ? 'it\u2019s' : 'they\u2019re'} beside your line, not across it.`, found.map(say), ['What should I hit?'])
   const need = h.clearToday ?? h.clear
@@ -180,6 +200,12 @@ function hazards(kind: HazardKind | undefined, live: LiveHole, fmt: Fmt, reply: 
     ],
     ['Should I go for the green?', 'What should I hit?'],
   )
+}
+
+function hazardLine(h: LiveHole['hazards'][number], fmt: Fmt): string {
+  return h.side === 'across'
+      ? `${h.label}: ${fmt(h.reach)} to reach it, ${fmt(h.clear)} to carry it${h.clearToday !== undefined ? ` (${fmt(h.clearToday)} as it plays today)` : ''}.`
+      : `${h.label}: ${h.spot ? `about ${fmt(h.reach)} out` : h.alongside ? `beside you now, and it runs to ${fmt(h.clear)}` : `from ${fmt(h.reach)} to ${fmt(h.clear)}`}.`
 }
 
 /** What a lie changes, for the shot in front of you when there is one. */

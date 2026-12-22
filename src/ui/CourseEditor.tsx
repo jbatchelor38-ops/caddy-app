@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { applyOsmHoles, fetchOsmHoles } from '../data/osm'
 import { STAR_HILL_ID } from '../data/starHill'
 import type { Course, LngLat, Nine, TeeRating } from '../domain/types'
-import { greenMiddle } from '../geo/geo'
 import { currentPosition } from '../platform/location'
-import { lastSaved, saveCourseMaps } from '../platform/offlineMaps'
+import { lastSaved } from '../platform/offlineMaps'
 import { backupFileName, coursesJson } from '../state/backup'
 import {
   MAX_NINES,
@@ -29,7 +28,7 @@ import { validPar, validStrokeIndex, validTeeRating, validYards } from '../state
 import { withCourse } from '../state/helpers'
 import { holeMapStatus, holeMapped, mapStatusLabel, mappedHoleCount, missingOnHole } from '../state/maps'
 import { useStore } from '../state/store'
-import { prefetchHoleHeights } from '../state/useCaddy'
+import { useSaveOffline } from '../state/offline'
 import { NOT_ALL_HERE } from './Backup'
 import { LearnMore } from './LearnMore'
 import { PlaceSearch } from './PlaceSearch'
@@ -57,10 +56,7 @@ export function CourseEditor({ course, checkOnOpen, onClose, onDeleted }: {
   const [asking, setAsking] = useState<'delete' | 'nine' | 'card'>()
   const [shareMsg, setShareMsg] = useState('')
   const [status, setStatus] = useState('')
-  const [offline, setOffline] = useState('')
-  const [saving, setSaving] = useState(false)
-  const abort = useRef<AbortController | undefined>(undefined)
-  useEffect(() => () => abort.current?.abort(), [])
+  const { save: saveForNoSignal, saving, msg: offline } = useSaveOffline(course)
   useEffect(() => {
     document.querySelector('.app main')?.scrollTo(0, 0)
   }, [])
@@ -101,48 +97,6 @@ export function CourseEditor({ course, checkOnOpen, onClose, onDeleted }: {
       )
     } catch (e) {
       setStatus((e as Error).message)
-    }
-  }
-
-  const saveForNoSignal = async () => {
-    if (saving) return
-    const ctl = new AbortController()
-    abort.current = ctl
-    setSaving(true)
-    setOffline('Saving map photos… Keep this screen open.')
-    try {
-      const maps = await saveCourseMaps(course, (done, all) => setOffline(`Saving map photos… ${Math.round((done / all) * 100)}%. Keep this screen open.`), ctl.signal)
-      if (ctl.signal.aborted) return
-      if (maps.tooBig) {
-        setOffline(`That's ${maps.total} photos, far more than one course needs. A tee or green may be mapped in the wrong place.`)
-        return
-      }
-      if (maps.noCache) {
-        setOffline("This browser can't store map photos. Open the app from your Home Screen and try again.")
-        return
-      }
-      const heights = await prefetchHoleHeights(course.nines.flatMap((n) => n.holes), ctl.signal, (done, all) =>
-        setOffline(`Saving tee and green heights… ${done} of ${all}. Keep this screen open.`),
-      )
-      if (ctl.signal.aborted) return
-      const mapped = course.nines.some((n) => n.holes.some((h) => greenMiddle(h.green)))
-      const parts: string[] = []
-      if (maps.saved === 0) parts.push("Couldn't reach the map server, so no photos were saved. Try again on Wi-Fi.")
-      else if (maps.saved < maps.total) parts.push(`Saved ${maps.saved} of ${maps.total} map photos. Some spots may be blank, so try again on Wi-Fi.`)
-      else parts.push(`Saved all ${maps.total} map photos.`)
-      if (heights.total > 0) {
-        parts.push(
-          heights.known === heights.total
-            ? 'Slope from the tees and to the greens works with no signal. Slope from mid-fairway still needs signal.'
-            : `Saved ${heights.known} of ${heights.total} tee and green heights.`,
-        )
-      }
-      if (!mapped && maps.saved > 0) parts.push('Only the area around the clubhouse is covered. Map the greens, then save again to cover every hole.')
-      setOffline(parts.join(' '))
-    } catch (e) {
-      if (!ctl.signal.aborted) setOffline((e as Error).message)
-    } finally {
-      if (!ctl.signal.aborted) setSaving(false)
     }
   }
 

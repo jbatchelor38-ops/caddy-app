@@ -31,6 +31,8 @@ import { SpeakButton } from './Speak'
 import { useNow } from './useNow'
 import { shotCall } from './shotCall'
 import { AskSheet } from './AskSheet'
+import { TournamentCaddy } from './Tournament'
+import { inTournament } from '../domain/tournament'
 
 /** A wind reading this old gets a warning under the big number. */
 const STALE_WIND_MIN = 15
@@ -47,6 +49,9 @@ export function CaddyScreen({ onCourses }: { onCourses: () => void }) {
       </SafeBoundary>
     )
   }
+
+  // Checked before anything else can show: the Game Plan is advice too.
+  if (inTournament(active.round)) return <TournamentCaddy round={active.round} course={active.course} view={holeView(active.round, active.course)} />
 
   if (showPlan) {
     return (

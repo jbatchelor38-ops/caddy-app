@@ -15,6 +15,7 @@ import { clubsHere, lieDoubt } from '../domain/lie'
 import { countedHistory } from './imported'
 import { caddyAdvice, holeView } from './round'
 import { useStore } from './store'
+import { inTournament } from '../domain/tournament'
 import { isRisky, lieFactor, lieFactorWords, realWorld, riskWords, steadierClub } from '../domain/profile'
 import { ballKey, ballSpot, relie } from './ball'
 
@@ -44,7 +45,10 @@ const KEEP_HEIGHT_YARDS = 35
 
 /** The caddy's advice for the hole on screen, with live wind, height and temperature. */
 export function useCaddy(view: ReturnType<typeof holeView>) {
-  const { data, update } = useStore()
+  const { data: saved, update } = useStore()
+  // Tournament Mode: slope, wind and temperature aren't looked up or counted.
+  const rules = inTournament(saved.rounds.find((r) => r.id === saved.activeRoundId))
+  const data = useMemo(() => (rules ? { ...saved, settings: { ...saved.settings, useWind: false, useElevation: false, useTemperature: false } } : saved), [saved, rules])
   const { loc, target, weather, pick, setPick, ball: ballPick, setBall } = useLive()
   const player = loc.fix?.position
   const aim = target ?? greenMiddle(view.hole.green)
@@ -101,9 +105,12 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     lieFactor: lieCost?.factor,
     steadier: (club: Club, choices: Club[]) => steadierClub(club, choices, data.shots, learned.stats),
   }
-  const first = caddyAdvice(data, view, player, loc.quality, target, conditions)
+  const full = caddyAdvice(data, view, player, loc.quality, target, conditions)
+  // The one gate for Tournament Mode: with no call there is no plan, option, aim or landing area either.
+  const first = rules ? { ...full, advice: undefined, playsLike: undefined, clubInWind: undefined, steadier: undefined, clubUp: false, clubUpReason: undefined } : full
   /** The same spot and weather from another lie, for "what if I'm in the rough?" */
-  const ifLie = (lie: BallLie) => {
+  const ifLie = (lie: BallLie): { advice?: typeof first.advice; cost?: string } => {
+    if (rules) return {}
     const cost = lieFactor(data.shots, learned.stats, lie)
     const { advice } = caddyAdvice(data, view, player, loc.quality, target, { ...conditions, uphill: false, lie, lieFactor: cost?.factor })
     return { advice, cost: cost && cost.factor < 1 ? lieFactorWords(lie, cost) : undefined }
@@ -262,7 +269,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     setBall(lie || stance ? { lie, stance, key: ballKey(round, view.idx), setAt: Date.now(), at: player } : undefined)
   }
 
-  return { ...result, ball, setLie, lieCost, learned, hazards, options, option: chosenOption, shown, switched, favorite, landing, choices, chosen, picked: Boolean(mine), choose, plan: shown?.plan, ifLie, suited: suited.filter((c) => c.enabled && c.carry > 0).map((c) => ({ name: c.name, carry: c.carry * factor })) }
+  return { ...result, rules, ball, setLie, lieCost, learned, hazards, options, option: chosenOption, shown, switched, favorite, landing, choices, chosen, picked: Boolean(mine), choose, plan: shown?.plan, ifLie, suited: rules ? [] : suited.filter((c) => c.enabled && c.carry > 0).map((c) => ({ name: c.name, carry: c.carry * factor })) }
 }
 
 /** Looks up every tee and green on the round's holes, a few at a time, so they're ready offline. Returns how many heights are known. */

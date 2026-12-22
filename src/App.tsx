@@ -5,6 +5,7 @@ import { applyUpdate, onUpdateReady } from './platform/updates'
 import { LiveProvider } from './state/live'
 import { activeRound } from './state/round'
 import { useStore } from './state/store'
+import { inTournament } from './domain/tournament'
 import { BagScreen } from './ui/BagScreen'
 import { CaddyScreen } from './ui/CaddyScreen'
 import { CoursesScreen } from './ui/CoursesScreen'
@@ -26,8 +27,10 @@ export default function App() {
   const [courses, setCourses] = useState(false)
   // A course to open straight away, from New Round's Find button.
   const [courseToOpen, setCourseToOpen] = useState<string | undefined>()
-  const openCourses = (id?: string) => {
+  const [checkCourse, setCheckCourse] = useState(false)
+  const openCourses = (id?: string, check = false) => {
     setCourseToOpen(id)
+    setCheckCourse(check)
     setCourses(true)
   }
   // On the map, the tab bar shrinks to one button (the way iOS minimizes it) until you tap it.
@@ -46,12 +49,16 @@ export default function App() {
     setTabsOpen(false)
   }
   const onMap = tab === 'hole' && inRound && !courses
+  const saver = Boolean(data.settings.batterySaver)
+  const weatherOn = (data.settings.useWind || data.settings.useTemperature) && !inTournament(live?.round)
   const photoTab = !courses && tab !== 'hole'
 
   return (
     <LiveProvider
       active={inRound}
-      center={data.settings.useWind || data.settings.useTemperature ? live?.course.unplaced ? undefined : live?.course.center : undefined}
+      saver={saver}
+      resting={saver && (courses || tab === 'card' || tab === 'bag')}
+      center={weatherOn ? live?.course.unplaced ? undefined : live?.course.center : undefined}
     >
       <div className={onMap ? (tabsOpen ? 'app on-map menu-open' : 'app on-map') : 'app'}>
         {storageError && <div className="banner warn" role="alert">{storageError}</div>}
@@ -71,7 +78,7 @@ export default function App() {
         {photoTab && <div className={`photo-bg bg-${tab}`} aria-hidden="true" />}
         <main className={photoTab ? 'photo-scope' : undefined}>
           {courses ? (
-            <CoursesScreen key={courseToOpen ?? ''} initialOpen={courseToOpen} onBack={() => setCourses(false)} />
+            <CoursesScreen key={courseToOpen ?? ''} initialOpen={courseToOpen} initialCheck={checkCourse} onBack={() => setCourses(false)} />
           ) : (
             <>
               {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={openCourses} onCard={() => go('card')} onMenuClose={() => setTabsOpen(false)} />}

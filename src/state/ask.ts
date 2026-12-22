@@ -12,7 +12,7 @@ import { practicePlan } from '../domain/practice'
 import { gameRecord, gamesFor } from '../domain/practiceGames'
 import { toParLabel } from '../domain/scoring'
 import type { BallLie, Course, HazardKind } from '../domain/types'
-import { answerLive, LIVE_QUESTIONS, sentences } from './askLive'
+import { answerLive, answerTournament, LIVE_QUESTIONS, sentences, TOURNAMENT_QUESTIONS } from './askLive'
 import type { LiveHole, LiveIntent } from './askLive'
 import { caddyContext, practiceInput } from './caddyContext'
 import type { CaddyContext } from './caddyContext'
@@ -244,6 +244,7 @@ function closest(q: string): string[] {
 
 /** Questions to offer as taps, using a hole from the course you play most. */
 export function suggestedQuestions(d: AppData, live?: LiveHole): string[] {
+  if (live?.tournament) return TOURNAMENT_QUESTIONS
   if (live) {
     const water = live.hazards.find((h) => h.side === 'across')
     const name = water && { water: 'water', bunker: 'bunker', trees: 'trees', ob: 'out of bounds' }[water.kind]
@@ -279,6 +280,8 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
   const toUnits = (y: number) => (units === 'yards' ? Math.round(y) : Math.round(y * 0.9144))
   const fmt = (y: number) => `${toUnits(y)} ${u}`
   const reply = (text: string, lines?: string[], follow?: string[]): CaddyAnswer => ({ question, text, lines, follow })
+  // Nothing below may answer in Tournament Mode: distances and the score are all it gives.
+  if (live?.tournament) return answerTournament(intent, live, fmt, reply)
   const noBag = 'Add your clubs and how far each one carries on the Game tab, and I can pick clubs for you.'
 
   /** How a hole has gone for you, and your notes from last time. */
