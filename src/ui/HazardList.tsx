@@ -4,12 +4,12 @@ import type { Units } from '../domain/types'
 import { displayYards as fmt, inUnits } from './format'
 
 /** The mapped trouble on this shot, with what it takes to reach and clear it. */
-export function HazardList({ hazards, units }: { hazards: HazardRead[]; units: Units }) {
+export function HazardList({ hazards, units, title = 'Trouble ahead' }: { hazards: HazardRead[]; units: Units; title?: string }) {
   if (!hazards.length) return null
   const d = (y: number) => fmt(y, units)
   return (
     <>
-      <span className="group-label">Trouble ahead</span>
+      <span className="group-label">{title}</span>
       <div className="group">
         {hazards.map((r) => (
           <div key={r.hazard.id} className="row-item hazard-row">
