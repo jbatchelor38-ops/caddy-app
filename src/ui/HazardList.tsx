@@ -36,7 +36,7 @@ export function HazardList({ hazards, units }: { hazards: HazardRead[]; units: U
         ))}
       </div>
       <p className="footnote">
-        {hazards.some((r) => r.clearPlays !== undefined) ? 'Today counts the wind and temperature. ' : ''}
+        {hazards.some((r) => r.side === 'across' && r.clearPlays !== undefined) ? 'Today counts the wind and temperature. ' : ''}
         Across your line: to its near and far banks on your line. Beside it: to where it starts and ends.
       </p>
     </>

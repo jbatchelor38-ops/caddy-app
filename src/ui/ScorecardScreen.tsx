@@ -157,7 +157,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
       )}
 
       {!isActive && shown.finishedAt && (
-        <SafeBoundary message="The debrief couldn\u2019t be worked out for this round. Your scores are fine.">
+        <SafeBoundary message={'The debrief couldn\u2019t be worked out for this round. Your scores are fine.'}>
           <Debrief round={shown} course={course} />
         </SafeBoundary>
       )}
