@@ -76,7 +76,8 @@ export default function App() {
         )}
         {/* The non-map tabs each sit on their own course photo. */}
         {photoTab && <div className={`photo-bg bg-${tab}`} aria-hidden="true" />}
-        <main className={photoTab ? 'photo-scope' : undefined}>
+        {/* A new key starts each tab, and the map, at the top: the same scroll area would keep the last one's place. */}
+        <main key={courses ? 'courses' : onMap ? 'map' : tab} className={photoTab ? 'photo-scope' : undefined}>
           {courses ? (
             <CoursesScreen key={courseToOpen ?? ''} initialOpen={courseToOpen} initialCheck={checkCourse} onBack={() => setCourses(false)} />
           ) : (

@@ -13,6 +13,7 @@ import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
 import { shotForNote } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
+import { mappedHoleCount } from '../state/maps'
 import { courseSections, usualCourse } from '../state/courseLibrary'
 import { planWords, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, FlagIcon, MicIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
@@ -39,7 +40,7 @@ import { inTournament } from '../domain/tournament'
 import { needsSetup } from '../state/setup'
 import { OfflineRow } from './OfflineRow'
 import { Setup } from './Setup'
-import { TournamentSwitch } from './Tournament'
+import { TournamentRules, TournamentSwitch } from './Tournament'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
 type TapMode = 'target' | 'pin' | 'practice' | 'hazard' | EditPoint
@@ -119,7 +120,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
     <>
     {/* Sunset over a green: the whole New Round screen sits on it. Decoration only. */}
     <div className="photo-bg bg-play" aria-hidden="true" />
-    <div className="page photo-scope">
+    <div className="page photo-scope new-round">
       <header className="page-head">
         <div className="stack">
           <span className="brand-line">
@@ -154,22 +155,26 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
             )}
           </select>
         </label>
-        <label className="row-item">
-          <span>{holesCount === 18 ? 'Nines' : 'Nine'}</span>
-          <select value={orderValue} onChange={(e) => setOrder(e.target.value)}>
-            {shown.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
-          </select>
-        </label>
-        <label className="row-item">
-          <span>Tees</span>
-          <select value={tee} onChange={(e) => setTee(e.target.value)}>
-            {course.tees.map((t) => <option key={t}>{t}</option>)}
-          </select>
-        </label>
+        {/* Side by side, so the whole page fits the folded screen. Large text stacks them. */}
+        <div className="row-pair">
+          <label className="row-item">
+            <span>{holesCount === 18 ? 'Nines' : 'Nine'}</span>
+            <select value={orderValue} onChange={(e) => setOrder(e.target.value)}>
+              {shown.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+            </select>
+          </label>
+          <label className="row-item">
+            <span>Tees</span>
+            <select value={tee} onChange={(e) => setTee(e.target.value)}>
+              {course.tees.map((t) => <option key={t}>{t}</option>)}
+            </select>
+          </label>
+        </div>
         <GoalPicker key={`${course.id}:${holesCount}`} course={course} nineOrder={orderValue.split(',').map(Number)} tee={tee} goal={goal} onChange={setGoal} />
+        <GroupSetup names={players} setNames={setPlayers} />
+        <TournamentSwitch on={tournament} onChange={setTournament} />
       </div>
-      <GroupSetup names={players} setNames={setPlayers} />
-      <TournamentSwitch on={tournament} onChange={setTournament} />
+      {tournament && <TournamentRules />}
       <button className="btn-filled" onClick={start}>Start Round</button>
       {course.unplaced && (
         <>
@@ -183,11 +188,13 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
       {course.parsUnchecked && (
         <p className="footnote warn">The pars here are stand-ins. Check them in Courses &amp; Settings so the caddy plays each hole right.</p>
       )}
-      <OfflineRow course={course} />
-      <LearnMore short="Holes that aren't mapped yet show a Map This Hole button.">
-        Map one from home by tapping the satellite photo, or on the course by standing on the spot.
-      </LearnMore>
+      {!course.unplaced && mappedHoleCount(course) < course.nines.reduce((n, x) => n + x.holes.length, 0) && (
+        <LearnMore short="Holes that aren't mapped yet show a Map This Hole button.">
+          Map one from home by tapping the satellite photo, or on the course by standing on the spot.
+        </LearnMore>
+      )}
       <div className="group">
+        <OfflineRow course={course} />
         <button className="row-item link" onClick={() => onCourses()}>
           <span>Courses &amp; Settings</span>
           <ChevronRight size={16} />
