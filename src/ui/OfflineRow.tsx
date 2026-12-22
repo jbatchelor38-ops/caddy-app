@@ -27,12 +27,12 @@ export function OfflineRow({ course }: { course: Course }) {
   const ready = isReady(r)
   const some = r.photos > 0
   return (
-    <div className="group">
+    <>
       {ready && !saving ? (
         <div className="row-item" role="status">
           <span className="stack">
             <span>Ready for No Signal</span>
-            <span className="secondary small">Map photos are on this phone.{r.heights < r.heightsNeeded ? ` ${r.heights} of ${r.heightsNeeded} tee and green heights.` : ' So are tee and green heights.'} Wind still needs a signal.</span>
+            <span className="secondary small">{r.heights < r.heightsNeeded ? `Map saved, ${r.heights} of ${r.heightsNeeded} heights.` : 'Map photos are on this phone.'} Wind still needs a signal.</span>
           </span>
         </div>
       ) : (
@@ -48,6 +48,6 @@ export function OfflineRow({ course }: { course: Course }) {
           {!saving && online && <ChevronRight size={16} />}
         </button>
       )}
-    </div>
+    </>
   )
 }

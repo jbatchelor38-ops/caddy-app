@@ -19,7 +19,7 @@ import { LastShot } from './LastShot'
 const LOCAL_RULES = 'Each competition sets its own rules, and some don\u2019t allow phones or distance apps at all. Check with the committee before you play.'
 
 /** What's off and what's on, for a referee or for you. */
-function TournamentRules() {
+export function TournamentRules() {
   return (
     <div className="card rules-card">
       <h2 className="card-title">What&rsquo;s Off</h2>
@@ -36,18 +36,13 @@ function TournamentRules() {
 /** The switch, on New Round. */
 export function TournamentSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <>
-      <div className="group">
-        <label className="row-item">
-          <span className="stack">
-            <span>Tournament Mode</span>
-            <span className="secondary small">Distances and scoring only, no caddy advice</span>
-          </span>
-          <span className="switch"><input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /></span>
-        </label>
-      </div>
-      {on && <TournamentRules />}
-    </>
+    <label className="row-item">
+      <span className="stack">
+        <span>Tournament Mode</span>
+        <span className="secondary small">Distances and scoring only, no caddy advice</span>
+      </span>
+      <span className="switch"><input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /></span>
+    </label>
   )
 }
 
