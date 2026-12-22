@@ -24,9 +24,10 @@ export interface ConditionsInfo {
   units: Units
 }
 
-/** Wind and GPS at a glance, always on the Hole screen. */
-export function ConditionsPill({ info }: { info: ConditionsInfo }) {
-  const { weather, off, gps, ageMin, units } = info
+/** Wind and GPS at a glance, always on the Hole screen. `gpsOnly`: the panel under it already says the wind. */
+export function ConditionsPill({ info, gpsOnly }: { info: ConditionsInfo; gpsOnly?: boolean }) {
+  const { weather, gps, ageMin, units } = info
+  const off = info.off || gpsOnly
   const wind = off ? undefined : weather ? `${Math.round(weather.windMph)} mph` : 'No wind reading'
   const spoken = [
     weather && !off ? `Wind ${Math.round(weather.windMph)} miles an hour from the ${compass(weather.windFromDeg)}${ageMin >= 15 ? `, ${ageMin} minutes old` : ''}` : wind,
@@ -60,23 +61,17 @@ export function SidePanel({ caddy, view, player, info, onCaddy }: {
   const relative = pl && describeWind(pl)
   const gust = weather?.gustMph && weather.gustMph >= weather.windMph + 5 ? `, gusts ${Math.round(weather.gustMph)}` : ''
   const real = pl && !makesNoDifference(pl) ? pl : undefined
-  // Not standing on the hole: what it looks like from the tee.
+  // Not standing on the hole: what it looks like from the tee. The hole card has the yardage.
   const tee = view.hole.tee
   const fromTee = !player || farAway ? tee : undefined
   const teeReads = fromTee && middle ? hazardsInPlay(view.hole.hazards, fromTee, middle) : []
   return (
-    <aside className="side-panel" aria-label={fromTee ? 'This hole' : 'This shot'}>
+    <aside className="side-panel glass" aria-label={fromTee ? 'This hole' : 'This shot'}>
       <div className="group">
-        {fromTee && middle && (
-          <div className="row-item">
-            <span>Tee to {greenSpot(view.hole.green)}</span>
-            <span className="side-value"><b>{d(yardsBetween(fromTee, middle))}</b></span>
-          </div>
-        )}
         {!info.off && (
           <div className="row-item">
             <span>Wind</span>
-            <span className="side-value">{relative ?? (weather ? `${Math.round(weather.windMph)} mph from the ${compass(weather.windFromDeg)}${gust}` : 'No reading')}</span>
+            <span className="side-value">{weather && <WindArrow deg={weather.windFromDeg + 180 - info.mapBearing} />}{relative ?? (weather ? `${Math.round(weather.windMph)} mph from the ${compass(weather.windFromDeg)}${gust}` : 'No reading')}{weather && info.ageMin >= 15 ? <span className="secondary">{` · ${info.ageMin} min old`}</span> : null}</span>
           </div>
         )}
         {real && yards !== undefined && (
@@ -86,9 +81,7 @@ export function SidePanel({ caddy, view, player, info, onCaddy }: {
           </div>
         )}
       </div>
-      {plan ? <p className="side-plan">{planSentence(plan, units, greenSpot(view.hole.green))}{plan.warning ? ` ${plan.warning}` : ''}</p>
-        : !advice || farAway ? <p className="side-plan secondary">{farAway ? 'You\u2019re not on this hole yet. The plan shows up once you\u2019re within reach of the green.' : 'The plan shows up once GPS is sure where you are.'}</p>
-        : null}
+      {plan && <p className="side-plan">{planSentence(plan, units, greenSpot(view.hole.green))}{plan.warning ? ` ${plan.warning}` : ''}</p>}
       {advice && !farAway && middle && player && <PlayOptions caddy={caddy} d={d} toGreen={yardsBetween(player, middle)} />}
       <HazardList hazards={fromTee ? teeReads : hazards} units={units} title={fromTee ? 'Trouble from the tee' : undefined} />
       <button type="button" className="btn-tinted" onClick={onCaddy}>Open Caddy <ChevronRight size={16} /></button>

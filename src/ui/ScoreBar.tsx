@@ -4,7 +4,7 @@ import { progressLabel, toParLabel, totals } from '../domain/scoring'
 import { tap } from '../platform/haptics'
 import type { ScoreHint } from '../domain/quickScore'
 import type { Hole, HoleScore, Round } from '../domain/types'
-import { ChevronRight } from './icons'
+import { ChevronRight, CloseIcon } from './icons'
 import { ScoreEntry } from './ScoreEntry'
 
 const PREF = 'caddy-score-open'
@@ -67,8 +67,9 @@ export function ScoreChip({ round, holes, idx, open, onToggle, strokesOnly }: {
       aria-label={`${round.quiet ? 'Running score hidden' : today ? `Today ${strokesOnly ? '' : `${today}, `}${t.strokes} strokes ${thru}` : 'No scores yet'}. Hole ${idx + 1}: ${here ?? 'not scored'}. ${open ? 'Hide' : 'Show'} scoring.`}
       onClick={onToggle}
     >
-      <b className={today?.startsWith('-') ? 'under' : undefined}>{today ?? (here ?? '–')}</b>
-      <span>{thru}</span>
+      {/* Nothing to total yet, and the panel above says Score: this just closes it. */}
+      {open && !today ? <><CloseIcon size={18} /><span>Close</span></> : <><b className={today?.startsWith('-') ? 'under' : undefined}>{today ?? (here ?? '–')}</b>
+      <span>{thru}</span></>}
     </button>
   )
 }
