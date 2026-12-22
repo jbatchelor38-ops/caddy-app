@@ -1095,7 +1095,9 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 .hole-bar { flex-direction: column; align-items: stretch; gap: 0; border-radius: 26px; }
 .hole-row { display: flex; align-items: center; gap: 4px; }
 .hole-sub { border-top: 0.5px solid var(--separator); margin: 4px 6px 0; padding-top: 2px; min-width: 0; }
-.hole-sub .advice-line { margin: 0; min-height: 40px; width: 100%; justify-content: flex-start; font-size: 0.8235rem; }
+.hole-sub .advice-line { margin: 0; min-height: 40px; flex: 1; min-width: 0; justify-content: flex-start; font-size: 0.8235rem; }
+.hole-sub { display: flex; align-items: center; gap: 6px; }
+.hole-sub .lie-pill { flex: none; max-width: 46%; min-height: 44px; margin: -2px 0; font-size: 0.8235rem; text-overflow: ellipsis; }
 .hole-sub .advice-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .hole-sub .away { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px; padding: 8px 0 6px; }
 .hole-sub .away b { font-size: 1.0588rem; color: var(--label); }

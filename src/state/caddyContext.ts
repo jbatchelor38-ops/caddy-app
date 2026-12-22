@@ -82,7 +82,8 @@ export function caddyContext(d: AppData): CaddyContext {
     short: t.short,
     sg: t.sg,
     bag: d.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => b.carry - a.carry),
-    clubs: clubStats(d.shots, d.bag),
+    // The shots behind the numbers hold places and dates: only the numbers go.
+    clubs: clubStats(d.shots, d.bag).map(({ counted: _counted, ...numbers }) => numbers),
   }
 }
 

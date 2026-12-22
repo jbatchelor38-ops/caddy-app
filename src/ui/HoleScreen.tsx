@@ -25,6 +25,7 @@ import { VoiceNoteSheet } from './VoiceNote'
 import { MapView } from './MapView'
 import { ResetCard } from './ResetCard'
 import { LearnMore } from './LearnMore'
+import { LiePill } from './LiePicker'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
 type TapMode = 'target' | 'practice' | 'hazard' | EditPoint
@@ -214,7 +215,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const player = fix?.position
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
-  const { advice, farAway, playsLike, plan, hazards, chosen, picked, onTee } = useCaddy(view)
+  const { advice, farAway, playsLike, plan, hazards, chosen, picked, onTee, ball, setLie } = useCaddy(view)
   const noteShot = shotForNote(data, round, idx + 1)
   const nearGreenNow = Boolean(player && middle && yardsBetween(player, middle) < 40)
   const score = useScoreOpen(round, idx, nearGreenNow)
@@ -231,6 +232,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     playsLike: playsLike?.playsLike,
     onTee,
     farAway: Boolean(farAway),
+    ball: { lie: ball.lie, stance: ball.stance, error: fix ? fix.accuracy / 0.9144 : undefined },
     onVoice: () => setVoiceOpen(true),
     lead: scoreChip,
   })
@@ -387,6 +389,8 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
                   <ChevronRight size={16} />
                 </button>
               )}
+              {/* On the tee there's nothing to say. */}
+              {advice && ball.lie !== 'tee' && <LiePill ball={ball} setLie={setLie} />}
             </div>
           )}
           {!editing && !mapped && (

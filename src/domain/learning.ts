@@ -1,4 +1,5 @@
 import { bearingBetween, metersBetween, METERS_PER_YARD } from '../geo/geo'
+import { isCleanLie } from './lie'
 import type { Club, HoleScore, MissCounts, PastRound, Shot } from './types'
 
 /**
@@ -114,12 +115,23 @@ export function measureShot(shot: Shot): ShotResult | undefined {
   return result
 }
 
+/** GPS doubt over this share of the shot, and the distance isn't worth learning from. */
+const MAX_GPS_SHARE = 0.15
+
+/** The two GPS spots were too loose to measure this shot by. Shots from before this was kept count as before. */
+export function weakGps(s: Shot): boolean {
+  if (!s.to || (s.fromError === undefined && s.toError === undefined)) return false
+  const doubt = Math.hypot(s.fromError ?? 0, s.toError ?? 0)
+  return doubt > (metersBetween(s.from, s.to) / METERS_PER_YARD) * MAX_GPS_SHARE
+}
+
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
 const median = (xs: number[]) => {
   const s = xs.slice().sort((a, b) => a - b)
   const mid = Math.floor(s.length / 2)
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
 }
+export const middleOf = median
 const spread = (xs: number[]) => {
   if (xs.length < 2) return 0
   const m = mean(xs)
@@ -151,11 +163,14 @@ export interface ClubStats {
   lateralSpread?: number
   /** Average yards past (+) or short (−) of where you aimed. */
   depth?: number
+  /** The counted shots themselves. */
+  counted?: ShotResult[]
 }
 
 /**
- * Distance and miss pattern for each club. Shots marked as mishits are left
- * out, and so is anything far from the club's usual distance (a topped
+ * Distance and miss pattern for each club, from clean strikes. Shots marked
+ * as mishits are left out, so are shots from the rough, sand or trouble and
+ * ones GPS couldn't place well, and so is anything far from the club's usual distance (a topped
  * drive, a punch out from the trees), which would drag the average down.
  */
 export function clubStats(shots: Shot[], bag: Club[] = []): ClubStats[] {
@@ -165,7 +180,7 @@ export function clubStats(shots: Shot[], bag: Club[] = []): ClubStats[] {
     if (code === 'putter') continue
     const g = groups.get(code) ?? { name: s.clubName, results: [], logged: 0 }
     g.logged++
-    const r = s.excluded ? undefined : measureShot(s)
+    const r = s.excluded || !isCleanLie(s.lie) || weakGps(s) ? undefined : measureShot(s)
     if (r) g.results.push(r)
     groups.set(code, g)
   }
@@ -198,6 +213,7 @@ export function clubStats(shots: Shot[], bag: Club[] = []): ClubStats[] {
       high: sorted[Math.ceil(sorted.length * 0.8) - 1],
       dropped: g.results.length - kept.length,
       aimed: aimed.length,
+      counted: kept,
     }
     if (aimed.length) {
       const lat = aimed.map((r) => r.lateral!)
@@ -232,6 +248,9 @@ export interface DistanceSuggestion {
  * stopped, so a little is taken off for roll. Woods, hybrids and long irons
  * roll too much for that to be reliable and are never suggested, and a
  * change is capped at 20% so a run of half swings can't wreck the bag.
+ * No single day can cause a suggestion: with any one day taken away, the
+ * rest still have to say the same thing. Only the newest shots are judged,
+ * so an old swing doesn't outvote this year's.
  * A club where you tapped Keep stays quiet until KEEP_NEW_SHOTS more good
  * shots come in, or you change its number.
  */
@@ -243,12 +262,29 @@ export function distanceSuggestions(bag: Club[], stats: ClubStats[]): DistanceSu
     const need = isWedge(club.name) ? MIN_WEDGE_SHOTS : MIN_SHOTS
     if (!s || roll === undefined || s.count < need || club.carry <= 0) continue
     if (club.kept && club.kept.carry === club.carry && s.count < club.kept.shots + KEEP_NEW_SHOTS) continue
-    const yards = Math.round(s.middle - roll)
+    const newest = s.counted?.slice().sort((a, b) => b.shot.at - a.shot.at).slice(0, SUGGEST_WINDOW)
+    const yards = Math.round((newest ? median(newest.map((r) => r.stock)) : s.middle) - roll)
     if (Math.abs(yards - club.carry) < 5 || Math.abs(yards - club.carry) > club.carry * 0.2) continue
     if (yards < 20 || yards > 400) continue
+    if (newest && !holdsWithoutAnyDay(newest, club.carry + roll, Math.sign(yards - club.carry))) continue
     out.push({ club, stats: s, yards, roll })
   }
   return out
+}
+
+/** The newest clean shots a suggestion goes by. */
+const SUGGEST_WINDOW = 30
+/** Left after any one day is taken away, and still this far from the bag. */
+const REST_SHOTS = 3
+const REST_YARDS = 3
+
+/** Take away each day in turn: do the other shots still miss the bag's number the same way? */
+function holdsWithoutAnyDay(results: ShotResult[], expected: number, sign: number): boolean {
+  const day = (r: ShotResult) => r.shot.roundId ?? new Date(r.shot.at).toDateString()
+  return [...new Set(results.map(day))].every((d) => {
+    const rest = results.filter((r) => day(r) !== d).map((r) => r.stock)
+    return rest.length >= REST_SHOTS && (median(rest) - expected) * sign >= REST_YARDS
+  })
 }
 
 // --------------------------------------------------------------- tendencies

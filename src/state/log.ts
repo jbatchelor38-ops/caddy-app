@@ -1,6 +1,6 @@
 import { clubLogRead, clubLogTip, isMishit, lastTimeHere, lastTimeLine, logPatterns } from '../domain/caddyLog'
 import type { LogEntry } from '../domain/caddyLog'
-import type { Course, GroupPlayer, Round } from '../domain/types'
+import type { Course, GroupPlayer, Round, Shot } from '../domain/types'
 import type { AppData } from './data'
 import { MAX_GROUP } from './data'
 import { newId, withRound } from './helpers'
@@ -18,8 +18,14 @@ export function whereInRound(round: Round, course: Course | undefined, hole: num
  */
 export function addLogEntry(d: AppData, entry: Omit<LogEntry, 'id' | 'at'>, now = Date.now(), id = newId('log')): AppData {
   const e: LogEntry = { ...entry, id, at: now }
-  const shots = e.shotId && isMishit(e) ? d.shots.map((s) => (s.id === e.shotId ? { ...s, excluded: true } : s)) : d.shots
+  const shots = e.shotId && isMishit(e) ? d.shots.map((s) => (s.id === e.shotId ? asMishit(s) : s)) : d.shots
   return { ...d, log: [...d.log, e], shots }
+}
+
+/** A bad strike is a mishit, even if it was marked as a part swing. */
+function asMishit(s: Shot): Shot {
+  const { partial: _p, ...rest } = s
+  return { ...rest, excluded: true }
 }
 
 /** Takes a note back, and lets its shot count again if the note is what left it out. */
