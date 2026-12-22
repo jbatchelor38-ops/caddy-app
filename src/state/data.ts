@@ -3,6 +3,7 @@ import { addMissingStarHillNines, addMissingStarHillRatings, starHillCourse } fr
 import { defaultBag } from '../domain/bag'
 import { ALL_TAGS, LOG_KINDS, MAX_NOTE, MAX_PLAN } from '../domain/caddyLog'
 import type { LogEntry, LogKind, LogTag } from '../domain/caddyLog'
+import { isLie, isStance } from '../domain/lie'
 import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastDetails, PastRound, Round, RoundCard, RoundOriginal, Settings, Shot, TeeRating } from '../domain/types'
 import { GAMES, MAX_SCORES_PER_GAME } from '../domain/practiceGames'
 import type { PracticeScore } from '../domain/practiceGames'
@@ -203,6 +204,11 @@ function cleanShot(s: unknown): Shot | undefined {
   if (inRange(s.aimYards, 1, 600)) shot.aimYards = s.aimYards
   if (inRange(s.playsLike, 1, 600)) shot.playsLike = s.playsLike
   if (s.excluded === true) shot.excluded = true
+  if (s.excluded === true && s.partial === true) shot.partial = true
+  if (isLie(s.lie)) shot.lie = s.lie
+  if (isStance(s.stance)) shot.stance = s.stance
+  if (inRange(s.fromError, 0, 1000)) shot.fromError = s.fromError
+  if (inRange(s.toError, 0, 1000)) shot.toError = s.toError
   return shot
 }
 

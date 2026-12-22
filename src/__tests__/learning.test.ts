@@ -13,9 +13,12 @@ import { yardsBetween } from '../geo/geo'
 const ORIGIN: LngLat = [-100, 40]
 const yd = (y: number) => y * 0.9144
 
+let n = 0
 function shot(over: Partial<Shot> & { yards: number; bearing?: number }): Shot {
   const { yards, bearing = 0, ...rest } = over
-  return { id: `s${Math.random()}`, source: 'app', at: 1, clubName: '7 Iron', from: ORIGIN, to: offset(ORIGIN, yd(yards), bearing), ...rest }
+  // Each shot from its own day, unless a test says otherwise.
+  n++
+  return { id: `s${Math.random()}`, source: 'app', at: n * 86_400_000, clubName: '7 Iron', from: ORIGIN, to: offset(ORIGIN, yd(yards), bearing), ...rest }
 }
 
 describe('club names', () => {

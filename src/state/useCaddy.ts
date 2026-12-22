@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import type { Club, Hole, LngLat } from '../domain/types'
+import type { BallLie, Club, Hole, LngLat, Stance } from '../domain/types'
 import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import { elevationKey, elevations } from '../platform/elevation'
 import { useLive } from './live'
@@ -10,6 +10,9 @@ import type { HazardRead, ShotPlan } from '../domain/strategy'
 import { countedHistory } from './imported'
 import { caddyAdvice, holeView } from './round'
 import { useStore } from './store'
+import { lieDoubt } from '../domain/lie'
+import { isRisky, lieFactor, realWorld, riskWords, steadierClub } from '../domain/profile'
+import { ballKey, ballSpot, relie } from './ball'
 
 /**
  * Ground height at a spot, from the cache, looked up when missing. A spot
@@ -37,13 +40,16 @@ const KEEP_HEIGHT_YARDS = 35
 
 /** The caddy's advice for the hole on screen, with live wind, height and temperature. */
 export function useCaddy(view: ReturnType<typeof holeView>) {
-  const { data } = useStore()
-  const { loc, target, weather, pick, setPick } = useLive()
+  const { data, update } = useStore()
+  const { loc, target, weather, pick, setPick, ball: ballPick, setBall } = useLive()
   const player = loc.fix?.position
   const aim = target ?? greenMiddle(view.hole.green)
   const s = data.settings
   const tee = view.hole.tee
-  const onTee = Boolean(player && tee && yardsBetween(player, tee) < 30)
+  const byTee = Boolean(player && tee && yardsBetween(player, tee) < 30)
+  const round = data.rounds.find((r) => r.id === data.activeRoundId)
+  const ball = ballSpot(data, round, view.idx, player, ballPick, byTee)
+  const onTee = byTee
   const trusted = s.useElevation && loc.quality === 'good' ? player : undefined
   // On the tee, the tee's own saved height is better than a lookup.
   const teeFt = useElevation(s.useElevation && onTee ? tee : undefined, 5)
@@ -79,11 +85,17 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   // Water or OB just long: your habit of coming up short shouldn't club you into it.
   const troubleLongAhead = here ? Boolean(troubleLong(reads, yardsBetween(here.player, here.middle))) : false
 
+  const lieCost = useMemo(() => lieFactor(data.shots, learned.stats, ball.lie), [data.shots, learned, ball.lie])
+
   const result = caddyAdvice(data, view, player, loc.quality, target, {
     weather,
     fromFt,
     toFt,
     preferLonger: learned.shortOfGreens && !troubleLongAhead,
+    uphill: ball.stance === 'up' && !troubleLongAhead,
+    lie: ball.lie,
+    lieFactor: lieCost?.factor,
+    steadier: (club, choices) => steadierClub(club, choices, data.shots, learned.stats),
   })
 
   // Trouble ahead, with what it takes to reach and clear it today.
@@ -104,7 +116,11 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   const planFor = (club: Club | undefined): ShotPlan | undefined => {
     const kind = result.advice?.kind
     if (!ready || !club || target || kind === 'putt' || kind === 'pitch' || !kind) return undefined
+    // A punch out goes wherever the gap is: there's no line to plan.
+    if (result.lie === 'recovery') return undefined
     const approach = kind !== 'driver' && kind !== 'layup'
+    const odds = realWorld(data.shots, club, statsForClub(learned.stats, club))
+    const doubt = lieDoubt(result.lie) ?? (odds && isRisky(odds) ? riskWords(odds, club.name) : undefined)
     const fmt = (y: number) => (s.units === 'yards' ? `${Math.round(y)} yd` : `${Math.round(y * 0.9144)} m`)
     if (approach) {
       const pl = result.playsLike
@@ -118,6 +134,8 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
         bag: data.bag,
         clubMiss: realLateral(statsForClub(learned.stats, club)),
         windAim: side && pl?.driftYards ? (side === 'right' ? pl.driftYards : -pl.driftYards) : 0,
+        lieFactor: lieCost?.factor,
+        doubt,
         fmt,
       })
     }
@@ -141,7 +159,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
       from: ready.player,
       green: ready.middle,
       club,
-      carries,
+      carries: carries * (lieCost?.factor ?? 1),
       approach,
       hazards: reads,
       fairway,
@@ -149,6 +167,8 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
       bag: data.bag,
       teeMiss: result.onTee ? learned.teeMiss : undefined,
       windAim,
+      // Off the tee the steadier club is already the pick.
+      doubt: result.onTee ? undefined : doubt,
       fmt,
     })
   }
@@ -163,7 +183,14 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   const chosen = mine ?? result.advice?.club
   const choose = (id: string) => setPick(id === result.advice?.club?.id ? undefined : { clubId: id, key: pickKey })
 
-  return { ...result, learned, hazards, planFor, choices, chosen, picked: Boolean(mine), choose, plan: planFor(chosen) }
+  /** Says where the ball is: on the shot already logged here, or for the one you're about to hit. */
+  const setLie = (lie: BallLie | undefined, stance: Stance | undefined) => {
+    if (!round) return
+    if (ball.shot) return update((d) => relie(d, ball.shot!, lie, stance))
+    setBall(lie || stance ? { lie, stance, key: ballKey(round, view.idx), setAt: Date.now(), at: player } : undefined)
+  }
+
+  return { ...result, ball, setLie, lieCost, learned, hazards, planFor, choices, chosen, picked: Boolean(mine), choose, plan: planFor(chosen) }
 }
 
 /** Looks up every tee and green on the round's holes, a few at a time, so they're ready offline. Returns how many heights are known. */

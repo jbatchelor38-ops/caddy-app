@@ -1,8 +1,11 @@
 import { suggestClub } from '../domain/bag'
+import type { ClubAdvice } from '../domain/bag'
+import { clubsForLie, playedLie, punchClub, sandClub } from '../domain/lie'
+import type { Steadier } from '../domain/profile'
 import { playsLike } from '../domain/playsLike'
 import type { PlaysLike, Weather } from '../domain/playsLike'
 import { roundHoles } from '../domain/scoring'
-import type { Club, Course, LngLat, Round } from '../domain/types'
+import type { BallLie, Club, Course, LngLat, Round } from '../domain/types'
 import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import type { AppData } from './data'
 import type { GpsQuality } from './useLocation'
@@ -31,6 +34,14 @@ export interface Conditions {
   toFt?: number
   /** You tend to come up short (from your shots and rounds): lean to the longer club. */
   preferLonger?: boolean
+  /** Hitting up a slope: the ball comes up short, so lean to the longer club. */
+  uphill?: boolean
+  /** Where the ball sits, when you said. */
+  lie?: BallLie
+  /** Share of your usual distance you get from that lie, from your own shots. */
+  lieFactor?: number
+  /** A drive or lay-up: a steadier club than this one, when your shots show there is one. */
+  steadier?: (club: Club, choices: Club[]) => Steadier | undefined
 }
 
 /** Plays-like starts here: shorter shots are feel, and roll matters more than air. */
@@ -72,12 +83,18 @@ export function caddyAdvice(
   const middle = greenMiddle(view.hole.green)
   const toMiddle = player && middle ? yardsBetween(player, middle) : undefined
   const farAway = toMiddle !== undefined && toMiddle > FAR_AWAY_YARDS
-  const onTee = Boolean(player && view.hole.tee && yardsBetween(player, view.hole.tee) < 30)
+  // You can say you're on the tee when it's mapped somewhere else, or say you're not.
+  const onTee = cond.lie ? cond.lie === 'tee' : Boolean(player && view.hole.tee && yardsBetween(player, view.hole.tee) < 30)
   const aim = target ?? middle
   const yards = player && target ? yardsBetween(player, target) : toMiddle
   const s = d.settings
   const use = { wind: s.useWind, elevation: s.useElevation, temperature: s.useTemperature }
-  const reach = reachYards(d.bag)
+  const lie = playedLie(cond.lie, yards)
+  // From a poor lie, only the clubs that suit it.
+  const bag = clubsForLie(d.bag, lie)
+  const factor = cond.lieFactor ?? 1
+  const longest = reachYards(bag)
+  const reach = longest !== undefined ? longest * factor : undefined
   const inReach = yards !== undefined && reach !== undefined && yards <= reach
   const bearing = player && aim ? bearingBetween(player, aim) : undefined
 
@@ -90,15 +107,20 @@ export function caddyAdvice(
   const pickYards = pl ? pl.playsLike : yards
   let advice =
     quality === 'good' && !farAway && pickYards !== undefined
-      ? suggestClub(d.bag, pickYards, { onTee: onTee && !target })
+      ? (lieAdvice(d.bag, lie, yards!) ?? suggestClub(bag, pickYards / factor, { onTee: onTee && !target }))
       : undefined
+
+  // A drive or lay-up only has to go down the hole: take the club you can count on.
+  const steadier = advice?.club && (advice.kind === 'driver' || (advice.kind === 'layup' && lie !== 'recovery')) ? cond.steadier?.(advice.club, bag) : undefined
+  if (advice && steadier) advice = { ...advice, club: steadier.club, label: advice.kind === 'layup' ? `Lay up: ${steadier.club.name}` : steadier.club.name }
 
   // Into the wind (or the gusts), between two clubs: take the longer one and swing easy.
   const windUp = Boolean(pl && ((pl.headMph ?? 0) >= CLUB_UP_HEAD_MPH || pl.gustPlaysLike))
   // Your habit of coming up short counts too, but not downwind or downhill,
   // where the longer club is how balls end up over the green.
   const helping = Boolean(pl && ((pl.headMph ?? 0) <= -5 || (pl.riseFt ?? 0) <= -15))
-  const clubUpReason: 'wind' | 'tendency' | undefined = windUp ? 'wind' : cond.preferLonger && !helping ? 'tendency' : undefined
+  const clubUpReason: 'wind' | 'tendency' | 'uphill' | undefined =
+    windUp ? 'wind' : cond.uphill ? 'uphill' : cond.preferLonger && !helping ? 'tendency' : undefined
   const clubUp = Boolean(clubUpReason)
   if (advice?.kind === 'between' && advice.club && advice.alternative && clubUp && advice.alternative.carry > advice.club.carry) {
     advice = { ...advice, club: advice.alternative, alternative: advice.club, label: `${advice.alternative.name} or ${advice.club.name}` }
@@ -119,7 +141,25 @@ export function caddyAdvice(
     temperature: Boolean(pl && s.useTemperature && pl.temperature === undefined),
     elevation: Boolean(pl && s.useElevation && pl.elevation === undefined),
   }
-  return { advice, yards, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, toTarget: Boolean(target), farAway, onTee, inReach }
+  return { advice, yards, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, toTarget: Boolean(target), farAway, onTee, inReach, lie, steadier }
+}
+
+/** Lies that call for a shot of their own, whatever the distance. */
+function lieAdvice(bag: Club[], lie: BallLie | undefined, yards: number): ClubAdvice | undefined {
+  if (lie === 'recovery') {
+    const club = punchClub(bag)
+    return club && { label: `Punch out: ${club.name}`, club, kind: 'layup' }
+  }
+  if (lie === 'greensideBunker') {
+    const club = sandClub(bag)
+    return club && { label: `Splash: ${club.name}`, club, kind: 'pitch' }
+  }
+  // No putting from the rough.
+  if ((lie === 'deepRough' || lie === 'lightRough') && yards <= 15) {
+    const club = sandClub(bag)
+    return club && { label: `Chip: ${club.name}`, club, kind: 'pitch' }
+  }
+  return undefined
 }
 
 export interface NineChoice {

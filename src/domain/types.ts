@@ -176,6 +176,11 @@ export interface Settings {
  * One full shot: where it started, what you aimed at, and where it
  * finished. Logged in the app, or imported from another app.
  */
+/** Where the ball was sitting when you hit it. */
+export type BallLie = 'tee' | 'fairway' | 'lightRough' | 'deepRough' | 'fairwayBunker' | 'greensideBunker' | 'recovery'
+/** The slope under your feet: uphill, downhill, or the ball above or below them. */
+export type Stance = 'up' | 'down' | 'above' | 'below'
+
 export interface Shot {
   id: string
   source: 'app' | '18birdies'
@@ -195,8 +200,16 @@ export interface Shot {
   /** Straight-line yards to the aim point, and what it played like. */
   aimYards?: number
   playsLike?: number
-  /** Left out of the stats (a mishit, a punch out, a half swing). */
+  /** Left out of the club's clean distance: a mishit, unless `partial` says otherwise. */
   excluded?: boolean
+  /** Left out because it was a part swing or a punch on purpose, so it isn't a mishit either. */
+  partial?: boolean
+  /** Where the ball was, when you said (or you were on the tee). */
+  lie?: BallLie
+  stance?: Stance
+  /** How sure GPS was of the start and the finish, in yards. */
+  fromError?: number
+  toError?: number
 }
 
 export interface MissCounts {

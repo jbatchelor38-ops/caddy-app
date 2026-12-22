@@ -4,7 +4,7 @@ import type { Club, LngLat, Round } from '../domain/types'
 import { displayDistance, yardsBetween } from '../geo/geo'
 import { tap } from '../platform/haptics'
 import { atMyBall, lastFinished, pendingShot, setShotClub, TRACK_MIN_YARDS, undoBallPress } from '../state/game'
-import type { BallPress } from '../state/game'
+import type { BallPress, BallSpot } from '../state/game'
 import { useStore } from '../state/store'
 import { BallIcon, MicIcon } from './icons'
 import { LastShot } from './LastShot'
@@ -31,6 +31,8 @@ export function useShotTracker(props: {
   onTee: boolean
   /** Miles from the hole: nothing to track. */
   farAway: boolean
+  /** Its lie, and how sure GPS is, kept with the shot. */
+  ball?: BallSpot
   onVoice: () => void
   /** Shown first in the row (the score). */
   lead?: ReactNode
@@ -63,6 +65,7 @@ export function useShotTracker(props: {
     const realAim = Boolean(club && aimAt && aimYards !== undefined && (target || Math.abs(aimYards - club.carry) <= club.carry * 0.15))
     const res = atMyBall(data, round, {
       hole,
+      ...props.ball,
       here: player,
       club,
       ...(realAim ? { aim: aimAt, aimYards, playsLike: props.playsLike } : {}),

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import { LIES } from '../domain/lie'
 import { measureShot } from '../domain/learning'
 import { roundHoles, toParLabel, totals } from '../domain/scoring'
 import type { HoleScore, Round, Shot } from '../domain/types'
 import type { AppData } from '../state/data'
-import { removeShot, setShotClub, setShotExcluded } from '../state/game'
+import { removeShot, setShotClub, setShotLie, setShotUse, SHOT_USES, shotUse } from '../state/game'
 import { withRound } from '../state/helpers'
 import { changeDraft, draftChanged, draftOf, lastHoleUsed, layoutChoices, saveDraft, setLayout } from '../state/roundEdit'
 import type { RoundDraft } from '../state/roundEdit'
@@ -206,10 +207,18 @@ function HoleShots({ shots, change }: { shots: Shot[]; change: (fn: (d: AppData)
                   {data.bag.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
+              <label className="row-item">
+                <span>Lie</span>
+                <select aria-label={`Lie for shot ${i + 1}`} value={s.lie ?? ''} onChange={(e) => change((d) => setShotLie(d, s.id, (e.target.value || undefined) as Shot['lie'], s.stance))}>
+                  <option value="">Not Set</option>
+                  {LIES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+                </select>
+              </label>
               <div className="shot-edit-row">
                 <div className="segmented" role="group" aria-label={`Shot ${i + 1} in your distances`}>
-                  <button type="button" aria-pressed={!s.excluded} onClick={() => change((d) => setShotExcluded(d, s.id, false))}>Counts</button>
-                  <button type="button" aria-pressed={Boolean(s.excluded)} onClick={() => change((d) => setShotExcluded(d, s.id, true))}>Mishit</button>
+                  {SHOT_USES.map(([use, name]) => (
+                    <button key={use} type="button" aria-pressed={shotUse(s) === use} onClick={() => change((d) => setShotUse(d, s.id, use))}>{name}</button>
+                  ))}
                 </div>
                 <button type="button" className="text-btn shot-delete" aria-label={`Delete shot ${i + 1}`} onClick={() => change((d) => removeShot(d, s.id))}>Delete</button>
               </div>
@@ -217,7 +226,7 @@ function HoleShots({ shots, change }: { shots: Shot[]; change: (fn: (d: AppData)
           )
         })}
       </div>
-      <p className="footnote">A mishit stays on the hole but isn't used for your club distances.</p>
+      <p className="footnote">Only clean strikes set your club distances. Mishits count toward how reliable the club is, and part swings toward neither.</p>
     </>
   )
 }

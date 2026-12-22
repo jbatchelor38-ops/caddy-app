@@ -117,7 +117,7 @@ export function userDataSignature(data: AppData): string {
   )
   const bag = data.bag.map((c) => [c.name, c.carry, c.enabled])
   const rounds = data.rounds.filter((r) => r.finishedAt).map((r) => [r.id, r.finishedAt])
-  const shots = data.shots.map((s) => [s.id, s.to, s.excluded])
+  const shots = data.shots.map((s) => [s.id, s.to, s.excluded, ...(s.lie || s.stance || s.partial ? [s.lie, s.stance, s.partial] : [])])
   const history = data.history.map((h) => h.id)
   // Hazards and fairway targets, only for holes that have them.
   const extras = data.courses.flatMap((c) =>

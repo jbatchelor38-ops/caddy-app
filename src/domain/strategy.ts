@@ -193,6 +193,10 @@ export interface PlanInput {
   teeMiss?: 'left' | 'right'
   /** Yards to aim right (+) or left (−) for the crosswind. */
   windAim?: number
+  /** Share of the club's distance you get from this lie, from your own shots. */
+  lieFactor?: number
+  /** Why this shot can't be counted on to carry water or OB: the lie, or how often you mishit the club. */
+  doubt?: string
   /** Writes a distance in your units, e.g. "160 yd". */
   fmt?: (yards: number) => string
 }
@@ -289,7 +293,7 @@ export function planShot(p: PlanInput): ShotPlan {
   if (p.approach) {
     const line = bearingBetween(p.from, p.green)
     // Approaches use the club's still-air carry against the hazards as they play today.
-    const carry = p.club.carry
+    const carry = p.club.carry * (p.lieFactor ?? 1)
     let push = 0
     // Your usual miss: aim a little the other way, never the whole miss.
     if (p.clubMiss !== undefined && Math.abs(p.clubMiss) >= 3) {
@@ -316,6 +320,8 @@ export function planShot(p: PlanInput): ShotPlan {
       .filter((r) => r.side === 'across' && r.nearAlong > AHEAD_YARDS && r.nearAlong < toGreen - 3)
       .filter((r) => {
         const m = margin(r.hazard.kind)
+        // Not a sure strike: any water or OB you have to carry is a problem.
+        if (p.doubt && isPenalty(r.hazard.kind) && carry > (r.reachPlays ?? r.reach) - m) return true
         // A club that stays well short is a lay-up on purpose, not a problem.
         return carry < (r.clearPlays ?? r.clear) + m && carry > (r.reachPlays ?? r.reach) - m
       })
@@ -326,12 +332,13 @@ export function planShot(p: PlanInput): ShotPlan {
       const need = Math.round(front.clearPlays ?? front.clear)
       const reach = (front.reachPlays ?? front.reach) - margin(k)
       // The club that carries it with a little room, without flying the green.
-      more = longerClub(p.bag, p.club, need + 5, Math.round(toGreen) + 15)
-      const intro = `${HAZARD_NAMES[k]} in front takes ${fmt(need)} to clear and your ${p.club.name} carries about ${fmt(carry)}.`
+      const clears = carry >= need + margin(k)
+      more = clears || p.doubt ? undefined : longerClub(p.bag, p.club, need + 5, Math.round(toGreen) + 15)
+      const intro = p.doubt && isPenalty(k) ? `${HAZARD_NAMES[k]} in front takes ${fmt(need)} to clear, and ${p.doubt}.` : `${HAZARD_NAMES[k]} in front takes ${fmt(need)} to clear and your ${p.club.name} carries about ${fmt(carry)}.`
       if (isPenalty(k)) {
         // Lay up to a full wedge, not just short of it: then the next shot is a full swing.
         safer = reach < toGreen - 20 ? layupClub(p.bag, p.club, reach, toGreen) : undefined
-        const options = [more ? `take your ${more.name}` : 'take more club', safer ? `lay up short of it with your ${safer.name}` : '']
+        const options = p.doubt ? [safer ? `the safe play is to lay up short of it with your ${safer.name}` : 'favor the side with the least of it to carry'] : [more ? `take your ${more.name}` : 'take more club', safer ? `lay up short of it with your ${safer.name}` : '']
         warning = `${intro} ${cap(options.filter(Boolean).join(', or '))}.`
       } else warning = `${intro} ${more ? `Take your ${more.name}` : 'Take one more club'}, or play to the open side.`
     }
@@ -352,7 +359,7 @@ export function planShot(p: PlanInput): ShotPlan {
   // Trouble across the line that the ball lands in, rolls into, or only just carries.
   const across = reads
     .filter((r) => r.side === 'across')
-    .filter((r) => finishes > r.reach - margin(r.hazard.kind) && carries < r.clear + margin(r.hazard.kind))
+    .filter((r) => finishes > r.reach - margin(r.hazard.kind) && ((p.doubt && isPenalty(r.hazard.kind)) || carries < r.clear + margin(r.hazard.kind)))
     .sort(worstFirst)[0]
   if (across) {
     const k = across.hazard.kind
@@ -363,7 +370,10 @@ export function planShot(p: PlanInput): ShotPlan {
       : `flies about ${fmt(carries)}, only just over it`
     if (isPenalty(k)) {
       safer = layupClub(p.bag, p.club, across.reach - margin(k))
-      warning = `${HAZARD_NAMES[k]} crosses ${where}. Your ${p.club.name} ${how}.${safer ? ` Your ${safer.name} stays short of it.` : ''}`
+      const sure = carries >= across.clear + margin(k)
+      warning = sure
+        ? `${HAZARD_NAMES[k]} crosses ${where}, and ${p.doubt}.${safer ? ` The safe play is your ${safer.name}, short of it.` : ''}`
+        : `${HAZARD_NAMES[k]} crosses ${where}. Your ${p.club.name} ${how}.${safer ? ` Your ${safer.name} stays short of it.` : ''}`
     } else warning = `${HAZARD_NAMES[k]} crosses ${where}, and your ${p.club.name} ${how}.`
   }
 

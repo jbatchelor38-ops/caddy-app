@@ -4,14 +4,17 @@ import { addPlayedCourses } from '../data/playedCourses'
 import type { Import18Result } from '../data/import18birdies'
 import { KEEP_NEW_SHOTS, measureShot, rollYards, statsForClub } from '../domain/learning'
 import type { ClubStats } from '../domain/learning'
-import type { Club } from '../domain/types'
+import type { Club, Shot } from '../domain/types'
 import { MIN_SG_HOLES, SG_CATEGORIES } from '../domain/strokesGained'
 import { MIN_MIX_HOLES, MIX_KEYS, MIX_NAMES, scoreMix } from '../domain/scoreMix'
 import { clubLogRead, clubLogTip, MIN_CLUB_NOTES } from '../domain/caddyLog'
 import { dispersion } from '../domain/dispersion'
 import { SWINGS, wedgeChart } from '../domain/wedges'
 import { isWedge } from '../domain/learning'
-import { gameSummary, setShotExcluded, shotsForClub } from '../state/game'
+import { LIE_NAMES } from '../domain/lie'
+import { byLie, isRisky, MIN_PROFILE_SHOTS, realWorld, recentTrend } from '../domain/profile'
+import { gameSummary, setShotUse, SHOT_USES, shotsForClub, shotUse } from '../state/game'
+import type { ShotUse } from '../state/game'
 import { knownRounds } from '../state/imported'
 import { useStore } from '../state/store'
 import { LearnMore } from './LearnMore'
@@ -309,28 +312,32 @@ export function ClubShots({ club, stats, onBack }: { club: Club; stats: ClubStat
   const { data, update } = useStore()
   const shots = shotsForClub(data, club)
   const s = statsForClub(stats, club)
+  const roll = rollYards(club.name)
   return (
     <div className="page">
       <header className="page-head">
         <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> My Game</button></div>
         <h1 className="large-title">{club.name}</h1>
       </header>
+      {s && s.count > 0 && <span className="group-label">Clean Strikes</span>}
       {s && s.count > 0 && (
         <div className="tiles">
           <div className="tile"><span>In your bag</span><b>{club.carry || '–'}</b></div>
-          <div className="tile mine"><span>Tracked avg</span><b>{s.count >= 3 ? Math.round(s.average) : '–'}</b></div>
+          <div className="tile mine"><span>Typical</span><b>{s.count >= 3 ? Math.round(s.middle) : '–'}</b></div>
           <div className="tile"><span>Usual range</span><b className="range">{s.count >= 3 ? `${Math.round(s.low)}–${Math.round(s.high)}` : '–'}</b></div>
-          <div className="tile"><span>Shots</span><b>{s.count}</b></div>
+          <div className="tile"><span>Clean shots</span><b>{s.count}</b></div>
         </div>
       )}
       {s && s.count > 0 && (
         <p className="footnote">
-          Measured by GPS from where you hit to where the ball stopped, so it includes roll
-          {rollYards(club.name) === undefined ? '' : ` (about ${rollYards(club.name)} yd with this club)`}.
+          In Your Bag is the carry you entered. Typical and Usual Range are measured by GPS to where the ball
+          stopped, so they include roll.
+          {roll !== undefined && s.count >= 3 ? ` Less about ${roll} yd of roll, that's an estimated carry of ${Math.round(s.middle - roll)}.` : ''}
           {s.dropped ? ` ${s.dropped} shot${s.dropped === 1 ? '' : 's'} far from your bag number (chips, tops, punch outs) left out.` : ''}
           {s.count < 3 ? ' Three good shots are needed for an average.' : ''}
         </p>
       )}
+      <RealWorldCard club={club} shots={shots} stats={s} />
       <MissPattern shots={shots} />
       <ClubLog club={club} />
       {isWedge(club.name) && club.carry > 0 && <PartSwings club={club} />}
@@ -345,29 +352,54 @@ export function ClubShots({ club, stats, onBack }: { club: Club; stats: ClubStat
               const side = r?.lateral !== undefined ? `${Math.abs(Math.round(r.lateral))} ${r.lateral >= 0 ? 'right' : 'left'}` : undefined
               const depth = r?.depth !== undefined ? `${Math.abs(Math.round(r.depth))} ${r.depth >= 0 ? 'long' : 'short'}` : undefined
               return (
-                <label key={s.id} className={s.excluded ? 'row-item off' : 'row-item'}>
+                <label key={s.id} className={s.partial ? 'row-item off' : 'row-item'}>
                   <span className="stack">
                     <span>{r ? `${Math.round(r.yards)} yd` : 'Not marked'}{side ? ` · ${side}` : ''}{depth ? `, ${depth}` : ''}</span>
                     <span className="secondary small">
-                      {new Date(s.at).toLocaleDateString()}{s.hole ? ` · hole ${s.hole}` : ''}{s.source === '18birdies' ? ' · from 18Birdies' : ''}
+                      {new Date(s.at).toLocaleDateString()}{s.hole ? ` · hole ${s.hole}` : ''}{s.lie ? ` · ${LIE_NAMES[s.lie].toLowerCase()}` : ''}{s.source === '18birdies' ? ' · from 18Birdies' : ''}
                     </span>
                   </span>
-                  <span className="switch">
-                    <input
-                      type="checkbox"
-                      checked={!s.excluded}
-                      onChange={(e) => update((d) => setShotExcluded(d, s.id, !e.target.checked))}
-                    />
-                    <span className="visually-hidden">Count this shot</span>
-                  </span>
+                  <select aria-label="What kind of shot it was" value={shotUse(s)} onChange={(e) => update((d) => setShotUse(d, s.id, e.target.value as ShotUse))}>
+                    {SHOT_USES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+                  </select>
                 </label>
               )
             })}
           </div>
-          <p className="footnote">Switch off a shot that doesn't show your normal swing: a top, a punch out, a half swing.</p>
+          <p className="footnote">Mark a top or a chunk as a Mishit, and a punch out or half swing you meant as a Part Swing. Mishits stay out of your distances but count toward how reliable the club is.</p>
         </>
       )}
     </div>
+  )
+}
+
+const CONFIDENCE = { early: 'Early read', fair: 'Fair', good: 'Good' } as const
+
+/** Every honest swing with the club, mishits and all: what to expect on the course. */
+function RealWorldCard({ club, shots, stats }: { club: Club; shots: Shot[]; stats?: ClubStats }) {
+  const { data } = useStore()
+  const p = realWorld(shots, club, stats)
+  if (!p) return null
+  const lies = byLie(shots, club)
+  const trend = recentTrend(shots, club, data.bag)
+  const enough = p.shots >= 3
+  return (
+    <>
+      <span className="group-label">Every Swing</span>
+      <div className="group">
+        <div className="row-item"><span>Mishits</span><b>{p.mishits} of {p.shots}{p.shots >= MIN_PROFILE_SHOTS ? ` (${Math.round(p.rate * 100)}%)` : ''}</b></div>
+        {enough && <div className="row-item"><span>Most finish between</span><b>{Math.round(p.low)} and {Math.round(p.high)} yd</b></div>}
+        {p.aimed >= 5 && <div className="row-item"><span>Off line</span><b>{p.left} left, {p.right} right of {p.aimed}</b></div>}
+        {trend && <div className="row-item"><span>Clean strikes lately</span><b>{Math.abs(trend.yards)} yd {trend.yards > 0 ? 'longer' : 'shorter'}</b></div>}
+        {lies.map((l) => <div key={l.lie} className="row-item"><span>{l.lie === 'tee' ? 'Off the tee' : `From ${LIE_NAMES[l.lie].toLowerCase()}`}</span><b>{Math.round(l.middle)} yd ({l.shots})</b></div>)}
+        <div className="row-item"><span>Confidence</span><b>{CONFIDENCE[p.confidence]}</b></div>
+      </div>
+      <p className="footnote">
+        {isRisky(p) ? `The caddy won't count on this club to carry water or out of bounds. ` : ''}
+        {p.confidence === 'early' ? `The caddy waits for ${MIN_PROFILE_SHOTS} swings before it judges how reliable a club is. ` : ''}
+        Your last {p.shots} full swing{p.shots === 1 ? '' : 's'}. A mishit is one you marked{isWedge(club.name) ? '' : ', or one that went less than three quarters of your usual distance'}.
+      </p>
+    </>
   )
 }
 

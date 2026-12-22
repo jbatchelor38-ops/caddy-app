@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Weather } from '../domain/playsLike'
-import type { LngLat } from '../domain/types'
+import type { BallLie, LngLat, Stance } from '../domain/types'
 import { fetchWeather } from '../platform/weather'
 import { useLocation } from './useLocation'
 
@@ -21,6 +21,9 @@ interface Live {
   /** The club you picked over the caddy's, shared by the Hole and Caddy tabs. */
   pick?: ClubPick
   setPick: (p: ClubPick | undefined) => void
+  /** The lie you picked for the ball you're standing at. */
+  ball?: BallPick
+  setBall: (b: BallPick | undefined) => void
   weather?: Weather
   weatherStatus: WeatherStatus
   refreshWeather: () => void
@@ -36,6 +39,16 @@ export interface ClubPick {
   key: string
 }
 
+/** A lie you picked before hitting. Only good for this ball: see ballSpot. */
+export interface BallPick {
+  lie?: BallLie
+  stance?: Stance
+  /** The round and hole it was picked on. */
+  key: string
+  setAt: number
+  at?: LngLat
+}
+
 const LiveContext = createContext<Live | null>(null)
 
 /** GPS, weather and the tapped target, kept while you switch tabs during a round. */
@@ -44,9 +57,10 @@ export function LiveProvider({ active, center, children }: { active: boolean; ce
   const loc = useLocation(active)
   const [target, setTarget] = useState<LngLat | undefined>()
   const [pick, setPick] = useState<ClubPick | undefined>()
+  const [ball, setBall] = useState<BallPick | undefined>()
   const { weather, status, refresh } = useWeather(active ? center : undefined)
   return (
-    <LiveContext.Provider value={{ loc, target, setTarget, pick, setPick, weather, weatherStatus: status, refreshWeather: refresh }}>
+    <LiveContext.Provider value={{ loc, target, setTarget, pick, setPick, ball, setBall, weather, weatherStatus: status, refreshWeather: refresh }}>
       {children}
     </LiveContext.Provider>
   )

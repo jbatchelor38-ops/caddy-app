@@ -1,6 +1,6 @@
 import { clubStats, clubTip, distanceSuggestions, fairwayCounts, greenCounts, insights, matchClub, scoring, statsForClub } from '../domain/learning'
 import type { ClubStats } from '../domain/learning'
-import type { Club, LngLat, Round, Shot } from '../domain/types'
+import type { BallLie, Club, LngLat, Round, Shot, Stance } from '../domain/types'
 import type { AppData } from './data'
 import { countedHistory, pastPutts } from './imported'
 import { newId } from './helpers'
@@ -69,6 +69,26 @@ export function lastFinished(d: AppData, round: Round | undefined, hole: number,
   return last && now - last.at < PENDING_MS ? last : undefined
 }
 
+/** Where the ball sits, and how sure GPS is of the spot, kept with the shot. */
+export interface BallSpot {
+  lie?: BallLie
+  stance?: Stance
+  /** GPS accuracy in yards. */
+  error?: number
+}
+
+const spotFields = (b: BallSpot): Partial<Shot> => ({
+  ...(b.lie ? { lie: b.lie } : {}),
+  ...(b.stance ? { stance: b.stance } : {}),
+  ...(b.error !== undefined ? { fromError: Math.round(b.error) } : {}),
+})
+const finishAt = (s: Shot, at: LngLat, error: number | undefined): Shot => ({ ...s, to: at, ...(error !== undefined ? { toError: Math.round(error) } : {}) })
+/** Waiting again for where it stopped. */
+function unfinish(s: Shot): Shot {
+  const { to: _to, toError: _e, ...rest } = s
+  return rest
+}
+
 /** Shots closer than this aren't a shot: you logged twice from the same spot. */
 const MIN_SHOT_YARDS = 5
 /** A shot left unmarked longer than this is given up on. */
@@ -99,14 +119,14 @@ export function justLogged(
 export function logShot(
   d: AppData,
   round: Round,
-  shot: { club: Club; from: LngLat; aim?: LngLat; aimYards?: number; playsLike?: number; hole: number },
+  shot: { club: Club; from: LngLat; aim?: LngLat; aimYards?: number; playsLike?: number; hole: number } & BallSpot,
   yardsFrom: (a: LngLat, b: LngLat) => number,
   now = Date.now(),
 ): AppData {
   const prev = pendingShot(d, round, shot.hole, now)
   const gone = prev ? yardsFrom(prev.from, shot.from) : 0
   const shots = d.shots.map((s) =>
-    s === prev && gone >= MIN_SHOT_YARDS && gone <= MAX_UNMARKED_YARDS ? { ...s, to: shot.from } : s,
+    s === prev && gone >= MIN_SHOT_YARDS && gone <= MAX_UNMARKED_YARDS ? finishAt(s, shot.from, shot.error) : s,
   )
   const next: Shot = {
     id: newId('shot'),
@@ -117,6 +137,7 @@ export function logShot(
     clubName: shot.club.name,
     clubId: shot.club.id,
     from: shot.from,
+    ...spotFields(shot),
   }
   if (shot.aim) next.aim = shot.aim
   if (shot.aimYards !== undefined) next.aimYards = Math.round(shot.aimYards)
@@ -140,24 +161,46 @@ export function undoShot(d: AppData, id: string): AppData {
       .filter((s) => s.id !== id)
       .map((s) => {
         if (s !== before || !s.to || s.to[0] !== shot.from[0] || s.to[1] !== shot.from[1]) return s
-        const { to: _to, ...rest } = s
-        return rest
+        return unfinish(s)
       }),
   }
 }
 
 /** Marks where a shot finished. */
-export function markShot(d: AppData, id: string, at: LngLat): AppData {
-  return { ...d, shots: d.shots.map((s) => (s.id === id ? { ...s, to: at } : s)) }
+export function markShot(d: AppData, id: string, at: LngLat, error?: number): AppData {
+  return { ...d, shots: d.shots.map((s) => (s.id === id ? finishAt(s, at, error) : s)) }
 }
 
-export function setShotExcluded(d: AppData, id: string, excluded: boolean): AppData {
+/** What a shot says about its club: a clean strike, a mishit, or a part swing on purpose. */
+export type ShotUse = 'clean' | 'mishit' | 'part'
+export const SHOT_USES: [ShotUse, string][] = [
+  ['clean', 'Clean'],
+  ['mishit', 'Mishit'],
+  ['part', 'Part Swing'],
+]
+export const shotUse = (s: Shot): ShotUse => (!s.excluded ? 'clean' : s.partial ? 'part' : 'mishit')
+
+export function setShotUse(d: AppData, id: string, use: ShotUse): AppData {
   return {
     ...d,
     shots: d.shots.map((s) => {
       if (s.id !== id) return s
-      const { excluded: _old, ...rest } = s
-      return excluded ? { ...rest, excluded: true } : rest
+      const { excluded: _old, partial: _part, ...rest } = s
+      return use === 'clean' ? rest : use === 'part' ? { ...rest, excluded: true, partial: true } : { ...rest, excluded: true }
+    }),
+  }
+}
+
+export const setShotExcluded = (d: AppData, id: string, excluded: boolean): AppData => setShotUse(d, id, excluded ? 'mishit' : 'clean')
+
+/** Says where a shot was hit from, or takes that back. */
+export function setShotLie(d: AppData, id: string, lie: BallLie | undefined, stance: Stance | undefined): AppData {
+  return {
+    ...d,
+    shots: d.shots.map((s) => {
+      if (s.id !== id) return s
+      const { lie: _l, stance: _s, ...rest } = s
+      return { ...rest, ...(lie ? { lie } : {}), ...(stance ? { stance } : {}) }
     }),
   }
 }
@@ -190,7 +233,7 @@ export interface BallPress {
 export function atMyBall(
   d: AppData,
   round: Round,
-  press: { hole: number; here: LngLat; club?: Club; aim?: LngLat; aimYards?: number; playsLike?: number; startNew: boolean },
+  press: { hole: number; here: LngLat; club?: Club; aim?: LngLat; aimYards?: number; playsLike?: number; startNew: boolean } & BallSpot,
   yardsFrom: (a: LngLat, b: LngLat) => number,
   now = Date.now(),
 ): BallPress {
@@ -202,7 +245,7 @@ export function atMyBall(
   if (prev) {
     const gone = yardsFrom(prev.from, press.here)
     if (gone <= MAX_UNMARKED_YARDS) {
-      data = markShot(data, prev.id, press.here)
+      data = markShot(data, prev.id, press.here, press.error)
       finished = prev.id
     }
   }
@@ -216,6 +259,7 @@ export function atMyBall(
     clubName: press.club.name,
     clubId: press.club.id,
     from: press.here,
+    ...spotFields(press),
   }
   if (press.aim) next.aim = press.aim
   if (press.aimYards !== undefined) next.aimYards = Math.round(press.aimYards)
@@ -230,9 +274,7 @@ export function undoBallPress(d: AppData, press: Omit<BallPress, 'data'>): AppDa
   return {
     ...d,
     shots: d.shots.map((s) => {
-      if (s.id !== press.finished) return s
-      const { to: _to, ...rest } = s
-      return rest
+      return s.id === press.finished ? unfinish(s) : s
     }),
   }
 }
