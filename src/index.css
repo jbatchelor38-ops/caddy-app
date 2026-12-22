@@ -1396,23 +1396,48 @@ p.hole-sub.no-yards { padding: 8px 4px 6px; font-size: 0.8235rem; line-height: 1
 .cond { gap: 8px; font-variant-numeric: tabular-nums; }
 .cond .gps { display: inline-flex; align-items: center; gap: 5px; }
 .gps-dot { width: 7px; height: 7px; border-radius: 4px; background: #30d158; }
-.cond-open { display: none; min-height: 44px; border-radius: 22px; padding: 5px 14px; }
-.cond-open:active { opacity: 0.7; }
-.side-panel { display: none; }
-/* The panel needs the unfolded screen: room for a full column above the hole card. */
-@media (orientation: landscape) and (min-width: 800px) and (min-height: 540px) {
-  .cond-plain { display: none; }
-  .cond-open { display: inline-flex; }
-  .side-panel {
-    position: absolute; z-index: 5; left: var(--dock-left); width: var(--card-w);
-    top: calc(12px + env(safe-area-inset-top)); bottom: calc(var(--dock-bottom) + var(--bar-h, 120px) + 12px);
-    border-radius: 26px; background: var(--glass-strong); padding: 12px; overflow-y: auto; overscroll-behavior: contain;
-    display: flex; flex-direction: column; gap: 10px;
-  }
-  .side-panel > * { flex-shrink: 0; }
-  .side-panel .group { background: var(--fill-light); }
-  .status.beside { left: calc(var(--dock-left) + var(--card-w) + 12px); }
+.map-pills { display: contents; }
+/*
+ * The Hole screen split in two (useSplit): the phone unfolded and sideways.
+ * The map fills the left half. The right half stacks the hole card, the wind
+ * and GPS, the caddy's plan and the score, clear of the status pill, which
+ * iOS draws over the top right corner. A hole is tall and narrow, so half a
+ * screen shows it closer than the whole width did.
+ */
+.hole.split .map-wrap {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto;
+  background: var(--bg);
 }
+.hole.split .map-wrap > .map, .hole.split .no-map { position: relative; inset: auto; grid-column: 1; grid-row: 1 / -1; min-height: 0; }
+.app.on-map .hole.split :is(.hole-bar, .status, .side-panel, .sheet) { position: static; grid-column: 2; width: auto; min-width: 0; margin: 0 12px; }
+.app.on-map .hole.split .hole-bar { grid-row: 1; margin: calc(12px + env(safe-area-inset-top)) 88px 0 12px; }
+.app.on-map .hole.split .status { 
+  grid-row: 2; margin: 8px 88px 8px 12px; flex-flow: row wrap; align-items: center; align-content: flex-start;
+  /* What follows is full width, so it starts below the menu button. */
+  min-height: calc(var(--tool-top) + 32px - var(--bar-h, 120px) - env(safe-area-inset-top));
+}
+.side-panel { display: flex; flex-direction: column; gap: 10px; }
+.side-panel > * { flex-shrink: 0; }
+.hole.split .side-panel { 
+  grid-row: 3; padding-bottom: 16px; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent); mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+}
+.app.on-map .hole.split .sheet {
+  grid-row: 4; margin-bottom: calc(12px + env(safe-area-inset-bottom)); 
+  max-height: calc(100dvh - var(--bar-h, 120px) - 90px);
+}
+/* Over the map: what the map is doing, and its tools. */
+.hole.split .map-pills {
+  position: absolute; z-index: 4; left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); max-width: calc(50% - 90px);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+}
+.app.on-map .hole.split .tools { right: calc(50% + 12px); top: calc(12px + env(safe-area-inset-top)); }
+.app.on-map .hole.split .maplibregl-ctrl-bottom-right { top: auto; right: 2px; bottom: calc(2px + env(safe-area-inset-bottom)); }
+.hole.split .map-wrap > :is(.map, .no-map) { background: #3b6b3f; }
+/* Notices stay over the map, clear of the score buttons. */
+.app.on-map:has(.hole.split) .banner { left: calc(12px + env(safe-area-inset-left)); max-width: calc(50% - 84px); }
+/* The tabs open under the button that opens them. */
+.app.on-map:has(.hole.split) .tabbar.minimizable.open { left: auto; right: 9px; top: calc(var(--tool-top) + 54px); transform: none; }
 .side-value { text-align: right; font-size: 0.8824rem; color: var(--label); }
 .side-plan { margin: 0; padding: 0 4px; font-size: 0.9412rem; line-height: 1.35; }
 
