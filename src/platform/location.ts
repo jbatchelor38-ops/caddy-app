@@ -119,3 +119,23 @@ export function currentPosition(): Promise<LngLat> {
     )
   })
 }
+
+/** How long a search waits to learn where you are, permission question included. */
+const ROUGH_WAIT_MS = 8000
+
+/**
+ * About where you are, to put nearer search results first. A position up to
+ * ten minutes old will do. Nothing when location is off or slow: a search
+ * never fails or hangs for it.
+ */
+export function roughPosition(): Promise<LngLat | undefined> {
+  return new Promise((resolve) => {
+    if (!('geolocation' in navigator)) return resolve(undefined)
+    setTimeout(() => resolve(undefined), ROUGH_WAIT_MS)
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve([p.coords.longitude, p.coords.latitude]),
+      () => resolve(undefined),
+      { enableHighAccuracy: false, maximumAge: 600_000, timeout: 5000 },
+    )
+  })
+}

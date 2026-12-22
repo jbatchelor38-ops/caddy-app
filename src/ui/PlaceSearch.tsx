@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { findCourse, nearbyCourses } from '../data/findCourse'
 import type { PlaceMatch } from '../data/findCourse'
 import type { LngLat } from '../domain/types'
-import { currentPosition } from '../platform/location'
+import { currentPosition, roughPosition } from '../platform/location'
 import { homeCourse } from '../state/forecast'
 import { useStore } from '../state/store'
 import { awayText } from './format'
@@ -55,8 +55,12 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
     void run('name', async (signal) => {
       setMsg('Searching…')
       setFrom(undefined)
-      const { places: found, town } = await findCourse(query, home, signal)
+      // Nearest to where you are now, which may be far from home. Home stands in when location is off.
+      const here = await roughPosition()
       if (signal.aborted) return ''
+      const { places: found, town } = await findCourse(query, here ?? home, signal)
+      if (signal.aborted) return ''
+      setFrom(here)
       setResults(found)
       if (town) {
         setFrom(town.center)
@@ -66,7 +70,7 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
       return found.length === 0
         ? 'Nothing found. Try a shorter name or add the town, like "Pinecrest Golf Rockville".'
         : found.some((p) => p.golf)
-          ? 'Tap the right one. Not here? Search for its town to see every course around it.'
+          ? `${here || !home || found.length < 2 ? '' : 'Your location isn\u2019t available, so these start near your home course. '}Tap the right one. Not here? Search for its town to see every course around it.`
           : 'No golf course by that name, but these places came up. Tap one only if it is the course.'
     })
 
@@ -122,8 +126,8 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
       <p className="footnote" role="status" aria-live="polite">
         {msg ||
           (nearby
-            ? 'Search sends the words you type to OpenStreetMap, and roughly which state your home course is in. Courses Near Me sends where you are, rounded to about half a mile.'
-            : "Search sends the name to OpenStreetMap's place search, and roughly which state your home course is in. Use Where I Am when you're at the course.")}
+            ? 'Search sends the words you type to OpenStreetMap, and roughly which state you\u2019re in (your home course\u2019s if location is off), so nearby courses come first. Courses Near Me sends where you are, rounded to about half a mile.'
+            : "Search sends the name to OpenStreetMap's place search, and roughly which state you\u2019re in (your home course\u2019s if location is off). Use Where I Am when you're at the course.")}
       </p>
       {results.length > 0 && (
         <>
@@ -133,7 +137,7 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
                 <span className="stack">
                   <span>{p.name}</span>
                   <span className="secondary small">
-                    {[from ? awayText(from, p.center, data.settings.units) : p.golf ? '' : 'Not marked as a golf course', p.where, tag?.(p)].filter(Boolean).join(' · ')}
+                    {[from ? awayText(from, p.center, data.settings.units) : '', p.golf ? '' : 'Not marked as a golf course', p.where, tag?.(p)].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <ChevronRight size={16} />

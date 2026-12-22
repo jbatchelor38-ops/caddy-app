@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findCourse, nearbyBox, nearbyCourses, regionBox } from '../data/findCourse'
 import { overpass } from '../data/osm'
+import { roughPosition } from '../platform/location'
 import type { LngLat } from '../domain/types'
 import { maybeCourse, mergeCourses, newCourse, sameCourse } from '../state/courseLibrary'
 
@@ -93,14 +94,14 @@ describe('search by name or town', () => {
     expect(got.places.map((p) => p.name)).toEqual(['Harbor Links', 'Dunes Links'])
   })
 
-  it('picks the town nearest home, unless you say which', async () => {
+  it('picks the nearest town, unless you say which', async () => {
     const towns = [place('Millport', 32.4, -80.7, 'place', 'town'), place('Millport', 34.72, -76.66, 'place', 'town')]
     serve(() => json({ elements: [el('X', 34.7, -77)] }), { Millport: towns, 'Millport, SC': towns })
     expect((await run(findCourse('Millport', HOME))).town?.center).toEqual([-76.66, 34.72])
     expect((await run(findCourse('Millport, SC', HOME))).town?.center).toEqual([-80.7, 32.4])
   })
 
-  it('leaves out other places once a course came up, and puts the one nearest home first', async () => {
+  it('leaves out other places once a course came up, and puts the nearest one first', async () => {
     serve(() => page(504), {
       'Millport club': [
         course('Millport Golf / Bowls Club', -37.4, 143.4, 'Victoria, Australia'),
@@ -112,6 +113,18 @@ describe('search by name or town', () => {
     const got = await run(findCourse('Millport club', HOME))
     expect(got.places.map((p) => p.name)).toEqual(['The Millport Club', 'Millport Golf Club', 'Millport Golf / Bowls Club'])
     expect(asked).toHaveLength(1)
+  })
+
+  it('follows where you are, and still finds a course far away by name', async () => {
+    const AWAY: LngLat = [-77.9, 40.8]
+    const both = [course('Pinecrest Golf Club', 34.75, -77.1), course('Pinecrest Golf Course', 40.9, -77.7, 'Sample County, Pennsylvania')]
+    serve(() => page(504), { Pinecrest: both, 'Harbor Links': [course('Harbor Links', 34.7, -77.12)] })
+    expect((await run(findCourse('Pinecrest', AWAY))).places.map((p) => p.name)).toEqual(['Pinecrest Golf Course', 'Pinecrest Golf Club'])
+    expect((await run(findCourse('Pinecrest', HOME))).places.map((p) => p.name)).toEqual(['Pinecrest Golf Club', 'Pinecrest Golf Course'])
+    expect((await run(findCourse('Harbor Links', AWAY))).places.map((p) => p.name)).toEqual(['Harbor Links'])
+    // Only the rough area is sent, and it isn't a limit.
+    expect(asked[0].url.searchParams.get('viewbox')).toBe('-82,45,-74,37')
+    expect(asked[0].url.searchParams.get('bounded')).toBeNull()
   })
 
   it('looks around the town when the only courses by that name are far away', async () => {
@@ -148,5 +161,20 @@ describe('a name alone never links a course', () => {
     }
     expect(mergeCourses([mine], [file('Millport Club')]).courses).toHaveLength(1)
     expect(mergeCourses([mine], [file('Millport Golf Club')]).courses).toHaveLength(2)
+  })
+})
+
+describe('where a search starts from', () => {
+  type Ok = (p: { coords: { longitude: number; latitude: number } }) => void
+  const gps = (fn: (ok: Ok, fail: () => void) => void) => vi.stubGlobal('navigator', { geolocation: { getCurrentPosition: fn } })
+  it('is the phone, or nothing when location is off or never answers', async () => {
+    gps((ok) => ok({ coords: { longitude: -77.9, latitude: 40.8 } }))
+    expect(await run(roughPosition())).toEqual([-77.9, 40.8])
+    gps((_, fail) => fail())
+    expect(await run(roughPosition())).toBeUndefined()
+    gps(() => {})
+    expect(await run(roughPosition())).toBeUndefined()
+    vi.stubGlobal('navigator', {})
+    expect(await run(roughPosition())).toBeUndefined()
   })
 })

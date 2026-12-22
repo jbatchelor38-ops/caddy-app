@@ -5,17 +5,17 @@ import type { OsmElement } from './osm'
 
 /**
  * Looks courses up by name or town in OpenStreetMap's place search
- * (Nominatim). What you type is sent, with the part of the country your home
- * course is in, so nearer places come first. It runs only when you tap
- * Search, and never asks more than once a second, as Nominatim's usage
- * policy wants.
+ * (Nominatim). What you type is sent, with the part of the country you're in
+ * (or your home course is, when location is off), so nearer places come
+ * first. It runs only when you tap Search, and never asks more than once a
+ * second, as Nominatim's usage policy wants.
  */
 const SEARCH_URL = 'https://nominatim.openstreetmap.org/search'
 const MAX_RESULTS = 6
 /** The most Nominatim gives. A common name has courses all over the world. */
 const ASK_FOR = 40
-/** Close enough to home to be the course you mean. */
-const HOME_METERS = 160_000
+/** Close enough to be the course you mean. */
+const CLOSE_METERS = 160_000
 
 export interface PlaceMatch {
   /** The place's own name, e.g. "Star Hill Golf Club". */
@@ -138,7 +138,7 @@ async function nominatim(params: Record<string, string>, signal?: AbortSignal): 
   }
 }
 
-/** Your part of the country, in whole degrees: about as wide as a large state. */
+/** A part of the country, in whole degrees: about as wide as a large state. */
 export function regionBox([lon, lat]: LngLat): string {
   const [x, y] = [Math.round(lon), Math.round(lat)]
   return `${Math.max(-180, x - 4)},${Math.min(90, y + 4)},${Math.min(180, x + 4)},${Math.max(-90, y - 4)}`
@@ -150,12 +150,12 @@ const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').tr
 const byDistance = (places: PlaceMatch[], from: LngLat | undefined) =>
   from ? places.slice().sort((a, b) => metersBetween(from, a.center) - metersBetween(from, b.center)) : places
 
-/** The town the words name, if they do: the one nearest home when there are several. */
-export function townNamed(places: PlaceMatch[], q: string, home?: LngLat): PlaceMatch | undefined {
+/** The town the words name, if they do: the one nearest `near` when there are several. */
+export function townNamed(places: PlaceMatch[], q: string, near?: LngLat): PlaceMatch | undefined {
   const [first, ...more] = q.split(',').map(plain).filter(Boolean)
   const towns = places.filter((p) => p.town && plain(p.name) === first)
   // "Millport, SC" already says which one: keep the search's own order.
-  return (more.length ? towns : byDistance(towns, home))[0]
+  return (more.length ? towns : byDistance(towns, near))[0]
 }
 
 export interface Found {
@@ -166,23 +166,24 @@ export interface Found {
 
 /**
  * Finds golf courses by name or by town. A town gives the courses around it,
- * nearest first. Other places are only listed when no golf course came up.
+ * nearest first. By name, the ones nearest `near` come first, but any distance
+ * can be found. Other places are only listed when no golf course came up.
  */
-export async function findCourse(name: string, home?: LngLat, signal?: AbortSignal): Promise<Found> {
+export async function findCourse(name: string, near?: LngLat, signal?: AbortSignal): Promise<Found> {
   const q = name.trim().slice(0, 120)
   if (!q) return { places: [] }
-  const search = (words: string) => nominatim({ q: words, ...(home ? { viewbox: regionBox(home) } : {}) }, signal)
-  const nearHome = (p: PlaceMatch) => home !== undefined && metersBetween(home, p.center) <= HOME_METERS
+  const search = (words: string) => nominatim({ q: words, ...(near ? { viewbox: regionBox(near) } : {}) }, signal)
+  const isClose = (p: PlaceMatch) => near !== undefined && metersBetween(near, p.center) <= CLOSE_METERS
   const found = await search(q)
-  let golf = byDistance(found.filter((p) => p.golf), home)
-  let town = townNamed(found, q, home)
+  let golf = byDistance(found.filter((p) => p.golf), near)
+  let town = townNamed(found, q, near)
   const shorter = fallbackQuery(q)
   const core = shorter?.replace(/ golf$/, '')
-  if (!town && home && core && plain(core) !== plain(q) && !golf.some(nearHome)) {
-    // "Millport Club" with nothing by that name near home: maybe the course goes by another name in that town.
+  if (!town && near && core && plain(core) !== plain(q) && !golf.some(isClose)) {
+    // "Millport Club" with nothing by that name close by: maybe the course goes by another name in that town.
     try {
-      const t = townNamed(await search(core), core, home)
-      if (t && nearHome(t)) town = t
+      const t = townNamed(await search(core), core, near)
+      if (t && isClose(t)) town = t
     } catch (e) {
       if (signal?.aborted) throw e
     }
@@ -198,7 +199,7 @@ export async function findCourse(name: string, home?: LngLat, signal?: AbortSign
   }
   if (!golf.length && shorter) {
     try {
-      golf = byDistance((await search(shorter)).filter((p) => p.golf), home)
+      golf = byDistance((await search(shorter)).filter((p) => p.golf), near)
     } catch (e) {
       if (signal?.aborted) throw e
     }
