@@ -20,7 +20,8 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
   nearby?: boolean
   /** A word about a result, such as "In your courses". */
   tag?: (p: PlaceMatch) => string | undefined
-  onPick: (p: PlaceMatch) => void
+  /** The result tapped, and the words that found it. */
+  onPick: (p: PlaceMatch, searched: string) => void
   /** More buttons beside Search. */
   children?: ReactNode
 }) {
@@ -28,6 +29,7 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
   const home = useMemo(() => homeCourse(data)?.center, [data])
   const [query, setQuery] = useState(initial)
   const [results, setResults] = useState<PlaceMatch[]>([])
+  const [searched, setSearched] = useState('')
   const [from, setFrom] = useState<LngLat>()
   const [busy, setBusy] = useState<'name' | 'near'>()
   const [msg, setMsg] = useState('')
@@ -54,18 +56,21 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
     query.trim() &&
     void run('name', async (signal) => {
       setMsg('Searching…')
+      setSearched(query)
       setFrom(undefined)
       // Nearest to where you are now, which may be far from home. Home stands in when location is off.
       const here = await roughPosition()
       if (signal.aborted) return ''
-      const { places: found, town } = await findCourse(query, here ?? home, signal)
+      const { places: found, town, guessed } = await findCourse(query, here ?? home, signal)
       if (signal.aborted) return ''
       setFrom(here)
       setResults(found)
       if (town) {
         setFrom(town.center)
         const place = [town.name, town.where].filter(Boolean).join(', ')
-        return found.length ? `Golf courses around ${place}, nearest first.` : `OpenStreetMap shows no named golf courses within about 25 miles of ${place}. You can enter it yourself.`
+        const unnamed = found.some((p) => p.unnamed) ? ' Some have no name on the map, so check the street.' : ''
+        if (found.length) return guessed ? `The map has no \u201c${query.trim()}\u201d near there, so here are the golf courses around ${place}, nearest first.${unnamed}` : `Golf courses around ${place}, nearest first.${unnamed}`
+        return `OpenStreetMap shows no golf courses within about 25 miles of ${place}. You can enter it yourself.`
       }
       return found.length === 0
         ? 'Nothing found. Try a shorter name or add the town, like "Pinecrest Golf Rockville".'
@@ -77,6 +82,7 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
   const near = () =>
     void run('near', async (signal) => {
       setMsg('Finding where you are…')
+      setSearched('')
       let here: LngLat
       try {
         here = await currentPosition()
@@ -89,7 +95,7 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
       if (signal.aborted) return ''
       setFrom(here)
       setResults(found)
-      return found.length ? 'Nearest first, in a straight line.' : 'OpenStreetMap shows no named golf courses within about 25 miles. Search by name, or enter it yourself.'
+      return found.length ? `Nearest first, in a straight line.${found.some((p) => p.unnamed) ? ' Some have no name on the map, so check the street.' : ''}` : 'OpenStreetMap shows no golf courses within about 25 miles. Search by name, or enter it yourself.'
     })
 
   return (
@@ -133,7 +139,7 @@ export function PlaceSearch({ initial = '', label, nearby, tag, onPick, children
         <>
           <div className="group">
             {results.map((p) => (
-              <button key={`${p.center[0]},${p.center[1]}`} className="row-item link" onClick={() => onPick(p)}>
+              <button key={`${p.center[0]},${p.center[1]}`} className="row-item link" onClick={() => onPick(p, searched)}>
                 <span className="stack">
                   <span>{p.name}</span>
                   <span className="secondary small">

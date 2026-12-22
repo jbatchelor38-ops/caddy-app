@@ -154,7 +154,7 @@ describe('adding courses', () => {
   it('lists nearby courses nearest first, and rounds where you are before sending it', () => {
     const el = (name: string | undefined, lat: number, lon: number) => ({ type: 'way' as const, id: 1, tags: { leisure: 'golf_course', ...(name ? { name } : {}) }, center: { lat, lon } })
     const got = parseNearby([el('Far', 35, -77), el('Near', 34.71, -77), el(undefined, 34.7, -77), el('Near', 34.7101, -77)], HERE)
-    expect(got.map((p) => p.name)).toEqual(['Near', 'Far'])
+    expect(got.map((p) => p.name)).toEqual(['Unnamed course', 'Near', 'Far'])
     expect(nearbyQuery([-77.123456, 34.698765])).toContain('34.70,-77.12')
     expect(nearbyQuery([-77.123456, 34.698765])).not.toContain('34.698')
   })

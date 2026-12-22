@@ -230,6 +230,24 @@ export function sameCourse(courses: Course[], name: string, center?: LngLat): Co
   return courses.find((c) => courseKey(c.name) === key && (!center || (!c.unplaced && metersBetween(c.center, center) < SAME_PLACE_METERS)))
 }
 
+/** The course of yours at this spot, for one the map has no name for. */
+export function courseHere(courses: Course[], center: LngLat): Course | undefined {
+  return courses.find((c) => !c.unplaced && metersBetween(c.center, center) < 600)
+}
+
+/**
+ * Which of your unplaced courses an unnamed one might be: by the words you
+ * searched for, or by a town in its address that the name is made of. Only
+ * something to ask about.
+ */
+export function guessCourse(courses: Course[], where: string, searched = ''): Course | undefined {
+  const byWords = searched ? maybeCourse(courses, searched) : undefined
+  if (byWords) return byWords
+  const towns = new Set(where.split(',').map(courseKey).filter(Boolean))
+  const fits = courses.filter((c) => c.unplaced && towns.has(courseKey(c.name)))
+  return fits.length === 1 ? fits[0] : undefined
+}
+
 /**
  * A course of yours that goes by this name but isn't on the map yet. A name
  * alone doesn't make it this one (there can be same-named golf clubs on three

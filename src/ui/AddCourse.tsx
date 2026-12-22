@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PlaceMatch } from '../data/findCourse'
-import type { LngLat } from '../domain/types'
-import { MAX_NINES, editCourse, mergeCourses, maybeCourse, newCourse, placeCourse, sameCourse } from '../state/courseLibrary'
+import type { Course, LngLat } from '../domain/types'
+import { MAX_NINES, courseHere, editCourse, guessCourse, mergeCourses, maybeCourse, newCourse, placeCourse, sameCourse } from '../state/courseLibrary'
 import { useStore } from '../state/store'
 import { cantUse, readBackup, useAddMaps } from './Backup'
 import { PlaceSearch } from './PlaceSearch'
@@ -12,6 +12,9 @@ interface Draft {
   center?: LngLat
   where?: string
   nines: number
+  /** What the map calls a course it has no name for, such as "Unnamed course on Fairway Lane". */
+  unnamed?: string
+  searched?: string
 }
 
 /** Adding a course: found on the map, typed in, or from a file someone shared. */
@@ -25,9 +28,10 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
     document.querySelector('.app main')?.scrollTo(0, 0)
   }, [draft])
 
-  const pick = (p: PlaceMatch) => {
-    const mine = sameCourse(data.courses, p.name, p.center)
-    if (!mine) return setDraft({ name: p.name, center: p.center, where: p.where, nines: p.holes ? Math.max(1, Math.round(p.holes / 9)) : 2 })
+  const yours = (p: PlaceMatch) => (p.unnamed ? courseHere(data.courses, p.center) : sameCourse(data.courses, p.name, p.center))
+  const pick = (p: PlaceMatch, searched: string) => {
+    const mine = yours(p)
+    if (!mine) return setDraft({ name: p.unnamed ? '' : p.name, ...(p.unnamed ? { unnamed: p.name, searched } : {}), center: p.center, where: p.where, nines: p.holes ? Math.max(1, Math.round(p.holes / 9)) : 2 })
     onAdded(mine.id, false)
   }
 
@@ -58,13 +62,21 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
   if (draft) {
     const same = sameCourse(data.courses, draft.name, draft.center)
     // One of yours by name, waiting to be found. Only you know if it's this one.
-    const maybe = !same && draft.center ? maybeCourse(data.courses, draft.name) : undefined
+    const maybe = !same && draft.center
+      ? (maybeCourse(data.courses, draft.name) ?? (draft.unnamed && !draft.name.trim() ? guessCourse(data.courses, draft.where ?? '', draft.searched) : undefined))
+      : undefined
+    const waiting = draft.center ? data.courses.filter((c) => c.unplaced).sort((a, b) => a.name.localeCompare(b.name)) : []
+    const place = (id: string) => {
+      const at = draft.center!
+      update((d) => editCourse(d, id, (c) => placeCourse(c, at)))
+      onAdded(id, true)
+    }
     return (
       <div className="page">
         <header className="page-head">
           <div className="nav-row"><button className="text-btn" onClick={() => setDraft(undefined)}><ChevronLeft size={22} /> Back</button></div>
           <h1 className="large-title">New Course</h1>
-          {draft.where && <span className="secondary">{draft.where}</span>}
+          {(draft.where || draft.unnamed) && <span className="secondary">{[draft.unnamed, draft.where].filter(Boolean).join(', ')}</span>}
         </header>
         {maybe && (
           <div className="group confirm">
@@ -72,11 +84,7 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
             <div className="btn-row">
               <button
                 className="btn-tinted"
-                onClick={() => {
-                  const at = draft.center!
-                  update((d) => editCourse(d, maybe.id, (c) => placeCourse(c, at)))
-                  onAdded(maybe.id, true)
-                }}
+                onClick={() => place(maybe.id)}
               >Yes, Use This Spot</button>
             </div>
           </div>
@@ -93,8 +101,12 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
             </select>
           </label>
         </div>
+        {draft.unnamed && <p className="footnote">OpenStreetMap has a golf course here but not its name. Type what it&rsquo;s called{waiting.length ? ', or pick one of yours below' : ''}.</p>}
         {same && <p className="footnote warn">{same.name} is already in your courses. Add this one only if it is a different course.</p>}
         <button className="btn-filled" disabled={!draft.name.trim()} onClick={() => add(draft)}>Add Course</button>
+        {waiting.length > 0 && (
+          <PickYours courses={waiting} onUse={place} />
+        )}
         <p className="footnote">
           Pars start as stand-ins.{' '}
           {draft.center
@@ -111,7 +123,7 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
         <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Courses</button></div>
         <h1 className="large-title">Add a Course</h1>
       </header>
-      <PlaceSearch label="Find" nearby tag={(p) => (sameCourse(data.courses, p.name, p.center) ? 'In your courses' : undefined)} onPick={pick} />
+      <PlaceSearch label="Find" nearby tag={(p) => { const mine = yours(p); return mine && (p.unnamed ? `${mine.name}, in your courses` : 'In your courses') }} onPick={pick} />
       <span className="group-label">Other Ways</span>
       <div className="group">
         <button className="row-item link" onClick={() => setDraft({ name: '', nines: 2 })}>
@@ -135,5 +147,27 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
         }}
       />
     </div>
+  )
+}
+
+/** Puts a course you already have on the map here, instead of adding it twice. */
+function PickYours({ courses, onUse }: { courses: Course[]; onUse: (id: string) => void }) {
+  const [id, setId] = useState('')
+  const picked = courses.find((c) => c.id === id)
+  return (
+    <>
+      <span className="group-label">Already in Your Courses?</span>
+      <div className="group">
+        <label className="row-item">
+          <span>It&rsquo;s this one</span>
+          <select value={id} onChange={(e) => setId(e.target.value)}>
+            <option value="">Choose</option>
+            {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+      </div>
+      {picked && <button className="btn-tinted" onClick={() => onUse(picked.id)}>Put {picked.name} Here</button>}
+      <p className="footnote">These are your courses that aren&rsquo;t on the map yet. Your rounds there stay with it.</p>
+    </>
   )
 }

@@ -29,6 +29,36 @@ export interface PlaceMatch {
   holes?: number
   /** A town, county or the like: somewhere to look for courses around. */
   town?: boolean
+  /** The map has a course here but not its name, so `name` only describes it. */
+  unnamed?: boolean
+}
+
+type Tags = Record<string, string | undefined>
+const isTags = (v: unknown): v is Tags => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** The course's name from its map tags: the main one, another it goes by, or a club that runs it. */
+export function courseName(tags: Tags): string | undefined {
+  for (const k of ['name', 'name:en', 'official_name', 'alt_name', 'short_name', 'loc_name']) {
+    const v = tags[k]
+    const first = typeof v === 'string' ? v.split(';')[0].trim() : ''
+    if (first) return first
+  }
+  // An operator can be a town or a company, so only one that sounds like a course.
+  const by = [tags.operator, tags.brand].find((v) => typeof v === 'string' && /\b(golf|country club|links)\b/i.test(v))
+  return by?.trim()
+}
+
+/** Mini golf, driving ranges and disc golf that the map also files under golf courses. */
+export function notACourse(tags: Tags, name = ''): boolean {
+  const kinds = [tags.sport, tags.golf, tags.leisure, tags['golf:course']].filter((v) => typeof v === 'string').join(';').toLowerCase().split(/[;,]\s*/)
+  const only = kinds.some((k) => /^(miniature_golf|mini_?golf|disc_golf|driving_range)$/.test(k))
+  return (only && !kinds.includes('golf')) || /\b(mini(ature)?[ -]?golf|putt[ -]putt|driving range|disc golf|adventure golf)\b/i.test(name)
+}
+
+const unnamedOn = (street?: string) => (street ? `Unnamed course on ${street}` : 'Unnamed course')
+const holesOf = (tags: Tags) => {
+  const n = Number(tags.holes ?? tags['golf:holes'])
+  return Number.isInteger(n) && n > 0 ? { holes: n } : {}
 }
 
 interface NominatimPlace {
@@ -39,6 +69,9 @@ interface NominatimPlace {
   category?: string
   class?: string
   type?: string
+  address?: unknown
+  extratags?: unknown
+  namedetails?: unknown
 }
 
 /** Turns Nominatim's answer into places, golf courses first. */
@@ -53,21 +86,31 @@ export function parsePlaces(json: unknown, max = MAX_RESULTS): PlaceMatch[] {
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue
     const display = typeof p.display_name === 'string' ? p.display_name : ''
     const parts = display.split(',').map((s) => s.trim()).filter(Boolean)
-    const name = (typeof p.name === 'string' && p.name.trim()) || parts[0] || 'Unnamed place'
+    const kind = p.category ?? p.class
+    const golf = kind === 'leisure' && p.type === 'golf_course'
+    const tags: Tags = { ...(isTags(p.extratags) ? p.extratags : {}), ...(isTags(p.namedetails) ? p.namedetails : {}) }
+    const own = (typeof p.name === 'string' && p.name.trim()) || (golf ? courseName(tags) : undefined)
+    if (golf && notACourse(tags, own)) continue
+    // With no name of its own the address starts with its street, which isn't what the course is called.
+    const road = isTags(p.address) ? p.address.road : undefined
+    const street = typeof road === 'string' && road ? road : /\p{L}/u.test(parts[0] ?? '') ? parts[0] : undefined
+    const unnamed = golf && !own
+    const name = own || (golf ? unnamedOn(street) : parts[0] || 'Unnamed place')
     // Drop the name, the postcode and the country, which say little here.
     const where = parts
-      .filter((s, i) => !(i === 0 && s === name) && !/^\d[\d -]*$/.test(s) && s !== 'United States')
+      .filter((s, i) => !(i === 0 && s === name) && !(unnamed && s === street) && !/^\d[\d -]*$/.test(s) && s !== 'United States')
       .slice(-4)
       .join(', ')
     const key = `${lat.toFixed(3)},${lon.toFixed(3)}`
     if (seen.has(key)) continue
     seen.add(key)
-    const kind = p.category ?? p.class
     out.push({
       name: name.slice(0, 80),
       where: where.slice(0, 120),
       center: [lon, lat],
-      golf: kind === 'leisure' && p.type === 'golf_course',
+      golf,
+      ...(unnamed ? { unnamed } : {}),
+      ...(golf ? holesOf(tags) : {}),
       ...(kind === 'place' || (kind === 'boundary' && (p.type === 'administrative' || p.type === 'postal_code')) ? { town: true } : {}),
     })
   }
@@ -126,7 +169,7 @@ async function nominatim(params: Record<string, string>, signal?: AbortSignal): 
   signal?.addEventListener('abort', stop)
   const timer = setTimeout(stop, PLACE_TIMEOUT_MS)
   try {
-    const url = `${SEARCH_URL}?${new URLSearchParams({ ...params, format: 'jsonv2', limit: String(ASK_FOR) })}`
+    const url = `${SEARCH_URL}?${new URLSearchParams({ ...params, format: 'jsonv2', limit: String(ASK_FOR), addressdetails: '1', extratags: '1', namedetails: '1' })}`
     const res = await fetch(url, { ...ASK, signal: ctl.signal, headers: { Accept: 'application/json' } })
     if (!res.ok) throw new Error(`${res.status}`)
     return parsePlaces(await res.json(), ASK_FOR)
@@ -162,6 +205,8 @@ export interface Found {
   places: PlaceMatch[]
   /** The town the courses are around, when that's what the search was for. */
   town?: PlaceMatch
+  /** No course by that name was close by, so its first words were tried as a town. */
+  guessed?: boolean
 }
 
 /**
@@ -177,13 +222,17 @@ export async function findCourse(name: string, near?: LngLat, signal?: AbortSign
   const found = await search(q)
   let golf = byDistance(found.filter((p) => p.golf), near)
   let town = townNamed(found, q, near)
+  let guessed = false
   const shorter = fallbackQuery(q)
   const core = shorter?.replace(/ golf$/, '')
   if (!town && near && core && plain(core) !== plain(q) && !golf.some(isClose)) {
     // "Millport Club" with nothing by that name close by: maybe the course goes by another name in that town.
     try {
       const t = townNamed(await search(core), core, near)
-      if (t && isClose(t)) town = t
+      if (t && isClose(t)) {
+        town = t
+        guessed = true
+      }
     } catch (e) {
       if (signal?.aborted) throw e
     }
@@ -191,7 +240,7 @@ export async function findCourse(name: string, near?: LngLat, signal?: AbortSign
   if (town) {
     try {
       const around = await nearbyCourses(town.center, signal)
-      if (around.length) return { places: mergePlaces(around, golf, MAX_NEARBY), town }
+      if (around.length) return { places: mergePlaces(around, golf, MAX_NEARBY), town, ...(guessed ? { guessed } : {}) }
       if (!golf.length) return { places: [], town }
     } catch (e) {
       if (signal?.aborted || !golf.length) throw e
@@ -208,24 +257,27 @@ export async function findCourse(name: string, near?: LngLat, signal?: AbortSign
 }
 
 const NEARBY_METERS = 40_000
+/** The two services can put the middle of one course this far apart. */
+const SAME_COURSE_METERS = 600
 const MAX_NEARBY = 25
 const MAX_NAMED = 12
 /** How long the course list gets before the place search is asked as well. */
 const SECOND_ASK_MS = 6000
 
-/** Golf courses in Overpass's answer, nearest first. One with no name on the map is left out. */
+/** Golf courses in Overpass's answer, nearest first. One with no name on the map says so. */
 export function parseNearby(elements: OsmElement[], from: LngLat): PlaceMatch[] {
   const out: PlaceMatch[] = []
   for (const e of elements) {
-    const name = e.tags?.name?.trim()
+    const tags = e.tags ?? {}
+    const own = courseName(tags)
+    const name = own ?? unnamedOn(tags['addr:street'])
     const at = e.center ?? (e.lat !== undefined && e.lon !== undefined ? { lat: e.lat, lon: e.lon } : undefined)
-    if (!name || !at || !Number.isFinite(at.lat) || !Number.isFinite(at.lon)) continue
+    if (notACourse(tags, own) || !at || !Number.isFinite(at.lat) || !Number.isFinite(at.lon)) continue
     const center: LngLat = [at.lon, at.lat]
     // A course can be on the map as both an outline and a point.
     if (out.some((p) => p.name === name && metersBetween(p.center, center) < 2000)) continue
-    const holes = Number(e.tags?.holes ?? e.tags?.['golf:holes'])
-    const where = [e.tags?.['addr:city'], e.tags?.['addr:state']].filter(Boolean).join(', ')
-    out.push({ name: name.slice(0, 80), where: where.slice(0, 120), center, golf: true, ...(Number.isInteger(holes) && holes > 0 ? { holes } : {}) })
+    const where = [tags['addr:city'], tags['addr:state']].filter(Boolean).join(', ')
+    out.push({ name: name.slice(0, 80), where: where.slice(0, 120), center, golf: true, ...(own ? {} : { unnamed: true }), ...holesOf(tags) })
   }
   return out.sort((a, b) => metersBetween(from, a.center) - metersBetween(from, b.center)).slice(0, MAX_NEARBY)
 }
@@ -248,6 +300,7 @@ export function nearbyBox([lon, lat]: LngLat): string {
  * Golf courses within about 25 miles, from OpenStreetMap. The full list comes
  * from its Overpass servers, which are often overloaded. When they refuse or
  * are slow, the place search is asked for the golf courses in the same area.
+ * It also says which street a course with no name on the map is on.
  */
 export async function nearbyCourses(from: LngLat, signal?: AbortSignal): Promise<PlaceMatch[]> {
   const ctl = new AbortController()
@@ -255,15 +308,28 @@ export async function nearbyCourses(from: LngLat, signal?: AbortSignal): Promise
   signal?.addEventListener('abort', stop)
   if (signal?.aborted) stop()
   const full = overpass(nearbyQuery(from), ctl.signal).then((e) => parseNearby(e, from))
+  const inArea = () => nominatim({ q: '[leisure=golf_course]', viewbox: nearbyBox(from), bounded: '1' }, ctl.signal)
   const backup = async () => {
     await Promise.race([wait(SECOND_ASK_MS, ctl.signal), full.then(() => new Promise<never>(() => {}), () => undefined)])
-    const got = await nominatim({ q: '[leisure=golf_course]', viewbox: nearbyBox(from), bounded: '1' }, ctl.signal)
-    const near = byDistance(got.filter((p) => p.golf && p.name !== 'Unnamed place' && metersBetween(from, p.center) <= NEARBY_METERS), from).slice(0, MAX_NEARBY)
+    const got = await inArea()
+    const near = byDistance(got.filter((p) => p.golf && metersBetween(from, p.center) <= NEARBY_METERS), from).slice(0, MAX_NEARBY)
     // Nothing isn't proof there's nothing: let the full list have its say.
     return near.length ? near : full
   }
   try {
-    return await Promise.any([full, backup()])
+    const list = await Promise.any([full, backup()])
+    if (!list.some((p) => p.unnamed && !p.where)) return list
+    try {
+      const known = await Promise.race([inArea(), wait(SECOND_ASK_MS, ctl.signal).then(() => [])])
+      return list.map((p) => {
+        if (!p.unnamed || p.where) return p
+        const at = byDistance(known.filter((k) => k.golf), p.center)[0]
+        return at && metersBetween(at.center, p.center) < SAME_COURSE_METERS ? { ...at, center: p.center, ...(p.holes ? { holes: p.holes } : {}) } : p
+      })
+    } catch (e) {
+      if (signal?.aborted) throw e
+      return list
+    }
   } catch (e) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
     throw e instanceof AggregateError ? e.errors[0] : e
