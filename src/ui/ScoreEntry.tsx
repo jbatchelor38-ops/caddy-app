@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { tap } from '../platform/haptics'
-import { missedGreen } from '../domain/scoring'
+import { missedGreen, tidyScore } from '../domain/scoring'
 import { ChevronDown, ChevronUp } from './icons'
 import { FIRST_PUTT_BUCKETS } from '../domain/strokesGained'
 import type { ScoreHint } from '../domain/quickScore'
@@ -35,10 +35,10 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
       start={hole.par}
       min={1}
       stacked={compact}
-      onChange={(v) => onChange(tidy({ ...score, strokes: v, putts: v !== undefined && score.putts !== undefined ? Math.min(score.putts, v) : score.putts }, hole, score))}
+      onChange={(v) => onChange(tidyScore({ ...score, strokes: v, putts: v !== undefined && score.putts !== undefined ? Math.min(score.putts, v) : score.putts }, hole, score))}
     />
   )
-  const putts = <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} stacked={compact} onChange={(v) => onChange(tidy({ ...score, putts: v }, hole, score))} />
+  const putts = <Stepper label="Putts" value={score.putts} start={2} min={0} max={score.strokes} stacked={compact} onChange={(v) => onChange(tidyScore({ ...score, putts: v }, hole, score))} />
   return (
     <div className={compact ? 'score compact' : 'score'}>
       {compact ? (
@@ -86,7 +86,7 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
                 type="button"
                 aria-pressed={score.green === g}
                 aria-label={spoken}
-                onClick={() => onChange(tidy({ ...score, green: score.green === g ? undefined : g }, hole, score))}
+                onClick={() => onChange(tidyScore({ ...score, green: score.green === g ? undefined : g }, hole, score))}
               >{name}</button>
             ))}
           </div>
@@ -129,21 +129,6 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
       {!short && moreContent}
     </div>
   )
-}
-
-/**
- * Keeps the extra answers in step with the score and putts. After a missed
- * green, a chip-in (no putts) is an up and down and two or more putts isn't,
- * so only a one-putt needs asking.
- */
-function tidy(s: HoleScore, hole: Hole, prev: HoleScore): HoleScore {
-  const out = { ...s }
-  if (!out.putts) delete out.firstPutt
-  if (!missedGreen(hole, out)) delete out.upDown
-  else if (out.putts === 0) out.upDown = true
-  else if ((out.putts ?? 0) >= 2) out.upDown = false
-  else if (prev.putts !== 1 || !missedGreen(hole, prev)) delete out.upDown
-  return out
 }
 
 /**

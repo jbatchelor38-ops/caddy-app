@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { clubTip, MIN_AIMED, MIN_SHOTS, realLateral, statsForClub } from '../domain/learning'
-import { aimSide, describeWind, makesNoDifference } from '../domain/playsLike'
+import { MIN_AIMED, MIN_SHOTS, realLateral } from '../domain/learning'
+import { describeWind } from '../domain/playsLike'
 import type { PlaysLike } from '../domain/playsLike'
 import type { Course, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, greenSpot, trueMiddle, yardsBetween } from '../geo/geo'
@@ -10,10 +10,9 @@ import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
-import { inUnits, planSentence, planWords, unitShort } from './format'
-import { ChevronRight, NoteIcon } from './icons'
+import { inUnits, planWords, unitShort } from './format'
+import { ChevronRight, MicIcon, NoteIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
-import { logAdvice } from '../state/log'
 import { CaddyHome } from './CaddyHome'
 import { Coach } from './Coach'
 import { ResetCard } from './ResetCard'
@@ -26,10 +25,12 @@ import { LearnMore } from './LearnMore'
 import { GoalCard } from './Goal'
 import { PlayOptions } from './PlayOptions'
 import { LieRows } from './LiePicker'
-import { lieTip, stanceTip } from '../domain/lie'
-import { lieFactorWords, MIN_PROFILE_SHOTS, realWorld } from '../domain/profile'
+import { manner, inStyle } from '../domain/persona'
+import { MIN_PROFILE_SHOTS } from '../domain/profile'
 import { SpeakButton } from './Speak'
 import { useNow } from './useNow'
+import { shotCall } from './shotCall'
+import { AskSheet } from './AskSheet'
 
 /** A wind reading this old gets a warning under the big number. */
 const STALE_WIND_MIN = 15
@@ -57,21 +58,6 @@ export function CaddyScreen({ onCourses }: { onCourses: () => void }) {
   return <CaddyView view={holeView(active.round, active.course)} course={active.course} onCourses={onCourses} onPlan={() => setShowPlan(true)} />
 }
 
-/** Yards to aim right (+) or left (−) for the crosswind. */
-function windAim(pl: PlaysLike | undefined): number {
-  const side = pl ? aimSide(pl) : undefined
-  return side && pl?.driftYards ? (side === 'right' ? pl.driftYards : -pl.driftYards) : 0
-}
-
-/** "Aim 6 yd right", capped so it never points far off at trouble. */
-function aimText(yards: number, units: Units): string | undefined {
-  const r = Math.round(yards)
-  if (Math.abs(r) < 3) return undefined
-  const side = r > 0 ? 'right' : 'left'
-  if (Math.abs(r) >= 12) return `Aim well ${side}, at the ${side} edge of the green`
-  return `Aim ${inUnits(Math.abs(r), units)} ${unitShort(units)} ${side}`
-}
-
 function CaddyView({ view, course, onCourses, onPlan }: {
   view: ReturnType<typeof holeView>
   course: Course
@@ -80,6 +66,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
 }) {
   const { data, update } = useStore()
   const [coach, setCoach] = useState(false)
+  const [asking, setAsking] = useState(false)
   const { loc, target, setTarget, weather, weatherStatus, refreshWeather } = useLive()
   const online = useOnline()
   const now = useNow()
@@ -93,7 +80,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   const player = loc.fix?.position
   const caddy = useCaddy(view)
   const wide = useWide()
-  const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, plan: chosenPlan, choices, chosen, picked, choose, onTee, lie, steadier, ball, setLie, lieCost, switched } = caddy
+  const { advice, farAway, playsLike: pl, missing, hazards, choices, chosen, choose, onTee, ball, setLie } = caddy
   const [logOpen, setLogOpen] = useState(false)
   const middle = greenMiddle(hole.green)
   // With one edge of the green mapped, that's what the numbers are to.
@@ -105,81 +92,10 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   // Your last shot here, once measured, so a chunk can be marked as a mishit.
   const lastShot = lastFinished(data, round, idx + 1)
 
-  const yardsRounded = yards !== undefined ? Math.round(yards) : undefined
-  // A plays-like that changes nothing isn't worth showing.
-  const showPl = pl && !makesNoDifference(pl) ? pl : undefined
-  // The club is picked for this: plays-like when known, else the straight distance.
-  const pickYards = pl ? pl.playsLike : yardsRounded
-  // Your usual miss with this club, from logged shots, plus the crosswind.
-  const myStats = statsForClub(learned.stats, chosen)
-  const odds = chosen ? realWorld(data.shots, chosen, myStats) : undefined
-  const tip = clubTip(myStats, learned.greens, chosen?.name ?? '')
-  const wAim = windAim(showPl)
-  const aim = aimText(wAim + tip.aimYards, units)
-  // The caddy's plan for the club in hand: where to aim, from your misses and the trouble.
-  const plan = good ? chosenPlan : undefined
-  const where = target ? 'your target' : `the ${spot}`
-  // What your Caddy Log says: last time on this hole, and your habits with this club.
-  const fromLog = round ? logAdvice(data, round, course, idx + 1, chosen?.name, d) : { lastTime: undefined, clubTip: undefined }
-  const missingParts = [missing.wind && 'wind', missing.elevation && 'slope', missing.temperature && 'temperature'].filter(Boolean) as string[]
-
-  const lieNote = lieTip(lie)
-  const lieNotes = [lieNote, stanceTip(ball.stance), lie && lieCost && lieCost.factor < 1 ? lieFactorWords(lie, lieCost) : undefined].filter((t): t is string => Boolean(t))
-  let why = ''
-  if (!loc.fix) why = 'Waiting for GPS.'
-  else if (!good) why = 'GPS is weak, so the caddy is holding off until your position is sure.'
-  else if (farAway) why = "You're not on this hole yet. The caddy picks a club once you're within reach of the green."
-  else if (course.unplaced) why = "This course isn't on the map yet, so there are no yardages or club picks. Your score still counts."
-  else if (!middle && !target) why = 'Map this green on the Hole tab, or tap a target, and the caddy will pick a club.'
-  else if (advice) {
-    const tips: string[] = []
-    if (plan) tips.push(planSentence(plan, units, spot))
-    if (plan?.warning) tips.push(plan.warning)
-    if (!plan && aim && advice.kind !== 'putt' && advice.kind !== 'pitch' && advice.kind !== 'driver') {
-      const why = [tip.aimYards && tip.reason ? tip.reason.replace(/^You miss/, 'you miss') : '', wAim ? 'the crosswind' : ''].filter(Boolean)
-      tips.push(`${aim}${why.length ? ` (${why.join(', plus ')})` : ''}.`)
-    }
-    if (picked && chosen && advice.club && advice.kind !== 'putt')
-      tips.push(`Your pick, the ${chosen.name}, carries ${d(chosen.carry)}. The caddy's call was the ${advice.club.name}.`)
-    else if (lie === 'recovery' || (lie === 'greensideBunker' && advice.kind === 'pitch')) tips.push(`Use your ${advice.club?.name}.`)
-    else if (advice.kind === 'putt') tips.push("You're right by the green. Putt if it's smooth, chip if there's fringe in the way.")
-    else if (advice.kind === 'pitch') tips.push(`A soft pitch with your ${advice.club?.name}.`)
-    else if (steadier) tips.unshift(`Your ${steadier.club.name} over the ${steadier.instead.name}: ${steadier.why}`)
-    else if (switched) tips.unshift(switched.why)
-    else if (advice.kind === 'layup' && lie && lieNote) {
-      if (!plan) tips.push(`It's ${d(yards ?? 0)} to ${where}. Move it up with your ${advice.club?.name} and go from there.`)
-    }
-    else if (advice.kind === 'layup') tips.push(`It's ${d(yards ?? 0)} to ${where}, more than your longest club. Lay up with your ${advice.club?.name} to a spot you like.`)
-    else if (advice.kind === 'driver' && plan) {
-      if (plan.warning) tips.push('Or tap the map for a lay-up spot.')
-    }
-    else if (advice.kind === 'driver')
-      tips.push(
-        learned.teeMiss
-          ? `Driver off the tee. You miss ${learned.teeMiss} more than ${learned.teeMiss === 'right' ? 'left' : 'right'} off the tee, so aim down the ${learned.teeMiss === 'right' ? 'left' : 'right'} side.`
-          : 'Driver off the tee. Tap the map to see a club for a lay-up spot instead.',
-      )
-    else if (advice.kind === 'between' && advice.alternative)
-      tips.push(
-        clubUp
-          ? clubUpReason === 'uphill'
-            ? `Between your ${advice.alternative.name} and ${advice.club?.name}. Uphill, take the ${advice.club?.name}.`
-            : clubUpReason === 'wind'
-            ? `Between your ${advice.alternative.name} and ${advice.club?.name}. Into the wind, take the ${advice.club?.name} and swing easy.`
-            : `Between your ${advice.alternative.name} and ${advice.club?.name}. You come up short more than long, so take the ${advice.club?.name}.`
-          : `Between your ${advice.club?.name} and ${advice.alternative.name}. ${advice.club?.name} is closer.`,
-      )
-    else tips.push(`Your ${advice.club?.name} carries ${d(advice.club?.carry ?? 0)}.`)
-    tips.unshift(...lieNotes)
-    if (clubInWind) {
-      const c = clubInWind
-      tips.push(`${c.carries < c.club.carry ? 'Into' : 'With'} this wind your ${c.club.name} carries about ${d(c.carries)}, not ${d(c.club.carry)}.`)
-    }
-    if (showPl?.gustPlaysLike) tips.push(`In the gusts it plays up to ${d(showPl.gustPlaysLike)}: keep it low and wait for a lull.`)
-    if (showPl?.strongWind) tips.push('Strong wind: these numbers are rough. Take at least one more club and hit it low.')
-    if (fromLog.clubTip && advice.kind !== 'putt') tips.push(`From your Caddy Log: ${fromLog.clubTip}`)
-    why = tips.join(' ')
-  }
+  const call = shotCall({ data, view, course, round, caddy, target, hasFix: Boolean(loc.fix), quality: loc.quality })
+  const { yardsRounded, showPl, pickYards, myStats, odds, plan, fromLog, lieNote, missingParts, why } = call
+  const persona = data.settings.persona
+  const said = manner(persona, 'call', `${view.idx}:${chosen?.name ?? ''}`)
 
   const settingsOff = !data.settings.useWind && !data.settings.useElevation && !data.settings.useTemperature
 
@@ -231,9 +147,10 @@ function CaddyView({ view, course, onCourses, onPlan }: {
           </div>
         </div>
         {why && <p className="body">{why}</p>}
+        {!call.waiting && persona && <p className="caddy-says">{said.after ?? said.before}</p>}
         {advice && good && !farAway && pickYards !== undefined && (
           <SpeakButton
-            text={`${chosen?.name ?? advice.label}. ${showPl ? `Plays like ${d(pickYards)}` : `${d(yardsRounded ?? pickYards)} ${target ? 'to your target' : `to the ${spot}`}`}. ${why}`}
+text={inStyle(persona, 'call', `${chosen?.name ?? advice.label}. ${showPl ? `Plays like ${d(pickYards)}` : `${d(yardsRounded ?? pickYards)} ${target ? 'to your target' : `to the ${spot}`}`}. ${why}`, `${view.idx}:${chosen?.name ?? ''}`)}
             label="Read the call"
           />
         )}
@@ -258,6 +175,8 @@ function CaddyView({ view, course, onCourses, onPlan }: {
         </div>
       )}
       {good && !farAway && middle && <LieRows ball={ball} setLie={setLie} />}
+      <button className="btn-tinted" onClick={() => setAsking(true)}><MicIcon size={18} /> Ask or Tell Your Caddy</button>
+      {asking && round && <AskSheet round={round} course={course} view={view} caddy={caddy} onClose={() => setAsking(false)} />}
       <div className="link-row">
         <button className="text-btn plan-link" onClick={() => setCoach(true)}>Pre-Shot Routine <ChevronRight size={14} /></button>
         <button className="text-btn plan-link" onClick={onPlan}>Game Plan for every hole <ChevronRight size={14} /></button>

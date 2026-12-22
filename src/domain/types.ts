@@ -167,6 +167,8 @@ export interface Club {
 
 export type Units = 'yards' | 'meters'
 export type Appearance = 'auto' | 'light' | 'dark'
+/** How the caddy talks. The advice and the numbers are the same in every one. */
+export type Persona = 'supportive' | 'analytical' | 'tour' | 'buddy'
 
 export interface Settings {
   units: Units
@@ -182,6 +184,8 @@ export interface Settings {
   zoomGreen: boolean
   /** Mental-game tips during a round. All when not set. */
   coachTips?: 'few' | 'off'
+  /** How the caddy talks. Plain when not set. */
+  persona?: Persona
   /** How hard the practice targets are. Normal when not set. */
   practiceLevel?: 'easier' | 'harder'
   /** The distance you like to have left into a green, in yards. Worked out from your clubs when not set. */

@@ -1,8 +1,9 @@
 import { Fragment, useMemo, useState } from 'react'
 import { roundsAt } from '../data/playedCourses'
-import type { Course, Settings } from '../domain/types'
+import type { Course, Persona, Settings } from '../domain/types'
 import { clubStats } from '../domain/learning'
 import { favoriteDistance } from '../domain/favorite'
+import { PERSONAS } from '../domain/persona'
 import { displayYards } from './format'
 import { courseSections } from '../state/courseLibrary'
 import { holeMapStatus, mapStatusLabel, mappedHoleCount } from '../state/maps'
@@ -219,6 +220,21 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
         course's location to about 1 km. Ground heights come from the US Geological Survey, which is sent
         the tees, greens and targets it looks up and, for slope, where you're standing to about 10 m. Your
         own spots are never saved.
+      </p>
+
+      <span className="group-label">Caddy style</span>
+      <div className="group">
+        <label className="row-item">
+          <span>Personality</span>
+          <select value={data.settings.persona ?? ''} onChange={(e) => setSettings({ persona: (e.target.value || undefined) as Persona | undefined })}>
+            <option value="">Plain</option>
+            {PERSONAS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="footnote">
+        {PERSONAS.find(([v]) => v === data.settings.persona)?.[2] ?? 'Just the advice, with nothing added.'} The clubs, the
+        numbers and the reasons are the same in every style.
       </p>
 
       <span className="group-label">Mental game</span>

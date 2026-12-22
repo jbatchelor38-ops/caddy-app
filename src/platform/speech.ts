@@ -14,6 +14,8 @@ export type SpeechSpeed = 'slow' | 'normal' | 'fast'
 export interface VoicePrefs {
   voiceURI?: string
   speed: SpeechSpeed
+  /** Read the answer aloud when the question was spoken. Off until you turn it on. */
+  answers?: boolean
 }
 
 /** A touch under 1 sounds calmer, like a caddy talking, not a phone reading. */
@@ -28,6 +30,7 @@ export function readVoicePrefs(): VoicePrefs {
     return {
       voiceURI: typeof v.voiceURI === 'string' ? v.voiceURI : undefined,
       speed: v.speed === 'slow' || v.speed === 'fast' ? v.speed : 'normal',
+      ...(v.answers === true ? { answers: true } : {}),
     }
   } catch {
     return { speed: 'normal' }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { isGoodNews, roundTip } from '../domain/mental'
+import { manner } from '../domain/persona'
 import type { Hole, Round } from '../domain/types'
 import { caddyContext } from '../state/caddyContext'
 import { useStore } from '../state/store'
@@ -32,6 +33,7 @@ export function ResetCard({ round, holes, idx, compact }: { round: Round; holes:
     })
   }, [round.scores, round.goal, round.quiet, holes, idx, level, data.settings.coachTips])
   if (!tip || (dismissed.has(key) && !coach)) return null
+  const say = manner(data.settings.persona, isGoodNews(tip) ? 'good' : 'trouble', `${key}:${tip.title}`)
   const close = () => {
     dismissed.add(key)
     setTick((t) => t + 1)
@@ -40,7 +42,7 @@ export function ResetCard({ round, holes, idx, compact }: { round: Round; holes:
     <>
       <div className={compact ? 'reset-card compact' : 'reset-card card'} role="note" aria-label={tip.title}>
         <div className="reset-text">
-          <b>{tip.title}.</b> {compact ? tip.goal : `${tip.text} ${tip.goal}`}
+          <b>{tip.title}.</b> {compact ? tip.goal : [say.before, tip.text, tip.goal, say.after].filter(Boolean).join(' ')}
         </div>
         <div className="reset-actions">
           {!isGoodNews(tip) && <button className="btn-small" onClick={() => setCoach(true)}>Breathe</button>}
