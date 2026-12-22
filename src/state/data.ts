@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   useElevation: true,
   useTemperature: true,
   landingArea: true,
+  zoomGreen: true,
   appearance: 'auto',
 }
 
@@ -350,6 +351,12 @@ function cleanGoal(v: unknown): RoundGoal | undefined {
   return kind && { kind, target: Math.round(v.target) }
 }
 
+function cleanPins(v: unknown): Record<number, LngLat> | undefined {
+  if (!isObj(v)) return undefined
+  const kept = Object.entries(v).filter(([k, p]) => /^\d{1,2}$/.test(k) && isLngLat(p))
+  return kept.length ? (Object.fromEntries(kept) as Record<number, LngLat>) : undefined
+}
+
 function validClub(c: unknown): c is Club {
   return isObj(c) && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.carry === 'number'
 }
@@ -409,7 +416,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
     d.rounds = placed
       .slice(0, MAX_ROUNDS)
       .map((r) => {
-        const { group, original, editedAt, card, goal, quiet, ...rest } = r
+        const { group, original, editedAt, card, goal, quiet, pins, ...rest } = r
         const out: Round = {
           ...rest,
           current: typeof r.current === 'number' ? r.current : 0,
@@ -424,6 +431,8 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
         const aim = cleanGoal(goal)
         if (aim) out.goal = aim
         if (quiet === true) out.quiet = true
+        const flags = cleanPins(pins)
+        if (flags) out.pins = flags
         const kept = cleanCard(card)
         if (kept) out.card = kept
         const o = cleanOriginal(original)
@@ -468,6 +477,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
       useTemperature: s.useTemperature !== false,
       // Added with dark mode: older saves follow the phone.
       landingArea: s.landingArea !== false,
+      zoomGreen: s.zoomGreen !== false,
       appearance: s.appearance === 'light' || s.appearance === 'dark' ? s.appearance : 'auto',
     }
     if (inRange(s.approachYards, 40, 200)) d.settings.approachYards = Math.round(s.approachYards)

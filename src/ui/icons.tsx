@@ -12,8 +12,8 @@ const base = {
   'aria-hidden': true,
 }
 
-export const FlagIcon = () => (
-  <svg {...base}><path d="M6 21V3" /><path d="M6 4h11l-2.5 4L17 12H6" fill="currentColor" /></svg>
+export const FlagIcon = ({ size = 24 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}><path d="M6 21V3" /><path d="M6 4h11l-2.5 4L17 12H6" fill="currentColor" /></svg>
 )
 export const SparkleIcon = ({ size = 24 }: { size?: number }) => (
   <svg {...base} width={size} height={size}>
@@ -80,4 +80,8 @@ export const TabsIcon = ({ size = 20 }: { size?: number }) => (
 )
 export const StarIcon = ({ size = 18, filled = false }: { size?: number; filled?: boolean }) => (
   <svg {...base} width={size} height={size}><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill={filled ? 'currentColor' : 'none'} /></svg>
+)
+/** Points the way the wind is blowing on screen: 0 is up. */
+export const WindArrow = ({ deg, size = 16 }: { deg: number; size?: number }) => (
+  <svg {...base} width={size} height={size} strokeWidth={2.5} style={{ transform: `rotate(${Math.round(deg)}deg)` }}><path d="M12 20V4" /><path d="M6 10l6-6 6 6" /></svg>
 )

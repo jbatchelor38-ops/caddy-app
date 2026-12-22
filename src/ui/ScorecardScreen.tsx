@@ -145,7 +145,9 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
         />
       )}
 
+      <div className={isActive && course ? 'two-col' : 'one-col'}>
       {isActive && course && <CurrentHole round={shown} course={course} />}
+      <div className="col">
       {isActive && course && <GoalRows round={shown} course={course} />}
 
       {!isActive && shown.goal && reached?.holesLeft === 0 && <p className="footnote">Your goal was {goalName(shown.goal)}. {goalLine(reached)}</p>}
@@ -172,6 +174,8 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
         <div><span>Greens</span><b>{all.girChances ? `${all.greensInReg}/${all.girChances}` : '–'}</b></div>
         <div><span>Up &amp; down</span><b>{upDown.chances ? `${upDown.made}/${upDown.chances}` : '–'}</b></div>
         <div><span>Penalties</span><b>{all.penalties || '–'}</b></div>
+      </div>
+      </div>
       </div>
 
       {!isActive && shown.finishedAt && (

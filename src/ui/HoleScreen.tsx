@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Course, GreenPoints, Hazard, HazardKind, Hole, HoleScore, LngLat, Round, RoundGoal } from '../domain/types'
 import { HAZARD_NAMES } from '../domain/strategy'
 import { displayDistance, greenMiddle, greenSpot, yardsBetween } from '../geo/geo'
@@ -15,7 +15,7 @@ import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { courseSections, usualCourse } from '../state/courseLibrary'
 import { planWords, unitShort } from './format'
-import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
+import { ChevronLeft, ChevronRight, CloseIcon, FlagIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
 import { newPlayer } from '../state/log'
@@ -26,12 +26,24 @@ import { MapView } from './MapView'
 import { ResetCard } from './ResetCard'
 import { LearnMore } from './LearnMore'
 import { GoalPicker } from './Goal'
+import { useNow } from './useNow'
 import { LiePill } from './LiePicker'
+import { GreenPanel } from './GreenPanel'
+import { ConditionsPill, SidePanel } from './SidePanel'
+import { clampPin, readGreen } from '../domain/green'
+import { atNextTee, scoreHint } from '../domain/quickScore'
+import { bearingBetween, trueMiddle } from '../geo/geo'
+import { pendingShot } from '../state/game'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
-type TapMode = 'target' | 'practice' | 'hazard' | EditPoint
+type TapMode = 'target' | 'pin' | 'practice' | 'hazard' | EditPoint
 
 const screenAwake = createScreenAwake()
+
+const PANEL_PREF = 'caddy-side-panel'
+/** Zooms to the green inside this many yards, and back out past the second one, so it doesn't flap at the line. */
+const ZOOM_IN_YARDS = 60
+const ZOOM_OUT_YARDS = 80
 
 export function HoleScreen({ onAskCaddy, onCourses, onCard, onMenuClose }: {
   onAskCaddy: () => void
@@ -182,7 +194,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   onMenuClose?: () => void
 }) {
   const { data, update } = useStore()
-  const { loc, target, setTarget } = useLive()
+  const { loc, target, setTarget, weather } = useLive()
   const { fix, quality, error, denied, retry, practice, setPractice } = loc
   const units = data.settings.units
   const view = holeView(round, course)
@@ -199,6 +211,35 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const [screenOn, setScreenOn] = useState(true)
   const [logOpen, setLogOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  // Unfolded: the shot's details in a column beside the map. Remembered, and off until you open it.
+  const [panel, setPanel] = useState(() => {
+    try {
+      return localStorage.getItem(PANEL_PREF) === '1'
+    } catch {
+      return false
+    }
+  })
+  const togglePanel = () => {
+    setPanel(!panel)
+    try {
+      localStorage.setItem(PANEL_PREF, panel ? '0' : '1')
+    } catch {
+      // Private browsing: it just won't be remembered.
+    }
+  }
+  // The pills and the side panel sit against the hole card, however tall large text makes it.
+  const holeEl = useRef<HTMLDivElement>(null)
+  const barEl = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!barEl.current || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => holeEl.current?.style.setProperty('--bar-h', `${barEl.current?.offsetHeight ?? 120}px`))
+    ro.observe(barEl.current)
+    return () => ro.disconnect()
+  }, [])
+  const [mapMoved, setMapMoved] = useState(false)
+  const [refit, setRefit] = useState(0)
+  const [closeIn, setCloseIn] = useState(false)
+  const [stayed, setStayed] = useState<number>()
 
   // A target belongs to one hole: drop it when the hole changes.
   if (shownHole !== idx) {
@@ -207,6 +248,8 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     setTarget(undefined)
     setUndo(undefined)
     setDraft(undefined)
+    setCloseIn(false)
+    if (mode === 'pin') setMode('target')
   }
 
   useEffect(() => {
@@ -219,10 +262,16 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const player = fix?.position
   const middle = greenMiddle(hole.green)
   const dist = (p?: LngLat) => (player && p ? displayDistance(player, p, units) : undefined)
-  const { advice, farAway, playsLike, plan, landing, hazards, chosen, picked, onTee, ball, setLie } = useCaddy(view)
+  const caddy = useCaddy(view)
+  const { advice, farAway, playsLike, plan, landing, hazards, chosen, picked, onTee, ball, setLie } = caddy
   const noteShot = shotForNote(data, round, idx + 1)
-  const nearGreenNow = Boolean(player && middle && yardsBetween(player, middle) < 40)
+  const toMiddle = player && middle ? yardsBetween(player, middle) : undefined
+  // A shot still being tracked in comes first: the score waits until it's finished, or you're on the green.
+  const tracking = Boolean(pendingShot(data, round, idx + 1))
+  const nearGreenNow = toMiddle !== undefined && toMiddle < (tracking ? 12 : 40)
   const score = useScoreOpen(round, idx, nearGreenNow)
+  const near = data.settings.zoomGreen && trusted && !farAway && toMiddle !== undefined && toMiddle < (closeIn ? ZOOM_OUT_YARDS : ZOOM_IN_YARDS)
+  if (near !== closeIn && (trusted || !data.settings.zoomGreen)) setCloseIn(near)
   const scoreChip = <ScoreChip round={round} holes={holes} idx={idx} open={score.open} onToggle={score.toggle} strokesOnly={course.parsUnchecked} />
   const tracker = useShotTracker({
     round,
@@ -259,6 +308,37 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const u = unitShort(units)
   const cardYards = hole.yards?.[round.tee]
 
+  // Green View: the map closes in on the green and the pin can be moved.
+  const greenView = mode === 'pin' && !editing
+  const pin = round.pins?.[idx]
+  const greenRead = trueMiddle(hole.green) ? readGreen((!farAway && player) || hole.tee || middle!, hole.green, hole.hazards, pin) : undefined
+  const setPin = (p: LngLat | undefined) => {
+    const at = p && clampPin(hole.green, p)
+    update((d) => {
+      const latest = d.rounds.find((r) => r.id === round.id) ?? round
+      const { [idx]: _old, ...others } = latest.pins ?? {}
+      const pins = at ? { ...others, [idx]: at } : others
+      const { pins: _pins, ...rest } = latest
+      return withRound(d, Object.keys(pins).length ? { ...rest, pins } : rest)
+    })
+  }
+  const openGreen = () => {
+    setMode('pin')
+    onMenuClose?.()
+  }
+  // What the shots you tracked here add up to, offered until you score the hole.
+  const hint = scoreHint(hole, round.scores[idx] ?? {}, data.shots.filter((s) => s.roundId === round.id && s.source === 'app' && s.hole === idx + 1))
+  const nextTee = trusted && !fix?.simulated && !tracking && stayed !== idx && atNextTee(player, hole, holes[idx + 1])
+  const now = useNow()
+  const conditions = {
+    weather,
+    off: !data.settings.useWind,
+    mapBearing: hole.tee && middle ? bearingBetween(hole.tee, middle) : 0,
+    gps: trusted && fix && !fix.simulated ? { good: true, within: fix.accuracy / 0.9144 } : undefined,
+    ageMin: weather ? Math.max(0, Math.round((now - weather.at) / 60_000)) : 0,
+    units,
+  }
+
   const setHole = (h: Hole) => {
     setUndo(hole)
     update((d) => {
@@ -277,7 +357,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     if (kind === 'tee') setHole({ ...mine, tee: p })
     else setHole({ ...mine, green: { ...hole.green, [kind]: p } as GreenPoints })
   }
-  const go = (i: number) => update((d) => withRound(d, { ...round, current: i }))
+  const go = (i: number) => update((d) => withRound(d, { ...(d.rounds.find((r) => r.id === round.id) ?? round), current: i }))
   // Score this hole right from the map, without switching to the Card tab.
   const setScore = (sc: HoleScore) =>
     update((d) => {
@@ -302,6 +382,8 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
       setMode('target')
     } else if (mode === 'target') {
       setTarget(p)
+    } else if (mode === 'pin') {
+      setPin(p)
     } else if (mode === 'hazard') {
       hazardPoint(p)
     } else {
@@ -322,7 +404,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     : null
 
   return (
-    <div className="hole">
+    <div className="hole" ref={holeEl}>
       <div className="map-wrap">
         {course.unplaced ? <div className="no-map" aria-hidden="true" /> : <MapView
           holeKey={`${course.id}-${nineIdx}-${hole.number}`}
@@ -333,11 +415,17 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           // Off the course, the map plays the hole from the tee, not from miles away.
           player={farAway ? undefined : player}
           playerStale={!trusted}
-          target={target}
-          aim={!editing && plan && !farAway && plan.exact && (plan.kind === 'tee' || Math.abs(plan.shift) >= 3) ? plan.at : undefined}
-          landing={!editing && data.settings.landingArea && landing ? { ring: landing.ring, own: landing.area.source === 'yours' } : undefined}
-          // Hazards are drawn only while mapping: the caddy calls them out instead.
-          hazards={editing ? hole.hazards : undefined}
+          target={greenView ? undefined : target}
+          pin={editing ? undefined : greenView ? greenRead?.pin : pin}
+          onPin={setPin}
+          focus={greenView ? 'green' : !editing && closeIn ? 'approach' : 'hole'}
+          refit={refit}
+          panel={panel}
+          onMoved={setMapMoved}
+          aim={greenView ? greenRead?.safe : !editing && plan && !farAway && plan.exact && (plan.kind === 'tee' || Math.abs(plan.shift) >= 3) ? plan.at : undefined}
+          landing={!editing && !greenView && data.settings.landingArea && landing ? { ring: landing.ring, own: landing.area.source === 'yours' } : undefined}
+          // Hazards are drawn only while mapping and in Green View: the caddy calls them out instead.
+          hazards={editing || greenView ? hole.hazards : undefined}
           flash={flash}
           draftHazard={draft && editing && mode === 'hazard' ? { id: 'draft', kind: hazardKind, a: draft } : undefined}
           imagery={data.settings.imagery}
@@ -347,7 +435,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           onTap={onTap}
         />}
 
-        <header className="hole-bar glass">
+        <header className="hole-bar glass" ref={barEl}>
           <div className="hole-row">
           <button className="nav" disabled={idx === 0} onClick={() => go(idx - 1)} aria-label="Previous hole"><ChevronLeft /></button>
           <div className="hole-title">
@@ -360,12 +448,21 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           </div>
           {showYards && (
             // Distance to the middle, big, with the front and back under it.
-            <div className={trusted ? 'hole-dist' : 'hole-dist stale'} role="group" aria-label={`Distances to the green, in ${units}`}>
-              <b aria-label={`${spot === 'middle' ? 'Middle' : spot === 'front' ? 'Front' : 'Back'} ${dist(middle) ?? 'unknown'}`}>{dist(middle) ?? '–'}</b>
-              {spot !== 'middle' ? <span aria-hidden="true">to {spot} only</span> : <span aria-label={`Front ${dist(hole.green.front) ?? 'unknown'}, back ${dist(hole.green.back) ?? 'unknown'}`}>
-                <span aria-hidden="true"><i>F</i>{dist(hole.green.front) ?? '–'} · <i>B</i>{dist(hole.green.back) ?? '–'}</span>
-              </span>}
-            </div>
+            <button
+              type="button"
+              className={trusted ? 'hole-dist' : 'hole-dist stale'}
+              disabled={!greenRead}
+              onClick={() => (greenView ? setMode('target') : openGreen())}
+              aria-label={`${spot === 'middle' ? 'Middle' : spot === 'front' ? 'Front' : 'Back'} ${dist(middle) ?? 'unknown'}${spot === 'middle' ? `, front ${dist(hole.green.front) ?? 'unknown'}, back ${dist(hole.green.back) ?? 'unknown'}` : ' only'}${pin ? `, pin ${dist(pin) ?? 'unknown'}` : ''}, in ${units}.${greenRead ? ` ${greenView ? 'Close' : 'Open'} Green View` : ''}`}
+            >
+              <b>{dist(middle) ?? '–'}</b>
+              {spot !== 'middle' ? <span>to {spot} only</span> : (
+                <span>
+                  <i>F</i>{dist(hole.green.front) ?? '–'} · <i>B</i>{dist(hole.green.back) ?? '–'}
+                  <span className="pin-dist"><FlagIcon size={13} />{pin ? dist(pin) ?? '–' : ''}</span>
+                </span>
+              )}
+            </button>
           )}
           <button className="nav" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
           </div>
@@ -407,8 +504,23 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           )}
         </header>
 
-        <div className="status">
-          {!editing && tracker.status}
+        {panel && !editing && !greenView && mapped && (
+          <SidePanel caddy={caddy} view={view} player={player} info={conditions} onCaddy={onAskCaddy} />
+        )}
+
+        <div className={panel && !editing && !greenView && mapped ? 'status beside' : 'status'}>
+          {!editing && mapped && !(denied && !practice) && <ConditionsPill info={conditions} open={panel} onToggle={greenView ? undefined : togglePanel} />}
+          {!editing && !greenView && tracker.status}
+          {!editing && nextTee && (
+            <div className="track-pill glass" role="status">
+              <span>At Hole {idx + 2}’s tee?{round.scores[idx]?.strokes ? '' : ` Hole ${idx + 1} has no score.`}</span>
+              <button className="text-btn strong" onClick={() => go(idx + 1)}>Go to Hole {idx + 2}</button>
+              <button className="circle" aria-label={`Stay on Hole ${idx + 1}`} onClick={() => setStayed(idx)}><CloseIcon size={14} /></button>
+            </div>
+          )}
+          {mapMoved && !editing && (
+            <button className="pill" onClick={() => setRefit(refit + 1)}>{greenView ? 'Fit Green' : 'Fit Hole'}</button>
+          )}
           {practice && (
             <button className="pill warn" onClick={() => setPractice(null)}>Practice spot · tap for GPS</button>
           )}
@@ -425,7 +537,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
             </span>
           )}
           {data.settings.keepScreenOn && !screenOn && <span className="pill">Screen may sleep</span>}
-          {target && !editing && (
+          {target && !editing && !greenView && (
             <button className="pill" onClick={() => setTarget(undefined)}>Clear target <CloseIcon size={12} /></button>
           )}
         </div>
@@ -503,6 +615,14 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
                 setDraft(undefined)
               }}
             />
+          ) : greenView && greenRead ? (
+            <GreenPanel
+              read={greenRead}
+              toPin={player && trusted && !farAway ? yardsBetween(player, greenRead.pin) : undefined}
+              units={units}
+              onReset={() => setPin(undefined)}
+              onDone={() => setMode('target')}
+            />
           ) : (
             <>
               <ResetCard round={round} holes={holes} idx={idx} compact />
@@ -513,6 +633,8 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
                   score={round.scores[idx] ?? {}}
                   onChange={setScore}
                   onCard={onCard}
+                  onNext={idx < holes.length - 1 ? () => go(idx + 1) : undefined}
+                  hint={hint}
                   more={<GroupScores round={round} idx={idx} hole={hole} holes={holes} compact />}
                 />
               )}

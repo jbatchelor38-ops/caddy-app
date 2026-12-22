@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { progressLabel, toParLabel, totals } from '../domain/scoring'
+import { tap } from '../platform/haptics'
+import type { ScoreHint } from '../domain/quickScore'
 import type { Hole, HoleScore, Round } from '../domain/types'
 import { ChevronRight } from './icons'
 import { ScoreEntry } from './ScoreEntry'
@@ -24,6 +26,7 @@ const writePref = (open: boolean) => {
 /**
  * Whether the score steppers are showing. They open by themselves on the
  * green when the hole isn't scored, unless you closed them on this hole.
+ * `nearGreen` stays false while a shot is still being tracked in.
  */
 export function useScoreOpen(round: Round, idx: number, nearGreen: boolean) {
   const [pref, setPref] = useState(readPref)
@@ -70,22 +73,49 @@ export function ScoreChip({ round, holes, idx, open, onToggle, strokesOnly }: {
   )
 }
 
-/** The score steppers for this hole, the rest of the stats, and the full card. */
-export function ScorePanel({ hole, idx, score, onChange, onCard, more }: {
+/** "2 tracked shots + 2 putts": where a filled-in score comes from. */
+function hintWords(h: ScoreHint, score: HoleScore): string | undefined {
+  const shots = `${h.shots} tracked shot${h.shots === 1 ? '' : 's'}`
+  const fairway = h.fairway && !score.fairway ? (h.fairway === 'hit' ? 'fairway hit' : `tee shot ${h.fairway}`) : ''
+  if (score.strokes !== undefined) return undefined
+  if (h.strokes === undefined) return `${shots} to the green. Add your putts and your score fills in.`
+  const parts = [shots, `${score.putts} putt${score.putts === 1 ? '' : 's'}`, score.penalties ? `${score.penalties} penalt${score.penalties === 1 ? 'y' : 'ies'}` : ''].filter(Boolean)
+  return `From ${parts.join(' + ')}${fairway ? `, ${fairway}` : ''}. Saving keeps it, or change it first.`
+}
+
+/** The score steppers for this hole, the rest of the stats, and Save & Next Hole. */
+export function ScorePanel({ hole, idx, score, onChange, onCard, onNext, more, hint }: {
   hole: Hole
   idx: number
   score: HoleScore
   onChange: (s: HoleScore) => void
   onCard: () => void
+  /** Moves to the next hole. Missing on the last one. */
+  onNext?: () => void
+  hint?: ScoreHint
   more?: ReactNode
 }) {
+  const words = hint && hintWords(hint, score)
+  const strokes = score.strokes ?? hint?.strokes
+  const save = () => {
+    // The number and the fairway on screen, now that you've said so.
+    if (score.strokes === undefined && hint?.strokes !== undefined)
+      onChange({ ...score, strokes: hint.strokes, ...(hint.fairway && !score.fairway ? { fairway: hint.fairway } : {}) })
+    tap(14)
+    if (onNext) onNext()
+    else onCard()
+  }
   return (
     <div className="score-panel">
-      <ScoreEntry key={idx} hole={hole} score={score} onChange={onChange} compact more={more} />
-      <button type="button" className="row-link" onClick={onCard}>
-        <span>Full Scorecard</span>
-        <ChevronRight size={16} />
-      </button>
+      <ScoreEntry key={idx} hole={hole} score={score} onChange={onChange} compact more={more} hint={hint} />
+      {words && <p className="score-hint" role="status">{words}</p>}
+      <div className="score-done">
+        <button type="button" className="text-btn" onClick={onCard}>Full Card</button>
+        <button type="button" className="btn-tinted" disabled={strokes === undefined} onClick={save}>
+          {onNext ? 'Save & Next Hole' : 'Save & See Card'}
+          <ChevronRight size={16} />
+        </button>
+      </div>
     </div>
   )
 }

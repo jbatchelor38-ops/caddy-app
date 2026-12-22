@@ -1,3 +1,4 @@
+import type { ShotPlan } from '../domain/strategy'
 import type { LngLat, Units } from '../domain/types'
 import { metersBetween } from '../geo/geo'
 export const unitShort = (u: Units) => (u === 'yards' ? 'yd' : 'm')
@@ -32,3 +33,29 @@ export function planWords(
 
 /** Over or under par with a true minus sign: +4, E, −1. */
 export const signedPar = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `\u2212${-n}`)
+
+/** Yards in the user's units, rounded. */
+export function inUnits(yards: number, units: Units) {
+  return units === 'yards' ? Math.round(yards) : Math.round(yards * 0.9144)
+}
+
+/** "Aim 6 yd left of the middle: your 7 Iron misses right, water right of the green." */
+export function planSentence(plan: ShotPlan, units: Units, spot: 'middle' | 'front' | 'back'): string {
+  const why = plan.reasons.length ? `: ${plan.reasons.join(', ')}` : ''
+  const n = Math.abs(plan.shift)
+  const side = plan.shift > 0 ? 'right' : 'left'
+  const d = (y: number) => `${inUnits(y, units)} ${unitShort(units)}`
+  const amount = `${d(n)} ${side}`
+  if (plan.kind === 'approach') {
+    if (n < 3) return `Aim at the ${spot} of the green${why}.`
+    if (n >= 12) return `Aim at the ${side} edge of the green${why}.`
+    return `Aim ${amount} of the ${spot}${why}.`
+  }
+  const lands = `Your ${plan.club} lands about ${d(plan.yards)} from you`
+  // It may be a dogleg: say which side, not a spot on the straight line.
+  if (!plan.exact) return n < 3 ? `${lands}.` : `Favor the ${side} side${why}. ${lands}.`
+  const leaves = plan.leaves !== undefined ? `, leaving about ${d(plan.leaves)}` : ''
+  const ref = plan.toFairway ? 'your fairway target' : 'the line to the green'
+  if (n < 3) return `${lands}${leaves}. Aim at ${plan.toFairway ? 'your fairway target' : 'the green'}${why}.`
+  return `${lands}${leaves}. Aim ${amount} of ${ref}${why}.`
+}

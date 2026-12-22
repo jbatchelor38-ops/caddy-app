@@ -1378,3 +1378,71 @@ p.hole-sub.no-yards { padding: 8px 4px 6px; font-size: 0.8235rem; line-height: 1
   background: rgba(0, 0, 0, 0.62); color: #ffd60a; padding: 1px 8px; border-radius: 9px;
   font-weight: 600; font-size: 0.7059rem; pointer-events: none; white-space: nowrap;
 }
+
+/* ---------- Release 6: on the course, and the unfolded screen ---------- */
+
+/* Two columns on the unfolded screen. Everywhere else these wrappers vanish, so phones keep one plain column. */
+.two-col, .one-col, .two-col > .col, .one-col > .col { display: contents; }
+@media (orientation: landscape) and (min-width: 800px) {
+  .page:has(> .two-col) { max-width: 1080px; padding-right: calc(16px + env(safe-area-inset-right)); }
+  .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .two-col > .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+}
+
+/* Wind and GPS, always on the map. */
+.cond { gap: 8px; font-variant-numeric: tabular-nums; }
+.cond .gps { display: inline-flex; align-items: center; gap: 5px; }
+.gps-dot { width: 7px; height: 7px; border-radius: 4px; background: #30d158; }
+.cond-open { display: none; min-height: 44px; border-radius: 22px; padding: 5px 14px; }
+.cond-open:active { opacity: 0.7; }
+.side-panel { display: none; }
+/* The panel needs the unfolded screen: room for a full column above the hole card. */
+@media (orientation: landscape) and (min-width: 800px) and (min-height: 540px) {
+  .cond-plain { display: none; }
+  .cond-open { display: inline-flex; }
+  .side-panel {
+    position: absolute; z-index: 5; left: var(--dock-left); width: var(--card-w);
+    top: calc(12px + env(safe-area-inset-top)); bottom: calc(var(--dock-bottom) + var(--bar-h, 120px) + 12px);
+    border-radius: 26px; background: var(--glass-strong); padding: 12px; overflow-y: auto; overscroll-behavior: contain;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .side-panel > * { flex-shrink: 0; }
+  .side-panel .group { background: var(--fill-light); }
+  .status.beside { left: calc(var(--dock-left) + var(--card-w) + 12px); }
+}
+.side-value { text-align: right; font-size: 0.8824rem; color: var(--label); }
+.side-plan { margin: 0; padding: 0 4px; font-size: 0.9412rem; line-height: 1.35; }
+
+/* The big yardage opens Green View. */
+button.hole-dist { background: none; border: 0; font: inherit; color: inherit; min-height: 44px; padding: 0 2px; text-align: right; }
+button.hole-dist:active:not(:disabled) { opacity: 0.6; }
+.pin-dist { display: inline-flex; align-items: center; gap: 1px; margin-left: 6px; color: var(--green-text); vertical-align: -2px; }
+
+/* Green View */
+.marker-pin {
+  width: 44px; height: 52px; border: 0; border-radius: 0; box-shadow: none; cursor: grab; touch-action: none;
+  background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 52'%3E%3Cellipse cx='22' cy='49' rx='6' ry='2.5' fill='%23000' fill-opacity='.45'/%3E%3Cpath d='M22 49V8' stroke='%23000' stroke-opacity='.55' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M22 49V8' stroke='%23fff' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M22 7l17 7-17 8z' fill='%23ff3b30' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.green-panel { display: flex; flex-direction: column; gap: 8px; padding: 6px 10px 4px; }
+.green-top { display: flex; align-items: center; gap: 16px; }
+.green-num { font-family: var(--rounded); font-size: min(2.5882rem, 60px); line-height: 1; font-variant-numeric: tabular-nums; }
+.green-where { flex: 1; min-width: 0; }
+.green-advice { font-size: 0.9412rem; line-height: 1.35; }
+.safe-dot { display: inline-block; width: 13px; height: 13px; border-radius: 7px; border: 3px solid #ffd60a; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); margin-right: 7px; vertical-align: -2px; }
+
+/* Quick scoring: a value the tracked shots suggest is gold, with a question mark, until you keep it. */
+.stepper .val.hinted, .segmented button.hinted { color: var(--on-gold); background: var(--gold-tint); border-radius: 14px; outline: 1.5px dashed currentColor; outline-offset: -2px; }
+.score-hint { margin: 0; padding: 0 4px; font-size: 0.8235rem; line-height: 1.35; color: var(--secondary); }
+.score-done { display: flex; align-items: center; gap: 12px; }
+.score-done .text-btn { flex: none; padding: 0 8px; }
+.score-done .btn-tinted { flex: 1; min-height: 46px; }
+/* Pills you can tap are full-size targets. */
+button.pill { min-height: 44px; border-radius: 22px; padding: 5px 14px; }
+@media (orientation: portrait), (max-width: 599px) {
+  .status { top: calc(18px + var(--bar-h, 118px) + env(safe-area-inset-top)); }
+}
+@media (orientation: landscape) and (min-width: 800px) {
+  .two-col .stats { grid-template-columns: repeat(auto-fit, minmax(min(3.6rem, 33%), 1fr)); row-gap: 8px; }
+}
+.one-way { margin: 0; padding: 12px 16px; font-size: 0.8824rem; line-height: 1.4; color: var(--secondary); }
+.one-way b { color: var(--label); }

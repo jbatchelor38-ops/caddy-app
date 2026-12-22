@@ -4,6 +4,7 @@ import { tap } from '../platform/haptics'
 import { missedGreen } from '../domain/scoring'
 import { ChevronDown, ChevronUp } from './icons'
 import { FIRST_PUTT_BUCKETS } from '../domain/strokesGained'
+import type { ScoreHint } from '../domain/quickScore'
 import type { FairwayResult, GreenResult, Hole, HoleScore } from '../domain/types'
 
 /**
@@ -11,7 +12,7 @@ import type { FairwayResult, GreenResult, Hole, HoleScore } from '../domain/type
  * putts in one slim row with `extra` beside them, and the rest one tap away,
  * so the map stays in view.
  */
-export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreContent }: {
+export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreContent, hint }: {
   hole: Hole
   score: HoleScore
   onChange: (s: HoleScore) => void
@@ -19,6 +20,8 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
   extra?: ReactNode
   /** Shown with the rest of the stats (on the map, once More Stats is open). */
   more?: ReactNode
+  /** What your tracked shots say, shown differently until you confirm it. */
+  hint?: ScoreHint
 }) {
   const fw: [FairwayResult, string][] = [['left', 'Left'], ['hit', 'Fairway'], ['right', 'Right']]
   const gr: [GreenResult, string, string][] = [['short', 'Short', 'Short of the green'], ['hit', 'GIR', 'Green in regulation'], ['long', 'Long', 'Long of the green']]
@@ -28,6 +31,7 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
     <Stepper
       label="Score"
       value={score.strokes}
+      hint={hint?.strokes}
       start={hole.par}
       min={1}
       stacked={compact}
@@ -65,6 +69,7 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
                 key={f}
                 type="button"
                 aria-pressed={score.fairway === f}
+                className={!score.fairway && hint?.fairway === f ? 'hinted' : undefined}
                 onClick={() => onChange({ ...score, fairway: score.fairway === f ? undefined : f })}
               >{name}</button>
             ))}
@@ -156,6 +161,8 @@ export function Stepper(props: {
   hideLabel?: boolean
   /** Put the label small under the number, for a slim row. */
   stacked?: boolean
+  /** A likely value, drawn as a question until it's tapped. */
+  hint?: number
   onChange: (v: number | undefined) => void
 }) {
   const v = props.value
@@ -165,12 +172,14 @@ export function Stepper(props: {
     if (n !== v) tap()
     props.onChange(n)
   }
+  const hint = v === undefined ? props.hint : undefined
+  const start = hint ?? props.start
   const down = () => {
-    if (v === undefined) set(clamp(props.start - 1))
+    if (v === undefined) set(clamp(start - 1))
     else if (v <= props.min) set(undefined)
     else set(v - 1)
   }
-  const up = () => set(clamp(v === undefined ? props.start + 1 : v + 1))
+  const up = () => set(clamp(v === undefined ? start + 1 : v + 1))
   return (
     <div className={props.stacked ? 'stepper stacked' : 'stepper'}>
       {!props.stacked && <span className={props.hideLabel ? 'visually-hidden' : 'label'}>{props.label}</span>}
@@ -178,11 +187,11 @@ export function Stepper(props: {
         <button type="button" className="round-btn" aria-label={`Less ${props.label}`} onClick={down}>−</button>
         <button
           type="button"
-          className={v === undefined ? 'val empty' : 'val'}
-          aria-label={v === undefined ? `${props.label} not entered, tap for ${props.start}` : `${props.label} ${v}`}
-          onClick={() => v === undefined && props.onChange(clamp(props.start))}
+          className={hint !== undefined ? 'val hinted' : v === undefined ? 'val empty' : 'val'}
+          aria-label={hint !== undefined ? `${props.label}, probably ${hint}, tap to keep it` : v === undefined ? `${props.label} not entered, tap for ${start}` : `${props.label} ${v}`}
+          onClick={() => v === undefined && props.onChange(clamp(start))}
         >
-          {v ?? '–'}
+          {v ?? (hint !== undefined ? `${hint}?` : '–')}
           {props.stacked && <span className="label" aria-hidden="true">{props.label}</span>}
         </button>
         <button type="button" className="round-btn" aria-label={`More ${props.label}`} onClick={up}>+</button>

@@ -11,7 +11,7 @@ import { favoriteDistance } from '../domain/favorite'
 import { landingArea, landingRing } from '../domain/landing'
 import { shotOptions } from '../domain/options'
 import type { Look, ShotOption } from '../domain/options'
-import { clubsForLie, lieDoubt } from '../domain/lie'
+import { clubsHere, lieDoubt } from '../domain/lie'
 import { countedHistory } from './imported'
 import { caddyAdvice, holeView } from './round'
 import { useStore } from './store'
@@ -144,13 +144,15 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   const plannable = Boolean(ready && !target && kind && kind !== 'putt' && kind !== 'pitch' && first.lie !== 'recovery')
   const greenInReach = kind !== 'driver' && kind !== 'layup'
 
+  const suited = clubsHere(data.bag, first.lie, first.onTee)
+
   /** Where to aim with this club, why, and where it will probably finish. */
   const look = (club: Club, approach: boolean): Look | undefined => {
     if (!ready || !plannable) return undefined
     const mine = odds.get(club.id)
     const doubt = lieDoubt(first.lie) ?? (mine && isRisky(mine) ? riskWords(mine, club.name) : undefined)
     const stats = statsForClub(learned.stats, club)
-    const common = { from: ready.player, green: ready.middle, club, bag: data.bag, prefer: favorite.yards, fmt }
+    const common = { from: ready.player, green: ready.middle, club, bag: suited, prefer: favorite.yards, fmt }
     if (approach) {
       const now = today(club, ready.middle, true)
       const pl = first.playsLike
@@ -192,7 +194,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
           pick: first.advice.club,
           approach: greenInReach,
           toGreen: yardsBetween(ready.player, ready.middle),
-          bag: clubsForLie(data.bag, first.lie),
+          bag: suited,
           look,
           par3Tee: first.onTee && view.hole.par === 3,
           onTee: first.onTee,
@@ -241,7 +243,8 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
       const now = today(chosen, target, false)
       area = landingArea({ club: chosen, stats: statsForClub(learned.stats, chosen), help: now.help - (first.inReach ? (first.playsLike?.elevation ?? 0) : 0), drift: -now.windAim, lieFactor: factor })
     }
-    if (area) landing = { area, ring: landingRing(area, player, aimAt) }
+    // Too close for a full swing with this club: a part swing's finish isn't known, so none is drawn.
+    if (area && chosen.carry <= yardsBetween(player, aimAt) * 1.25) landing = { area, ring: landingRing(area, player, aimAt) }
   }
   const choose = (id: string) => setPick(id === result.advice?.club?.id ? undefined : { clubId: id, key: pickKey })
 
