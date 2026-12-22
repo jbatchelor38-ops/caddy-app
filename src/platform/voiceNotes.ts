@@ -25,7 +25,7 @@ export async function removeRecording(id: string): Promise<void> {
 export const MAX_SECONDS = 30
 
 // Speech-to-words, where the browser has it (Safari and Chrome call it webkitSpeechRecognition).
-interface Recognizer {
+export interface Recognizer {
   lang: string
   continuous: boolean
   interimResults: boolean
@@ -37,7 +37,7 @@ interface Recognizer {
   abort(): void
 }
 type RecognizerClass = new () => Recognizer
-const recognizerClass = (): RecognizerClass | undefined => {
+export const recognizerClass = (): RecognizerClass | undefined => {
   const w = globalThis as unknown as { SpeechRecognition?: RecognizerClass; webkitSpeechRecognition?: RecognizerClass }
   return w.SpeechRecognition ?? w.webkitSpeechRecognition
 }

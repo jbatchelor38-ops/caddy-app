@@ -15,7 +15,7 @@ import { clubsHere, lieDoubt } from '../domain/lie'
 import { countedHistory } from './imported'
 import { caddyAdvice, holeView } from './round'
 import { useStore } from './store'
-import { isRisky, lieFactor, realWorld, riskWords, steadierClub } from '../domain/profile'
+import { isRisky, lieFactor, lieFactorWords, realWorld, riskWords, steadierClub } from '../domain/profile'
 import { ballKey, ballSpot, relie } from './ball'
 
 /**
@@ -91,7 +91,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
 
   const lieCost = useMemo(() => lieFactor(data.shots, learned.stats, ball.lie), [data.shots, learned, ball.lie])
 
-  const first = caddyAdvice(data, view, player, loc.quality, target, {
+  const conditions = {
     weather,
     fromFt,
     toFt,
@@ -99,8 +99,15 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     uphill: ball.stance === 'up' && !troubleLongAhead,
     lie: ball.lie,
     lieFactor: lieCost?.factor,
-    steadier: (club, choices) => steadierClub(club, choices, data.shots, learned.stats),
-  })
+    steadier: (club: Club, choices: Club[]) => steadierClub(club, choices, data.shots, learned.stats),
+  }
+  const first = caddyAdvice(data, view, player, loc.quality, target, conditions)
+  /** The same spot and weather from another lie, for "what if I'm in the rough?" */
+  const ifLie = (lie: BallLie) => {
+    const cost = lieFactor(data.shots, learned.stats, lie)
+    const { advice } = caddyAdvice(data, view, player, loc.quality, target, { ...conditions, uphill: false, lie, lieFactor: cost?.factor })
+    return { advice, cost: cost && cost.factor < 1 ? lieFactorWords(lie, cost) : undefined }
+  }
 
   // Trouble ahead, with what it takes to reach and clear it today.
   const ready = here && !first.farAway ? here : undefined
@@ -222,9 +229,9 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   const pickKey = `${data.activeRoundId ?? ''}:${view.idx}:${result.advice?.club?.id ?? ''}`
   const clubs = data.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => a.carry - b.carry)
   const pickIdx = result.advice?.club ? clubs.findIndex((c) => c.id === result.advice!.club!.id) : -1
-  // Plus any club from the ways to play it.
+  // Plus any club from the ways to play it, and one you asked for by name.
   const near = pickIdx >= 0 ? clubs.slice(Math.max(0, pickIdx - 1), pickIdx + 2) : []
-  const choices: Club[] = clubs.filter((c) => near.includes(c) || options.some((o) => o.club.id === c.id))
+  const choices: Club[] = clubs.filter((c) => near.includes(c) || options.some((o) => o.club.id === c.id) || (pick?.key === pickKey && pick.clubId === c.id))
   const mine = pick?.key === pickKey ? choices.find((c) => c.id === pick.clubId) : undefined
   const chosen = mine ?? result.advice?.club
   const chosenOption = options.find((o) => o.club.id === chosen?.id)
@@ -255,7 +262,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     setBall(lie || stance ? { lie, stance, key: ballKey(round, view.idx), setAt: Date.now(), at: player } : undefined)
   }
 
-  return { ...result, ball, setLie, lieCost, learned, hazards, options, option: chosenOption, shown, switched, favorite, landing, choices, chosen, picked: Boolean(mine), choose, plan: shown?.plan }
+  return { ...result, ball, setLie, lieCost, learned, hazards, options, option: chosenOption, shown, switched, favorite, landing, choices, chosen, picked: Boolean(mine), choose, plan: shown?.plan, ifLie, suited: suited.filter((c) => c.enabled && c.carry > 0).map((c) => ({ name: c.name, carry: c.carry * factor })) }
 }
 
 /** Looks up every tee and green on the round's holes, a few at a time, so they're ready offline. Returns how many heights are known. */

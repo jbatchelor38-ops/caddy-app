@@ -131,3 +131,18 @@ export function progressLabel(holes: Hole[], scores: HoleScore[], finished: bool
   const missing = last + 1 - played
   return `thru ${last + 1}${missing ? ` · ${missing} missing` : ''}`
 }
+
+/**
+ * Keeps the extra answers in step with the score and putts. After a missed
+ * green, a chip-in (no putts) is an up and down and two or more putts isn't,
+ * so only a one-putt needs asking.
+ */
+export function tidyScore(s: HoleScore, hole: Hole, prev: HoleScore): HoleScore {
+  const out = { ...s }
+  if (!out.putts) delete out.firstPutt
+  if (!missedGreen(hole, out)) delete out.upDown
+  else if (out.putts === 0) out.upDown = true
+  else if ((out.putts ?? 0) >= 2) out.upDown = false
+  else if (prev.putts !== 1 || !missedGreen(hole, prev)) delete out.upDown
+  return out
+}

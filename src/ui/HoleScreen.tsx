@@ -15,13 +15,14 @@ import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { courseSections, usualCourse } from '../state/courseLibrary'
 import { planWords, unitShort } from './format'
-import { ChevronLeft, ChevronRight, CloseIcon, FlagIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
+import { ChevronLeft, ChevronRight, CloseIcon, FlagIcon, MicIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
 import { newPlayer } from '../state/log'
 import { useShotTracker } from './ShotTracker'
 import { ScoreChip, ScorePanel, useScoreOpen } from './ScoreBar'
 import { VoiceNoteSheet } from './VoiceNote'
+import { AskSheet } from './AskSheet'
 import { MapView } from './MapView'
 import { ResetCard } from './ResetCard'
 import { LearnMore } from './LearnMore'
@@ -211,6 +212,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const [screenOn, setScreenOn] = useState(true)
   const [logOpen, setLogOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  const [asking, setAsking] = useState(false)
   // Unfolded: the shot's details in a column beside the map. Remembered, and off until you open it.
   const [panel, setPanel] = useState(() => {
     try {
@@ -545,6 +547,14 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
         {/* On a mapped hole these tuck behind the menu button (upright phone): rarely needed mid-round. */}
         {!course.unplaced && <div className={mapped && !editing && mode !== 'practice' ? 'tools tuck' : 'tools'}>
           <button
+            className="glass circle"
+            onClick={() => {
+              setAsking(true)
+              onMenuClose?.()
+            }}
+            aria-label="Ask or tell your caddy"
+          ><MicIcon /></button>
+          <button
             className={mode === 'practice' ? 'glass circle on' : 'glass circle'}
             onClick={() => {
               setMode(mode === 'practice' ? 'target' : 'practice')
@@ -652,6 +662,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
               )}
             </>
           )}
+          {asking && <AskSheet round={round} course={course} view={view} caddy={caddy} onClose={() => setAsking(false)} />}
           {voiceOpen && (
             <VoiceNoteSheet
               round={round}

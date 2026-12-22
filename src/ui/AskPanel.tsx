@@ -1,0 +1,211 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { inStyle, manner } from '../domain/persona'
+import { readTold } from '../domain/spoken'
+import { tap } from '../platform/haptics'
+import { listen } from '../platform/listen'
+import type { Listening, ListenTrouble } from '../platform/listen'
+import { readVoicePrefs, speak, stopSpeaking } from '../platform/speech'
+import { recognizerClass } from '../platform/voiceNotes'
+import { localBrain, suggestedQuestions } from '../state/ask'
+import type { CaddyAnswer } from '../state/ask'
+import type { LiveHole } from '../state/askLive'
+import type { CaddyContext } from '../state/caddyContext'
+import { useStore } from '../state/store'
+import { CloseIcon, MicIcon } from './icons'
+import { SpeakButton } from './Speak'
+
+type Entry = CaddyAnswer & { id: number }
+/** A long answer shows this many lines until you ask for more. */
+const LINES_SHOWN = 4
+// Kept while the app is open, so a look at another tab doesn't lose the answer.
+// Only for the hole it was asked on: yardages from another one would mislead.
+let kept: { id: string; chat: Entry[] } = { id: '', chat: [] }
+let nextId = 1
+
+const KEYBOARD = 'Tap the box and use the microphone key on your keyboard, or type it.'
+const TROUBLE: Record<ListenTrouble, string> = {
+  denied: `The microphone is off for this app. ${KEYBOARD}`,
+  unavailable: `Your iPhone isn\u2019t letting this app listen. ${KEYBOARD}`,
+  silent: `I didn\u2019t hear anything. Try again, or tap the box and use the microphone key on your keyboard.`,
+  network: `Listening needs a signal right now. You can type it instead.`,
+}
+
+/**
+ * Ask by typing, by voice or by tapping a suggestion. `onTell` gets first
+ * look at what you said, for scores, clubs, lies and notes, and says so when
+ * it took it; `children` is where its card goes, under the answers.
+ */
+export function AskPanel({ id, ctx, live, onTell, children }: {
+  /** What the answers belong to: "home", or a hole of a round. */
+  id: string
+  ctx: CaddyContext
+  live?: LiveHole
+  /** Returns what to say back when it wasn't a question. */
+  onTell?: (text: string) => string | undefined
+  children?: ReactNode
+}) {
+  const { data } = useStore()
+  const persona = data.settings.persona
+  const suggestions = useMemo(() => suggestedQuestions(data, live), [data, live])
+  const [chat, setChatState] = useState<Entry[]>(kept.id === id ? kept.chat : [])
+  const setChat = (f: (c: Entry[]) => Entry[]) => setChatState((c) => {
+    const next = f(c)
+    kept = { id, chat: next }
+    return next
+  })
+  const input = useRef<HTMLInputElement>(null)
+  const last = useRef<HTMLDivElement>(null)
+  const [text, setText] = useState('')
+  const [heard, setHeard] = useState<string>()
+  const [trouble, setTrouble] = useState<string>()
+  const ear = useRef<Listening | undefined>(undefined)
+  useEffect(() => () => ear.current?.cancel(), [])
+  // Earlier answers fold to two lines, and a long list shows its first few, until tapped open.
+  const [open, setOpen] = useState<Set<number>>(() => new Set())
+  const toggle = (n: number) => setOpen((o) => {
+    const next = new Set(o)
+    if (next.has(n)) next.delete(n)
+    else next.add(n)
+    return next
+  })
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current) last.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    asked.current = false
+  }, [chat])
+
+  const send = async (words: string, spoken = false) => {
+    const question = words.trim()
+    if (!question) return
+    setText('')
+    setTrouble(undefined)
+    const aloud = (t: string) => spoken && readVoicePrefs().answers && speak(t)
+    // Put the keyboard away so the answer isn't hidden behind it.
+    input.current?.blur()
+    const told = onTell?.(question)
+    if (told !== undefined) {
+      aloud(told)
+      return
+    }
+    let a: CaddyAnswer
+    try {
+      a = !onTell && readTold(question, { bag: data.bag })?.kind === 'score'
+        ? { question, text: 'There\u2019s no round going, so there\u2019s no card to put that on. Start one on the Play tab and tell me again.' }
+        : await localBrain(question, data, ctx, live)
+    } catch {
+      a = { question, text: 'I couldn\u2019t answer that one. Try one of the suggestions.' }
+    }
+    asked.current = true
+    // Keep the last few: it's a quick look-up, not a saved conversation.
+    setChat((c) => [...c, { ...a, id: nextId++ }].slice(-5))
+    aloud(out(a))
+  }
+  const out = (a: CaddyAnswer) => inStyle(persona, a.unsure ? 'unsure' : 'answer', [a.text, ...(a.lines ?? [])].join(' '), a.question)
+
+  const talk = () => {
+    if (ear.current) return ear.current.stop()
+    setTrouble(undefined)
+    // Listening while the phone is talking hears the phone, or nothing at all.
+    stopSpeaking()
+    setHeard('')
+    tap(12)
+    const over = () => {
+      ear.current = undefined
+      setHeard(undefined)
+    }
+    ear.current = listen({
+      words: setHeard,
+      done: (t) => {
+        over()
+        tap()
+        void send(t, true)
+      },
+      trouble: (why) => {
+        over()
+        setTrouble(TROUBLE[why])
+      },
+    })
+  }
+
+  // The box stays put while the rest scrolls, so bring the reason out from behind it.
+  const why = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (trouble) why.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [trouble])
+
+  const latest = chat[chat.length - 1]
+  const listening = heard !== undefined
+  return (
+    <>
+      <div className="visually-hidden" role="status">{latest ? out(latest) : ''}</div>
+      {chat.map((a, i) => {
+        const latestOne = i === chat.length - 1
+        const shown = open.has(a.id)
+        const folded = !latestOne && !shown
+        const lines = a.lines ?? []
+        const cut = latestOne && !shown && lines.length > LINES_SHOWN + 1 ? lines.slice(0, LINES_SHOWN) : lines
+        const says = manner(persona, a.unsure ? 'unsure' : 'answer', a.question).before
+        return (
+          <div key={a.id} className={folded ? 'card ask-answer folded' : 'card ask-answer'} ref={latestOne ? last : undefined}>
+            <span className="ask-q">{a.question}</span>
+            {latestOne && says && <p className="caddy-says">{says}</p>}
+            <p className="ask-text">{a.text}</p>
+            {!folded && cut.length > 0 && (
+              <ul className="ask-lines">
+                {cut.map((l) => <li key={l}>{l}</li>)}
+              </ul>
+            )}
+            {(folded || cut.length < lines.length || (shown && !latestOne)) && (
+              <button className="text-btn more-btn" aria-expanded={!folded && cut.length === lines.length} onClick={() => toggle(a.id)}>
+                {folded ? 'Show more' : cut.length < lines.length ? `Show ${lines.length - cut.length} more` : 'Show less'}
+              </button>
+            )}
+            {latestOne && !a.unsure && <SpeakButton text={out(a)} label="Read it out" />}
+            {latestOne && a.follow && a.follow.length > 0 && (
+              <div className="chips">
+                {a.follow.map((f) => <button key={f} className="chip" onClick={() => void send(f)}>{f}</button>)}
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {children}
+      {trouble && <p ref={why} className="ask-trouble" role="alert">{trouble}</p>}
+      <form
+        className={listening ? 'ask-box listening' : 'ask-box'}
+        onSubmit={(e) => {
+          e.preventDefault()
+          void send(text)
+        }}
+      >
+        {listening ? (
+          <>
+            <span className="ask-heard" role="status">{heard || 'Listening\u2026'}</span>
+            <button type="button" className="ask-mic cancel" aria-label="Stop listening" onClick={() => { ear.current?.cancel(); ear.current = undefined; setHeard(undefined) }}><CloseIcon size={16} /></button>
+            <button type="button" className="btn-small" onClick={talk}>Done</button>
+          </>
+        ) : (
+          <>
+            <label className="ask-field">
+              <input
+                ref={input}
+                aria-label={live ? 'Ask a question, or tell the caddy a score, club, lie or note' : 'Ask about your game'}
+                placeholder={live ? 'Ask, or tell me' : 'Ask about your game'}
+                value={text}
+                enterKeyHint="send"
+                maxLength={200}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </label>
+            {recognizerClass() && <button type="button" className="ask-mic" aria-label="Talk to your caddy" onClick={talk}><MicIcon size={20} /></button>}
+            <button className="btn-small" type="submit" disabled={!text.trim()}>{live ? 'Send' : 'Ask'}</button>
+          </>
+        )}
+      </form>
+      <div className={chat.length ? 'chips scroller' : 'chips'}>
+        {suggestions.map((s) => <button key={s} className="chip" onClick={() => void send(s)}>{s}</button>)}
+      </div>
+    </>
+  )
+}

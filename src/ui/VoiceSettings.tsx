@@ -10,11 +10,11 @@ export function VoiceSettings() {
   const [prefs, setPrefs] = useState<VoicePrefs>(readVoicePrefs)
   if (!synth()) return null
   const current = chooseVoice(voices, prefs.voiceURI)
-  const change = (p: Partial<VoicePrefs>) => {
+  const change = (p: Partial<VoicePrefs>, sample = true) => {
     const next = { ...prefs, ...p }
     setPrefs(next)
     saveVoicePrefs(next)
-    speak(SAMPLE, { prefs: next })
+    if (sample) speak(SAMPLE, { prefs: next })
   }
   return (
     <>
@@ -47,6 +47,12 @@ export function VoiceSettings() {
             ))}
           </div>
         </div>
+        <label className="row-item">
+          <span>Answer aloud when I talk</span>
+          <span className="switch">
+            <input type="checkbox" checked={Boolean(prefs.answers)} onChange={(e) => change({ answers: e.target.checked || undefined }, false)} />
+          </span>
+        </label>
         <div className="row-item">
           <span>Hear a sample</span>
           <span style={{ display: 'flex', gap: 20 }}>
