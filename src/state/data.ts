@@ -420,7 +420,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
     d.rounds = placed
       .slice(0, MAX_ROUNDS)
       .map((r) => {
-        const { group, original, editedAt, card, goal, quiet, pins, ...rest } = r
+        const { group, original, editedAt, card, goal, quiet, tournament, pins, ...rest } = r
         const out: Round = {
           ...rest,
           current: typeof r.current === 'number' ? r.current : 0,
@@ -435,6 +435,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
         const aim = cleanGoal(goal)
         if (aim) out.goal = aim
         if (quiet === true) out.quiet = true
+        if (tournament === true) out.tournament = true
         const flags = cleanPins(pins)
         if (flags) out.pins = flags
         const kept = cleanCard(card)
@@ -485,6 +486,8 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
       appearance: s.appearance === 'light' || s.appearance === 'dark' ? s.appearance : 'auto',
     }
     if (s.coachTips === 'few' || s.coachTips === 'off') d.settings.coachTips = s.coachTips
+    if (s.batterySaver === true) d.settings.batterySaver = true
+    if (s.setupDone === true) d.settings.setupDone = true
     if (isPersona(s.persona)) d.settings.persona = s.persona
     if (s.practiceLevel === 'easier' || s.practiceLevel === 'harder') d.settings.practiceLevel = s.practiceLevel
     if (inRange(s.approachYards, 40, 200)) d.settings.approachYards = Math.round(s.approachYards)

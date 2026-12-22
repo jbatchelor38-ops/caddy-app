@@ -93,6 +93,14 @@ export async function saveCourseMaps(course: Course, onProgress?: (done: number,
   return { saved, total: urls.length }
 }
 
+/** How many of this course's photos are on the phone right now. */
+export async function countSavedTiles(course: Course): Promise<{ saved: number; total: number }> {
+  const urls = tileUrls(courseBounds(course))
+  if (typeof caches === 'undefined' || urls.length > MAX_TILES) return { saved: 0, total: urls.length }
+  const kept = new Set((await (await caches.open(OFFLINE_CACHE)).keys()).map((r) => r.url.split('?')[0]))
+  return { saved: urls.filter((u) => kept.has(u)).length, total: urls.length }
+}
+
 const SAVED_KEY = 'caddy-offline-saved'
 type SavedInfo = { at: number; saved: number; total: number }
 

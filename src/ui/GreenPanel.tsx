@@ -4,7 +4,9 @@ import type { Units } from '../domain/types'
 import { displayYards, inUnits } from './format'
 
 /** Green View: how far the pin is, where it sits, and where to land it. */
-export function GreenPanel({ read, toPin, units, onReset, onDone }: {
+export function GreenPanel({ rules, read, toPin, units, onReset, onDone }: {
+  /** Tournament Mode: where the pin is, and nothing about where to land it. */
+  rules?: boolean
   read: GreenRead
   /** Yards from you to the pin; missing without a sure position. */
   toPin?: number
@@ -31,7 +33,7 @@ export function GreenPanel({ read, toPin, units, onReset, onDone }: {
           )}
         </div>
       </div>
-      <p className="green-advice"><i className="safe-dot" aria-hidden="true" />{read.advice}</p>
+      {!rules && <p className="green-advice"><i className="safe-dot" aria-hidden="true" />{read.advice}</p>}
       {read.trouble.length > 0 && (
         <p className="hazard-line">
           {read.trouble.map((t) => (
@@ -39,7 +41,7 @@ export function GreenPanel({ read, toPin, units, onReset, onDone }: {
           ))}
         </p>
       )}
-      <p className="footnote">Tap the green or drag the flag to move the pin. The gold ring is a rule of thumb, and it doesn’t read putts.</p>
+      <p className="footnote">Tap the green or drag the flag to move the pin.{rules ? '' : ' The gold ring is a rule of thumb, and it doesn’t read putts.'}</p>
       <div className="btn-row">
         <button type="button" className="btn-tinted" disabled={!read.moved} onClick={onReset}>Reset Pin</button>
         <button type="button" className="btn-filled" onClick={onDone}>Done</button>

@@ -18,7 +18,7 @@ interface Draft {
 }
 
 /** Adding a course: found on the map, typed in, or from a file someone shared. */
-export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (id: string, checkOsm: boolean) => void }) {
+export function AddCourse({ onBack, onAdded, from = 'Courses' }: { from?: string; onBack: () => void; onAdded: (id: string, checkOsm: boolean) => void }) {
   const { data, update } = useStore()
   const addMaps = useAddMaps()
   const [draft, setDraft] = useState<Draft>()
@@ -120,7 +120,7 @@ export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (i
   return (
     <div className="page">
       <header className="page-head">
-        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Courses</button></div>
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> {from}</button></div>
         <h1 className="large-title">Add a Course</h1>
       </header>
       <PlaceSearch label="Find" nearby tag={(p) => { const mine = yours(p); return mine && (p.unnamed ? `${mine.name}, in your courses` : 'In your courses') }} onPick={pick} />

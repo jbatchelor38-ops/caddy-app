@@ -27,6 +27,7 @@ import { RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
 import { FillInDetails } from './RoundDetails'
 import { UndoCard } from './UndoCard'
+import { TournamentRow } from './Tournament'
 
 export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; onCourses?: () => void } = {}) {
   const { data, update } = useStore()
@@ -126,6 +127,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
         </div>
         <div className="head-row">
           <div className="chips">
+            {shown.tournament && <span className={isActive ? 'chip on' : 'chip'}>Tournament{isActive ? ' Mode' : ''}</span>}
             {isActive && shown.quiet ? (
               <span className="chip">Score hidden</span>
             ) : all.holesPlayed ? (
@@ -155,6 +157,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
       {isActive && course && <CurrentHole round={shown} course={course} />}
       <div className="col">
       {isActive && course && <GoalRows round={shown} course={course} />}
+      {isActive && <TournamentRow round={shown} />}
 
       {!isActive && shown.goal && reached?.holesLeft === 0 && <p className="footnote">Your goal was {goalName(shown.goal)}. {goalLine(reached)}</p>}
 

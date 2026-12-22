@@ -89,7 +89,18 @@ https://jbatchelor38-ops.github.io/caddy-app/ (Settings > Pages > Source must be
 - `src/data/` the Star Hill scorecard and the OpenStreetMap importer.
 - `src/ui/` screens.
 
+## Tournament Mode
+
+`domain/tournament.ts` lists what a round marked `tournament` turns off (Rule 4.3a: club picks, lines
+of play, slope, tips from today's round) and what stays on. `state/useCaddy.ts` strips the advice at
+the source, so a new screen that reads from it can't show any. The app never says it's legal for a
+competition, because a committee can ban distance devices altogether.
+
 ## Data sources
+
+Before a public or paid release, three of these need settling: Esri World Imagery needs an ArcGIS
+license or key; Open-Meteo's free service is for non-commercial use only; and Nominatim allows one
+search a second across everyone using the app.
 
 - Satellite photos: Esri World Imagery (default) or USGS imagery (public domain,
   US only). Esri's terms call for an ArcGIS account key for production use; to
