@@ -17,6 +17,8 @@ export type ListenTrouble = 'denied' | 'unavailable' | 'silent' | 'network'
 const QUIET_MS = 8000
 /** You've stopped talking. */
 const PAUSE_MS = 1800
+/** The same, on the second go: you've waited long enough. */
+const AGAIN_MS = 5000
 const MOST_MS = 30_000
 /** Not a sound by now, on a phone that has listened before: try once more, quietly. */
 const DEAF_MS = 4000
@@ -137,7 +139,7 @@ export function listen(on: { /** It can hear you now. */ ready?: () => void; wor
     }
     mine.start()
     on.ready?.()
-    wait(QUIET_MS)
+    wait(retried ? AGAIN_MS : QUIET_MS)
     if (used && !retried) deaf = setTimeout(() => { if (!sound) again() }, DEAF_MS)
     used = true
   }
