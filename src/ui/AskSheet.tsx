@@ -110,8 +110,8 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
         ) : <LearnMore short="Ask about the shot, or tell me what happened.">
           Try &ldquo;I made a five with two putts and missed the fairway right&rdquo;, &ldquo;Use my 7 iron&rdquo;,
           &ldquo;I&rsquo;m in the deep rough&rdquo; or &ldquo;Note: wind was swirling&rdquo;. You check it before anything is
-          saved. Your iPhone turns speech into words, which may use Apple&rsquo;s servers. If the microphone button
-          doesn&rsquo;t work, the one on your keyboard does the same job.
+          saved. Your iPhone turns speech into words, which may use Apple&rsquo;s servers. iPhones only let the microphone
+          button listen about once every two minutes. In between, it opens your keyboard, and the microphone key there does the same job.
         </LearnMore>}
       </div>
     </div>,

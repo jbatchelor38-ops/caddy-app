@@ -3,13 +3,14 @@ import { defaultBag } from '../domain/bag'
 import { readTold, stitch } from '../domain/spoken'
 
 /**
- * An iPhone on iOS 27, as reported in WebKit bug 321436: once a session is cut
- * off, or the phone hasn't spoken since the last one, the next hears nothing.
+ * An iPhone on iOS 27, as in WebKit bug 321436: once the microphone has
+ * been used, the next hears nothing until it has rested.
  */
 let made: Phone[] = []
 let spoken = 0
 let cut = false
-let quietSince = false
+let phone = true
+let endedAt = -Infinity
 class Phone {
   onresult: ((e: unknown) => void) | null = null
   onerror: ((e: unknown) => void) | null = null
@@ -20,13 +21,12 @@ class Phone {
   start() {
     if (made.some((m) => m !== this && m.started)) throw new Error('still running')
     this.started = true
-    this.deaf = cut || quietSince
-    quietSince = true
+    this.deaf = cut || (phone && Date.now() - endedAt < 100_000)
   }
   stop() { if (this.started) cut = true; setTimeout(() => this.finish(), 30) }
   abort() { throw new Error('never abort') }
   /** It ends by itself, a moment after you stop talking. */
-  finish() { if (!this.started) return; this.started = false; this.onend?.() }
+  finish() { if (!this.started) return; this.started = false; endedAt = Date.now(); this.onend?.() }
   hear(t: string) { if (!this.deaf && this.started) this.onresult?.({ results: [[{ transcript: t }]] }) }
   say(t: string) { this.hear(t); setTimeout(() => this.finish(), 2500) }
 }
@@ -41,52 +41,54 @@ const setUp = async (agent = 'iPhone') => {
 beforeEach(() => {
   made = []
   spoken = 0
-  cut = quietSince = false
+  cut = false
+  phone = true
+  endedAt = -Infinity
   const kept = new Map<string, string>()
   vi.useFakeTimers()
   vi.resetModules()
   vi.stubGlobal('sessionStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) })
   vi.stubGlobal('webkitSpeechRecognition', Phone)
   vi.stubGlobal('SpeechSynthesisUtterance', class { onend?: () => void; volume = 1 })
-  vi.stubGlobal('window', { speechSynthesis: { getVoices: () => [], speak: (u: { onend?: () => void }) => { spoken++; quietSince = false; setTimeout(() => u.onend?.(), 1300) }, cancel() {} } })
+  vi.stubGlobal('window', { speechSynthesis: { getVoices: () => [], speak: (u: { onend?: () => void }) => { spoken++; setTimeout(() => u.onend?.(), 1300) }, cancel() {} } })
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 const last = () => made[made.length - 1]
 const run = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
 describe('the microphone, over and over', () => {
-  it('hears you every time, and never cuts a session off', async () => {
-    const { go } = await setUp()
+  it('hears you hole after hole, and sends you to the keyboard in between', async () => {
+    const { go, listeningRests } = await setUp()
     for (const words of ['five with two putts', 'how far to the middle', 'use my 7 iron', 'a four']) {
+      expect(listeningRests()).toBe(false)
       const on = go()
-      // Tapped again soon after: the last session may still be finishing.
-      await run(3000)
       expect(on.ready).toHaveBeenCalledTimes(1)
       last().say(words)
       await run(1900)
       expect(on.done.mock.calls).toEqual([[words]])
-      expect(on.trouble).not.toHaveBeenCalled()
+      expect(listeningRests()).toBe(true)
+      await run(8 * 60_000)
     }
     expect(cut).toBe(false)
-    expect(spoken).toBe(3)
+    // It never talks out loud on the course.
+    expect(spoken).toBe(0)
   })
-  it('speaks first after a reload too, which doesn\u2019t clear the bug', async () => {
+  it('remembers to rest after a reload, which doesn\u2019t clear the bug', async () => {
     const one = await setUp()
     one.go()
     last().say('a five')
     await run(4000)
     vi.resetModules()
-    const on = (await setUp()).go()
-    expect(spoken).toBe(1)
-    await run(2000)
-    last().say('a four')
-    await run(1900)
-    expect(on.done).toHaveBeenCalledWith('a four')
+    const two = await setUp()
+    expect(two.listeningRests()).toBe(true)
+    await run(121_000)
+    expect(two.listeningRests()).toBe(false)
   })
   it('carries on with the same session after a quick Cancel', async () => {
-    const { go } = await setUp()
+    const { go, listeningRests } = await setUp()
     go().ear?.cancel()
     await run(1000)
+    expect(listeningRests()).toBe(false)
     const on = go()
     expect(made.length).toBe(1)
     last().say('a five')
@@ -105,7 +107,7 @@ describe('the microphone, over and over', () => {
     expect(on.words).not.toHaveBeenCalled()
     expect(on.done).not.toHaveBeenCalled()
   })
-  it('hands over to the keyboard for a minute when the phone goes deaf, with no on and off', async () => {
+  it('hands over to the keyboard for a while when the phone goes deaf, with no on and off', async () => {
     const { go, listeningRests } = await setUp()
     cut = true
     const on = go()
@@ -114,31 +116,21 @@ describe('the microphone, over and over', () => {
     expect(made.length).toBe(1)
     expect(last().started).toBe(false)
     expect(listeningRests()).toBe(true)
-    await run(60_000)
+    await run(121_000)
     expect(listeningRests()).toBe(false)
   })
-  it('starts nothing when canceled while the caddy is speaking', async () => {
-    const { go } = await setUp()
+  it('listens again at once on other phones', async () => {
+    const { go, listeningRests } = await setUp('Android')
+    phone = false
     go()
     last().say('a five')
     await run(4000)
-    const on = go()
-    await run(500)
-    on.ear?.cancel()
-    await run(10_000)
-    expect(made.length).toBe(1)
-  })
-  it('stays quiet on other phones', async () => {
-    const { go } = await setUp('Android')
-    go()
-    last().say('a five')
-    await run(4000)
-    cut = quietSince = false
+    cut = false
+    expect(listeningRests()).toBe(false)
     const on = go()
     last().say('a four')
     await run(1900)
     expect(on.done).toHaveBeenCalledWith('a four')
-    expect(spoken).toBe(0)
   })
   it('keeps the first half when the phone starts its text over', async () => {
     const { go } = await setUp()
