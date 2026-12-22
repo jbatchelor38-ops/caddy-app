@@ -1,8 +1,10 @@
 import { courseHandicap, roundRating } from '../domain/handicap'
 import { roundHoles, totals } from '../domain/scoring'
 import type { Point } from '../domain/trends'
-import type { Course } from '../domain/types'
+import type { Course, PastRound } from '../domain/types'
 import type { AppData } from './data'
+import { parsAreReal } from './courseLibrary'
+import { asRound, countedHistory, knownRounds, pastPutts } from './imported'
 
 /** One finished round, from the app or from 18Birdies, in one shape for the Stats page. */
 export interface RoundStat {
@@ -22,7 +24,13 @@ export interface RoundStat {
   greenChances?: number
 }
 
-export const dayKey = (t: number) => new Date(t).toDateString()
+/** Over or under par for an imported round: the card's pars once they're known, 18Birdies' own figure until then. */
+export function pastToPar(d: AppData, h: PastRound): number | undefined {
+  const r = asRound(d, h)
+  const course = r && d.courses.find((c) => c.id === r.courseId)
+  const t = r && parsAreReal(r, course) ? totals(roundHoles(r, course), r.scores) : undefined
+  return t?.holesPlayed ? t.strokes - t.parPlayed : h.toPar
+}
 
 /** Every finished round, oldest first. */
 export function allRounds(d: AppData): RoundStat[] {
@@ -54,9 +62,8 @@ export function allRounds(d: AppData): RoundStat[] {
   }
   // A round kept in both apps counts once, the app's own copy, as for the
   // handicap.
-  const appDays = new Set(out.map((r) => dayKey(r.at)))
-  for (const h of d.history) {
-    if (appDays.has(dayKey(h.at))) continue
+  for (const h of countedHistory(d)) {
+    const putts = pastPutts(h)
     const played = h.holeStrokes.filter((x) => x).length
     out.push({
       id: h.id,
@@ -66,10 +73,10 @@ export function allRounds(d: AppData): RoundStat[] {
       holes: h.holeStrokes.length,
       complete: played === h.holeStrokes.length,
       strokes: h.strokes,
-      toPar: h.toPar,
+      toPar: pastToPar(d, h),
       // 18Birdies sometimes saved putts for only part of a round: a full
       // round under 18 putts can't be right.
-      putts: h.putts !== undefined && (h.holeStrokes.length < 18 || h.putts >= 18) ? h.putts : undefined,
+      putts: putts !== undefined && (h.holeStrokes.length < 18 || putts >= 18) ? putts : undefined,
       fairwaysHit: h.fairways?.tracked ? h.fairways.hit : undefined,
       fairwayChances: h.fairways?.tracked || undefined,
       greensHit: h.greens?.tracked ? h.greens.hit : undefined,
@@ -157,16 +164,16 @@ export interface NineAverage {
 const tenth = (v: number) => Math.round(v * 10) / 10
 
 /**
- * How each nine and each hole of a course has gone in rounds played in the
- * app (imported rounds don't say which nines or holes they were).
+ * How each nine and each hole of a course has gone, in app rounds and
+ * imported ones whose nines you've filled in.
  */
 export function courseAverages(d: AppData, courseId: string): NineAverage[] {
   const course = d.courses.find((c) => c.id === courseId)
   if (!course) return []
   const scores = course.nines.map((n) => n.holes.map(() => [] as { s: number; par: number }[]))
   const totals = course.nines.map(() => [] as number[])
-  for (const r of d.rounds) {
-    if (!r.finishedAt || r.courseId !== courseId) continue
+  for (const r of knownRounds(d)) {
+    if (r.courseId !== courseId) continue
     r.nineOrder.forEach((n, k) => {
       const nine = course.nines[n]
       if (!nine) return

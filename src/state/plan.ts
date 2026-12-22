@@ -6,6 +6,7 @@ import { clubStats, fairwayCounts, missSide, realLateral, statsForClub } from '.
 import { roundHoles } from '../domain/scoring'
 import type { Club, Course, Round } from '../domain/types'
 import type { AppData } from './data'
+import { countedHistory, knownRounds } from './imported'
 import { roundSG, tracking } from './tracking'
 
 /** Your index as the app works it out, else the newest full 18-hole one from 18Birdies. */
@@ -17,7 +18,7 @@ export function planIndex(d: AppData): number | undefined {
 export function planMisses(d: AppData) {
   const stats = clubStats(d.shots, d.bag)
   return {
-    teeMiss: missSide(fairwayCounts(d.rounds.map((r) => r.scores), d.history)),
+    teeMiss: missSide(fairwayCounts(d.rounds.map((r) => r.scores), countedHistory(d))),
     clubMiss: (c: Club) => realLateral(statsForClub(stats, c)),
   }
 }
@@ -41,8 +42,8 @@ export function planForCourse(
   const holes = order.flatMap((n) => (course.nines[n]?.holes ?? []).map((hole) => ({ hole, nineName: course.nines[n].name, nineIdx: n })))
   // Your scores on each hole in finished rounds here.
   const past = new Map<string, number[]>()
-  for (const r of d.rounds) {
-    if (!r.finishedAt || r.courseId !== course.id) continue
+  for (const r of knownRounds(d)) {
+    if (r.courseId !== course.id) continue
     const played = r.nineOrder.flatMap((n) => (course.nines[n]?.holes ?? []).map((h) => `${n}-${h.number}`))
     roundHoles(r, course).forEach((_, i) => {
       const st = r.scores[i]?.strokes

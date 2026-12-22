@@ -18,8 +18,11 @@ import type { RoundDraft } from '../state/roundEdit'
 import { unitShort } from './format'
 import { Debrief } from './Debrief'
 import { SafeBoundary } from './SafeBoundary'
-import { PastRoundCard, RoundHistory } from './RoundHistory'
+import { PastRoundCard } from './PastRoundCard'
+import { RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
+import { FillInDetails } from './RoundDetails'
+import { UndoCard } from './UndoCard'
 
 export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; onCourses?: () => void } = {}) {
   const { data, update } = useStore()
@@ -36,10 +39,11 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   const active = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const shown = data.rounds.find((r) => r.id === viewId) ?? active
   const [pastId, setPastId] = useState<string | undefined>()
+  const [filling, setFilling] = useState(false)
   const courseOf = (r: Round) => data.courses.find((c) => c.id === r.courseId)
   const imported = data.history.find((h) => h.id === pastId)
   const offerUndo = (u: Undo | undefined) => setUndo((lastUndo = u))
-  const history = <RoundHistory onOpenApp={(id) => { setPastId(undefined); setViewId(id); if (undo?.kind === 'delete') offerUndo(undefined) }} onOpenPast={setPastId} />
+  const history = <RoundHistory onOpenApp={(id) => { setPastId(undefined); setViewId(id); if (undo?.kind === 'delete') offerUndo(undefined) }} onOpenPast={setPastId} onFillIn={() => setFilling(true)} />
 
   // The app's settings, reachable before, during and after a round. (My Game lives on the Game tab.)
   const more = onCourses && (
@@ -51,6 +55,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
     </div>
   )
 
+  if (filling) return <FillInDetails onBack={() => setFilling(false)} />
   if (imported) return <PastRoundCard past={imported} onBack={() => setPastId(undefined)} />
   if (editing && shown?.finishedAt) {
     return (
@@ -251,15 +256,6 @@ type Undo =
   | { kind: 'edit'; id: string; before: RoundDraft }
   | { kind: 'delete'; putBack: (d: AppData) => AppData }
 let lastUndo: Undo | undefined
-
-function UndoCard({ text, onUndo }: { text: string; onUndo: () => void }) {
-  return (
-    <div className="group undo-row" role="status">
-      <span>{text}</span>
-      <button className="btn-small" onClick={onUndo}>Undo</button>
-    </div>
-  )
-}
 
 function CurrentHole({ round, course }: { round: Round; course: Course }) {
   const { update } = useStore()

@@ -11,8 +11,8 @@ import type { Course, Hole, HoleScore, Round, TeeRating } from './types'
 
 export const MAX_INDEX = 54
 
-/** Rounds to one decimal, halves away from zero, as the WHS does. */
-export const tenth = (n: number) => Math.sign(n) * Math.round(Math.abs(n) * 10) / 10
+/** Rounds to one decimal, halves up (-1.55 becomes -1.5), as Rule 5.1 does. */
+export const tenth = (n: number) => Math.round(n * 10) / 10 + 0
 
 /** Ratings for the nines a round was played on, added up the WHS way. */
 export function roundRating(course: Course | undefined, round: Pick<Round, 'nineOrder' | 'tee' | 'card'>): (TeeRating & { par: number }) | undefined {
@@ -87,12 +87,42 @@ export function adjustedGross(holes: Hole[], scores: HoleScore[], ch: number | u
   return { ags, played }
 }
 
+const rawDifferential = (ags: number, r: TeeRating) => (113 / r.slope) * (ags - r.rating)
+
 export function differential(ags: number, r: TeeRating): number {
-  return tenth((113 / r.slope) * (ags - r.rating))
+  return tenth(rawDifferential(ags, r))
 }
 
 /** The other nine you didn't play, at your usual standard (2024 WHS). */
-export const expectedNineDifferential = (index: number) => tenth(index * 0.52 + 1.2)
+export const expectedNineDifferential = (index: number) => tenth(expectedDifferential(index, 9))
+
+/**
+ * What your index says holes you didn't play would have added. The rules
+ * don't print the numbers: these fit the USGA's nine-hole example, and
+ * other hole counts take their share of nine.
+ */
+export const expectedDifferential = (index: number, holes: number) => ((index * 0.52 + 1.2) * holes) / 9
+
+/**
+ * 10 to 17 holes as an 18-hole differential (2024 WHS, Rule 3.2b): the holes
+ * played against their part of the rating, plus the expected score for the
+ * rest. Clubs use a rating for each hole, which isn't public, so the
+ * course's difference from par is spread evenly over its holes.
+ */
+export function partialDifferential(holes: Hole[], scores: HoleScore[], r: TeeRating & { par: number }, index: number): { ags: number; differential: number } {
+  const extra = strokesPerHole(holes, courseHandicap(index, r, 18))
+  const over = (r.rating - r.par) / holes.length
+  let ags = 0
+  let rating = 0
+  let left = 0
+  holes.forEach((h, i) => {
+    const s = scores[i]?.strokes
+    if (!s) return void left++
+    ags += Math.min(s, h.par + 2 + extra[i])
+    rating += h.par + over
+  })
+  return { ags, differential: tenth(rawDifferential(ags, { rating, slope: r.slope }) + expectedDifferential(index, left)) }
+}
 
 /** How many of the most recent 20 count, and any adjustment, by number of scores. */
 function countingRule(n: number): { use: number; adjust: number } | undefined {
@@ -117,7 +147,7 @@ export interface ScoreRecord {
   /** An 18-hole differential already worked out (an imported round). */
   differential?: number
   /** Or the round itself, worked out here with the index it was played on. */
-  round?: { holes: Hole[]; scores: HoleScore[]; rating: TeeRating & { par: number } }
+  round?: { holes: Hole[]; scores: HoleScore[]; rating: TeeRating & { par: number }; nines?: ((TeeRating & { par: number }) | undefined)[] }
   source: 'app' | '18birdies'
   label: string
 }
@@ -129,8 +159,10 @@ export interface ScoreLine {
   source: 'app' | '18birdies'
   /** 9 for a nine with the expected other nine added; 18 for 18 holes or two nines paired. */
   holes: 9 | 18
-  /** Adjusted gross score (app rounds). */
+  /** Adjusted gross score, where the holes are known. */
   ags?: number
+  /** Holes played, when an 18 was cut short and the rest is the expected score. */
+  played?: number
   /** The 18-hole differential, after any exceptional-score reduction. */
   differential: number
   /** One of the best 8 of the last 20 that make up the index. */
@@ -146,6 +178,8 @@ export interface HandicapResult {
   history: { at: number; index: number }[]
   /** A nine played before there was an index, waiting for another nine to pair with. */
   ninesWaiting: number
+  /** Rounds with too few holes for the rules: nine have to be finished. */
+  tooShort: number
 }
 
 const DAY = 24 * 60 * 60 * 1000
@@ -158,6 +192,8 @@ export function handicapIndex(records: ScoreRecord[]): HandicapResult {
   let index: number | undefined
   // A nine played before there's an index waits for another nine to make an 18.
   let pending: { id: string; at: number; label: string; source: ScoreRecord['source']; ags: number; rating: TeeRating & { par: number } } | undefined
+
+  let tooShort = 0
 
   const post = (line: Omit<ScoreLine, 'counts'>, at: number) => {
     // An exceptional score (7 or more below your index) lowers the last 20 by 1 or 2.
@@ -198,24 +234,40 @@ export function handicapIndex(records: ScoreRecord[]): HandicapResult {
     if (pending && index !== undefined) {
       const p = pending
       pending = undefined
-      post({ id: p.id, at: p.at, label: p.label, source: p.source, holes: 9, ags: p.ags, differential: tenth(differential(p.ags, p.rating) + expectedNineDifferential(index)) }, p.at)
+      post({ id: p.id, at: p.at, label: p.label, source: p.source, holes: 9, ags: p.ags, differential: tenth(rawDifferential(p.ags, p.rating) + expectedDifferential(index, 9)) }, p.at)
     }
     if (rec.differential !== undefined) {
       post({ id: rec.id, at: rec.at, label: rec.label, source: rec.source, holes: 18, differential: rec.differential }, rec.at)
       continue
     }
     if (!rec.round) continue
-    const { rating } = rec.round
-    const nine = rec.round.holes.length <= 9
-    const holes = nine ? 9 : 18
-    const ch = index === undefined ? undefined : courseHandicap(index, rating, holes)
-    const adj = adjustedGross(rec.round.holes, rec.round.scores, ch)
-    // 14 holes make an 18-hole score, 7 a 9-hole score; fewer don't count.
-    if (adj.played < (nine ? 7 : 14)) continue
+    let { holes: card, scores, rating } = rec.round
+    const has = (from: number, to: number) => card.slice(from, to).every((_, i) => scores[from + i]?.strokes)
+    if (!has(0, card.length)) {
+      // Since 2024 a score needs nine finished holes that have a rating.
+      const k = card.length > 9 ? [0, 1].find((x) => has(x * 9, x * 9 + 9) && rec.round!.nines?.[x]) : undefined
+      const played = card.filter((_, i) => scores[i]?.strokes).length
+      if (k === undefined) {
+        tooShort++
+        continue
+      }
+      if (played > 9 && index !== undefined) {
+        const part = partialDifferential(card, scores, rating, index)
+        post({ id: rec.id, at: rec.at, label: rec.label, source: rec.source, holes: 18, played, ...part }, rec.at)
+        continue
+      }
+      // No index yet, or just the nine: the finished nine counts by itself.
+      card = card.slice(k * 9, k * 9 + 9)
+      scores = scores.slice(k * 9, k * 9 + 9)
+      rating = rec.round.nines![k]!
+    }
+    const nine = card.length <= 9
+    const ch = index === undefined ? undefined : courseHandicap(index, rating, nine ? 9 : 18)
+    const adj = adjustedGross(card, scores, ch)
     if (!nine) {
       post({ id: rec.id, at: rec.at, label: rec.label, source: rec.source, holes: 18, ags: adj.ags, differential: differential(adj.ags, rating) }, rec.at)
     } else if (index !== undefined) {
-      post({ id: rec.id, at: rec.at, label: rec.label, source: rec.source, holes: 9, ags: adj.ags, differential: tenth(differential(adj.ags, rating) + expectedNineDifferential(index)) }, rec.at)
+      post({ id: rec.id, at: rec.at, label: rec.label, source: rec.source, holes: 9, ags: adj.ags, differential: tenth(rawDifferential(adj.ags, rating) + expectedDifferential(index, 9)) }, rec.at)
     } else if (!pending) {
       pending = { id: rec.id, at: rec.at, label: rec.label, source: rec.source, ags: adj.ags, rating }
     } else {
@@ -229,7 +281,7 @@ export function handicapIndex(records: ScoreRecord[]): HandicapResult {
   if (pending && index !== undefined) {
     const p = pending
     pending = undefined
-    post({ id: p.id, at: p.at, label: p.label, source: p.source, holes: 9, ags: p.ags, differential: tenth(differential(p.ags, p.rating) + expectedNineDifferential(index)) }, p.at)
+    post({ id: p.id, at: p.at, label: p.label, source: p.source, holes: 9, ags: p.ags, differential: tenth(rawDifferential(p.ags, p.rating) + expectedDifferential(index, 9)) }, p.at)
   }
 
   const last20 = lines.slice(-20)
@@ -246,6 +298,7 @@ export function handicapIndex(records: ScoreRecord[]): HandicapResult {
     scores: lines.length,
     history: history.map(({ at, index }) => ({ at, index })),
     ninesWaiting: pending ? 1 : 0,
+    tooShort,
   }
 }
 

@@ -184,7 +184,7 @@ describe('handicap (World Handicap System)', () => {
       id: 'app', courseId: course.id, courseName: 'Star Hill', nineOrder: [0, 1], tee: 'White', startedAt: at, finishedAt: at + 1, current: 0,
       scores: [...course.nines[0].holes, ...course.nines[1].holes].map((h) => ({ strokes: h.par + 1 })),
     }]
-    d.history = [{ id: '18birdies:x', source: '18birdies', at: at + 3600000, courseName: 'Star Hill', holeStrokes: Array(18).fill(5), strokes: 90, handicap: 18 }]
+    d.history = [{ id: '18birdies:x', source: '18birdies', at: at + 3600000, courseName: 'Star Hill', holeStrokes: [...course.nines[0].holes, ...course.nines[1].holes].map((h) => h.par + 1), strokes: 90, handicap: 18 }]
     expect(tracking(d).handicap.scores).toBe(1)
   })
 
@@ -265,8 +265,8 @@ describe('strokes gained', () => {
     expect(summarizeSG(Array(13).fill(long)).perRound).toEqual({})
     const s = summarizeSG([...Array(8).fill(p3), ...Array(28).fill(long)], 20)
     expect(s.perRound).toEqual({ offTee: -1.4, approach: -5.4, shortGame: -0.9, putting: -1.8 })
-    // A typical 20 handicap loses 3.4, 7.5, 2.5 and 1.8: putting is the gap.
-    expect(s.vsLevel).toEqual({ offTee: 2, approach: 2.1, shortGame: 1.6, putting: 0 })
+    // A typical 20 loses about 25.1 in all: 7.0, 10.0, 4.3 and 3.8. Gaps are to the half stroke.
+    expect(s.vsLevel).toEqual({ offTee: 5.5, approach: 4.5, shortGame: 3.5, putting: 2 })
     expect(s.weakest).toBe('putting')
     // Without a handicap there's nothing to compare with.
     expect(summarizeSG([...Array(8).fill(p3), ...Array(28).fill(long)]).weakest).toBeUndefined()

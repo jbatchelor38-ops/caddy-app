@@ -1,7 +1,7 @@
 /**
  * Scoring by hole type and the mix of scores: how a round is built. Worked
- * out from rounds played in the app, since imported rounds don't say which
- * holes (or pars) they were.
+ * out from rounds whose holes are known: the app's, and imported ones with
+ * their course, nines and tees filled in.
  */
 import { roundHoles } from './scoring'
 import type { Course, Round } from './types'

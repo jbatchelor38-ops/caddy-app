@@ -70,7 +70,7 @@ export function CourseAverages({ data, courseId, name }: { data: AppData; course
         {hardest && easiest && hardest !== easiest
           ? `On ${nine.name}, hole ${hardest.number} costs you most (${signed(hardest.toPar!)} a time) and hole ${easiest.number} is your best (${signed(easiest.toPar!)}). `
           : ''}
-        From rounds played in the app. Imported rounds don&rsquo;t say which nines they were.
+        From rounds played in the app, and imported rounds once you add which nines they were.
       </p>
     </>
   )

@@ -3,7 +3,7 @@ import { addMissingStarHillNines, addMissingStarHillRatings, starHillCourse } fr
 import { defaultBag } from '../domain/bag'
 import { ALL_TAGS, LOG_KINDS, MAX_NOTE, MAX_PLAN } from '../domain/caddyLog'
 import type { LogEntry, LogKind, LogTag } from '../domain/caddyLog'
-import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, RoundCard, RoundOriginal, Settings, Shot, TeeRating } from '../domain/types'
+import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastDetails, PastRound, Round, RoundCard, RoundOriginal, Settings, Shot, TeeRating } from '../domain/types'
 import { GAMES, MAX_SCORES_PER_GAME } from '../domain/practiceGames'
 import type { PracticeScore } from '../domain/practiceGames'
 
@@ -288,6 +288,18 @@ function cleanMiss(m: unknown): MissCounts | undefined {
   return Object.fromEntries(keys.map((k) => [k, m[k]])) as unknown as MissCounts
 }
 
+/** The course, nines and tees given to an imported round: all there, or none of it. */
+function cleanDetails(v: unknown, holes: number): PastDetails | undefined {
+  if (!isObj(v) || typeof v.courseId !== 'string' || v.courseId.length > 120 || typeof v.tee !== 'string' || !v.tee || v.tee.length > 40) return undefined
+  if (!Array.isArray(v.nineOrder) || !v.nineOrder.length || v.nineOrder.length > 3 || !v.nineOrder.every((n) => Number.isInteger(n) && n >= 0 && n < 27)) return undefined
+  if (v.nineOrder.length * 9 !== holes) return undefined
+  const out: PastDetails = { courseId: v.courseId, nineOrder: v.nineOrder as number[], tee: v.tee, addedAt: finite(v.addedAt) ? v.addedAt : 0 }
+  if (inRange(v.putts, 1, 150) && Number.isInteger(v.putts)) out.putts = v.putts
+  const card = cleanCard(v.card)
+  if (card) out.card = card
+  return out
+}
+
 function cleanPastRound(r: unknown): PastRound | undefined {
   if (!isObj(r) || typeof r.id !== 'string' || r.id.length > 80 || r.source !== '18birdies' || !finite(r.at) || !inRange(r.strokes, 0, 300)) return undefined
   if (!Array.isArray(r.holeStrokes) || r.holeStrokes.length > 27 || !r.holeStrokes.every((h) => h === null || inRange(h, 0, 30))) return undefined
@@ -310,6 +322,9 @@ function cleanPastRound(r: unknown): PastRound | undefined {
   // Same limits as the importer: it's used as a score differential.
   if (inRange(r.handicap, -10, 60)) p.handicap = r.handicap
   if (finite(r.importedAt) && r.importedAt >= Date.UTC(2015, 0, 1) && r.importedAt <= Date.now() + 86_400_000) p.importedAt = r.importedAt
+  const details = cleanDetails(r.details, r.holeStrokes.length)
+  if (details) p.details = details
+  if (r.separate === true) p.separate = true
   return p
 }
 

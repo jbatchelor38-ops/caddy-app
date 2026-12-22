@@ -227,4 +227,20 @@ export interface PastRound {
   handicap?: number
   /** When it was imported into the app. */
   importedAt?: number
+  /** Where it was played, which 18Birdies' file doesn't say: added by you. */
+  details?: PastDetails
+  /** You said this isn't the round kept in the app that day. */
+  separate?: boolean
+}
+
+/** What you add to an imported round so its holes, pars and ratings are known. */
+export interface PastDetails {
+  courseId: string
+  nineOrder: number[]
+  tee: string
+  /** Total putts, only when the file had none. */
+  putts?: number
+  addedAt: number
+  /** The course's scorecard as it was, kept once the course's card changes. */
+  card?: RoundCard
 }
