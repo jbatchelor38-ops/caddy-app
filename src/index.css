@@ -1399,32 +1399,52 @@ p.hole-sub.no-yards { padding: 8px 4px 6px; font-size: 0.8235rem; line-height: 1
 .map-pills { display: contents; }
 /*
  * The Hole screen split in two (useSplit): the phone unfolded and sideways.
- * The map fills the left half. The right half stacks the hole card, the wind
- * and GPS, the caddy's plan and the score, clear of the status pill, which
- * iOS draws over the top right corner. A hole is tall and narrow, so half a
- * screen shows it closer than the whole width did.
+ * The map runs under everything, with the hole framed in the open left half.
+ * Glass cards over the right half hold the hole, the wind and GPS, the
+ * caddy's plan and the score, clear of the status pill, which iOS draws over
+ * the top right corner.
  */
+.hole.split {
+  /* Dark enough (or light enough) for small text over bright sand and dark water, and in sunlight. */
+  --glass: rgba(255, 255, 255, 0.82); --glass-strong: var(--glass); --secondary: #4a4a4d;
+  --fill: rgba(60, 60, 67, 0.14); --fill-light: rgba(60, 60, 67, 0.1); --separator: rgba(60, 60, 67, 0.3);
+}
+:root[data-theme='dark'] .hole.split {
+  --glass: rgba(24, 24, 26, 0.8); --secondary: #d1d1d6;
+  --fill: rgba(255, 255, 255, 0.12); --fill-light: rgba(255, 255, 255, 0.08); --separator: rgba(255, 255, 255, 0.2);
+}
 .hole.split .map-wrap {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto;
-  background: var(--bg);
 }
-.hole.split .map-wrap > .map, .hole.split .no-map { position: relative; inset: auto; grid-column: 1; grid-row: 1 / -1; min-height: 0; }
 .app.on-map .hole.split :is(.hole-bar, .status, .side-panel, .sheet) { position: static; grid-column: 2; width: auto; min-width: 0; margin: 0 12px; }
 .app.on-map .hole.split .hole-bar { grid-row: 1; margin: calc(12px + env(safe-area-inset-top)) 88px 0 12px; }
-.app.on-map .hole.split .status { 
+.app.on-map .hole.split .status {
   grid-row: 2; margin: 8px 88px 8px 12px; flex-flow: row wrap; align-items: center; align-content: flex-start;
   /* What follows is full width, so it starts below the menu button. */
   min-height: calc(var(--tool-top) + 32px - var(--bar-h, 120px) - env(safe-area-inset-top));
 }
 .side-panel { display: flex; flex-direction: column; gap: 10px; }
 .side-panel > * { flex-shrink: 0; }
-.hole.split .side-panel { 
-  grid-row: 3; padding-bottom: 16px; overflow-y: auto; overscroll-behavior: contain;
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent); mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+/* As tall as what it says, so the map shows wherever there's nothing to say. */
+.app.on-map .hole.split .side-panel {
+  grid-row: 3; align-self: start; max-height: calc(100% - 8px); margin-bottom: 8px; padding: 4px 0 12px;
+  border-radius: 26px; overflow-y: auto; overscroll-behavior: contain;
 }
+/* One sheet of glass: its lists are rows on it, not cards on a card. */
+.side-panel .group { background: none; border-radius: 0; }
+.side-panel .group:empty { display: none; }
+.side-panel > .side-plan { padding: 0 16px; }
+.side-panel > .btn-tinted { margin: 0 12px; }
 .app.on-map .hole.split .sheet {
-  grid-row: 4; margin-bottom: calc(12px + env(safe-area-inset-bottom)); 
+  grid-row: 4; margin-bottom: calc(12px + env(safe-area-inset-bottom));
   max-height: calc(100dvh - var(--bar-h, 120px) - 90px);
+}
+/* Hide Info: nothing but the hole. */
+.app.on-map .hole.bare :is(.hole-bar, .side-panel, .sheet), .app.on-map .hole.bare .status > :not(.map-pills) { display: none; }
+.app.on-map .hole.split.bare .tools { right: 90px; }
+.hole-sub .waiting { padding: 10px 4px; font-size: 0.8824rem; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .hole.split, :root[data-theme='dark'] .hole.split { --glass: var(--card); }
 }
 /* Over the map: what the map is doing, and its tools. */
 .hole.split .map-pills {
@@ -1432,12 +1452,12 @@ p.hole-sub.no-yards { padding: 8px 4px 6px; font-size: 0.8235rem; line-height: 1
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
 }
 .app.on-map .hole.split .tools { right: calc(50% + 12px); top: calc(12px + env(safe-area-inset-top)); }
-.app.on-map .hole.split .maplibregl-ctrl-bottom-right { top: auto; right: 2px; bottom: calc(2px + env(safe-area-inset-bottom)); }
-.hole.split .map-wrap > :is(.map, .no-map) { background: #3b6b3f; }
+.app.on-map .hole.split .maplibregl-ctrl-bottom-right { top: auto; right: auto; left: calc(2px + env(safe-area-inset-left)); bottom: calc(2px + env(safe-area-inset-bottom)); width: 64px; }
 /* Notices stay over the map, clear of the score buttons. */
 .app.on-map:has(.hole.split) .banner { left: calc(12px + env(safe-area-inset-left)); max-width: calc(50% - 84px); }
 /* The tabs open under the button that opens them. */
 .app.on-map:has(.hole.split) .tabbar.minimizable.open { left: auto; right: 9px; top: calc(var(--tool-top) + 54px); transform: none; }
+.side-value svg { vertical-align: -3px; margin-right: 6px; }
 .side-value { text-align: right; font-size: 0.8824rem; color: var(--label); }
 .side-plan { margin: 0; padding: 0 4px; font-size: 0.9412rem; line-height: 1.35; }
 

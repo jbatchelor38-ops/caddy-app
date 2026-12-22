@@ -237,6 +237,8 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const [asking, setAsking] = useState(false)
   // Unfolded and sideways: the map fills the left half, everything about the hole the right half.
   const split = useSplit()
+  // Hide Info: just the hole, across the whole screen.
+  const [hideInfo, setHideInfo] = useState(false)
   // The pills sit against the hole card, however tall large text makes it.
   const holeEl = useRef<HTMLDivElement>(null)
   const barEl = useRef<HTMLElement>(null)
@@ -320,10 +322,17 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const u = unitShort(units)
   const cardYards = hole.yards?.[round.tee]
 
+  // Split screen, not on the hole: the card gives the yardage from the tee.
+  const teeYards = split && mapped && !editing && farAway && hole.tee && middle ? { tee: hole.tee, middle } : undefined
+  const waiting = !split || advice ? undefined : farAway ? 'The plan shows up when you get to the hole.' : trusted ? undefined : 'The plan shows up once GPS finds you.'
+  const sidePanel = split && !rules && !editing && !(mode === 'pin') && mapped && !(denied && !practice)
+
   // Green View: the map closes in on the green and the pin can be moved.
   const greenView = mode === 'pin' && !editing
   const pin = round.pins?.[idx]
   const greenRead = trueMiddle(hole.green) ? readGreen((!farAway && player) || hole.tee || middle!, hole.green, hole.hazards, pin) : undefined
+  // Mapping and Green View need their own controls, so they bring the cards back.
+  const bare = split && hideInfo && !editing && !greenView
   const setPin = (p: LngLat | undefined) => {
     const at = p && clampPin(hole.green, p)
     update((d) => {
@@ -415,7 +424,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     : null
 
   return (
-    <div className={split ? 'hole split' : 'hole'} ref={holeEl}>
+    <div className={split ? (bare ? 'hole split bare' : 'hole split') : 'hole'} ref={holeEl}>
       <div className="map-wrap">
         {course.unplaced ? <div className="no-map" aria-hidden="true" /> : <MapView
           holeKey={`${course.id}-${nineIdx}-${hole.number}`}
@@ -431,7 +440,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           onPin={setPin}
           focus={greenView ? 'green' : !editing && closeIn ? 'approach' : 'hole'}
           refit={refit}
-          split={split}
+          layout={bare ? 'bare' : split ? 'split' : 'full'}
           onMoved={setMapMoved}
           aim={greenView ? (rules ? undefined : greenRead?.safe) : !editing && plan && !farAway && plan.exact && (plan.kind === 'tee' || Math.abs(plan.shift) >= 3) ? plan.at : undefined}
           landing={!editing && !greenView && data.settings.landingArea && landing ? { ring: landing.ring, own: landing.area.source === 'yours' } : undefined}
@@ -442,7 +451,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           imagery={data.settings.imagery}
           playerToTargetLabel={label(from, target)}
           targetToGreenLabel={label(target, middle)}
-          playerToGreenLabel={player && !farAway ? undefined : label(hole.tee, middle)}
+          playerToGreenLabel={player && !farAway ? (bare && trusted ? label(player, middle) : undefined) : label(hole.tee, middle)}
           onTap={onTap}
         />}
 
@@ -475,10 +484,17 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
               )}
             </button>
           )}
+          {teeYards && (
+            <div className="hole-dist">
+              <b>{displayDistance(teeYards.tee, teeYards.middle, units)}</b>
+              <span>from the tee</span>
+            </div>
+          )}
           <button className="nav" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
           </div>
-          {!editing && !(denied && !practice) && mapped && !farAway && !rules && (
+          {!editing && !(denied && !practice) && mapped && (!farAway || waiting) && !rules && (
             <div className="hole-sub">
+              {waiting && <span className="waiting secondary">{waiting}</span>}
               {advice && !farAway && (
                 // The caddy's pick, which opens the Caddy tab for the rest.
                 <button type="button" className="advice-line" onClick={onAskCaddy}>
@@ -520,12 +536,12 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           )}
         </header>
 
-        {split && !rules && !editing && !greenView && mapped && !(denied && !practice) && (
+        {sidePanel && (
           <SidePanel caddy={caddy} view={view} player={player} info={conditions} onCaddy={onAskCaddy} />
         )}
 
         <div className="status">
-          {!editing && mapped && !(denied && !practice) && <ConditionsPill info={conditions} />}
+          {!editing && mapped && !(denied && !practice) && <ConditionsPill info={conditions} gpsOnly={sidePanel} />}
           {!editing && !greenView && tracker.status}
           {!editing && nextTee && (
             <div className="track-pill glass" role="status">
@@ -536,6 +552,9 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           )}
           {/* About the map itself, so on the split screen these stay over it. */}
           <div className="map-pills">
+            {split && !editing && !greenView && (
+              <button className="pill" onClick={() => setHideInfo(!hideInfo)}>{hideInfo ? 'Show Info' : 'Hide Info'}</button>
+            )}
             {mapMoved && !editing && (
               <button className="pill" onClick={() => setRefit(refit + 1)}>{greenView ? 'Fit Green' : 'Fit Hole'}</button>
             )}
