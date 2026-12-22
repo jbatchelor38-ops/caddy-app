@@ -17,6 +17,7 @@ import { logAdvice } from '../state/log'
 import { CaddyHome } from './CaddyHome'
 import { Coach } from './Coach'
 import { ResetCard } from './ResetCard'
+import { useWide } from './useWide'
 import { SafeBoundary } from './SafeBoundary'
 import { GamePlan, PlanBoundary } from './GamePlan'
 import { HazardList } from './HazardList'
@@ -40,7 +41,7 @@ export function CaddyScreen({ onCourses }: { onCourses: () => void }) {
 
   if (!active) {
     return (
-      <SafeBoundary message="The caddy couldn\u2019t read your saved stats. Your rounds and scores are fine.">
+      <SafeBoundary message={'The caddy couldn\u2019t read your saved stats. Your rounds and scores are fine.'}>
         <CaddyHome />
       </SafeBoundary>
     )
@@ -79,7 +80,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
 }) {
   const { data, update } = useStore()
   const [coach, setCoach] = useState(false)
-  const { loc, target, weather, weatherStatus, refreshWeather } = useLive()
+  const { loc, target, setTarget, weather, weatherStatus, refreshWeather } = useLive()
   const online = useOnline()
   const now = useNow()
   const windAgeMin = weather ? Math.max(0, Math.round((now - weather.at) / 60_000)) : 0
@@ -91,6 +92,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   const d = (y: number) => `${inUnits(y, units)} ${u}`
   const player = loc.fix?.position
   const caddy = useCaddy(view)
+  const wide = useWide()
   const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, plan: chosenPlan, choices, chosen, picked, choose, onTee, lie, steadier, ball, setLie, lieCost, switched } = caddy
   const [logOpen, setLogOpen] = useState(false)
   const middle = greenMiddle(hole.green)
@@ -181,6 +183,20 @@ function CaddyView({ view, course, onCourses, onPlan }: {
 
   const settingsOff = !data.settings.useWind && !data.settings.useElevation && !data.settings.useTemperature
 
+  const distances = (
+    <>
+      <span className="group-label">Distances</span>
+      <div className="group">
+        <div className="row-item"><span>Front</span><b>{show(hole.green.front)}</b></div>
+        <div className="row-item"><span>Middle</span><b>{show(trueMiddle(hole.green))}</b></div>
+        <div className="row-item"><span>Back</span><b>{show(hole.green.back)}</b></div>
+        {target && <div className="row-item"><span>Target</span><b>{show(target)}</b></div>}
+      </div>
+    </>
+  )
+  // Unfolded with a target of your own there are no ways to play it to list, so the left column has room.
+  const distancesLeft = wide && Boolean(target)
+
   return (
     <div className="page">
       <header className="page-head">
@@ -235,6 +251,12 @@ function CaddyView({ view, course, onCourses, onPlan }: {
         )}
       </div>
       {good && !farAway && middle && !target && <PlayOptions key={idx} caddy={caddy} d={d} toGreen={player ? yardsBetween(player, middle) : 0} />}
+      {good && !farAway && middle && target && (
+        <div className="group own-target">
+          <span>This is for the target you tapped. Clear it to see the ways to play the shot.</span>
+          <button className="btn-small" onClick={() => setTarget(undefined)}>Clear Target</button>
+        </div>
+      )}
       {good && !farAway && middle && <LieRows ball={ball} setLie={setLie} />}
       <div className="link-row">
         <button className="text-btn plan-link" onClick={() => setCoach(true)}>Pre-Shot Routine <ChevronRight size={14} /></button>
@@ -267,6 +289,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
           )}
         </>
       )}
+      {distancesLeft && distances}
 
       </div>
       <div className="col">
@@ -351,13 +374,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
         </>
       )}
 
-      <span className="group-label">Distances</span>
-      <div className="group">
-        <div className="row-item"><span>Front</span><b>{show(hole.green.front)}</b></div>
-        <div className="row-item"><span>Middle</span><b>{show(trueMiddle(hole.green))}</b></div>
-        <div className="row-item"><span>Back</span><b>{show(hole.green.back)}</b></div>
-        {target && <div className="row-item"><span>Target</span><b>{show(target)}</b></div>}
-      </div>
+      {!distancesLeft && distances}
 
       {showPl && good && <PlaysLikeMath pl={showPl} units={units} target={target ? 'To target' : `To ${spot}`} missing={missing} retry={refreshWeather} />}
 
