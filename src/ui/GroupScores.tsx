@@ -92,26 +92,23 @@ function ChevronUpDown() {
   )
 }
 
-/** Who you're playing with, set before the round starts. */
+/** Who you're playing with, set before the round starts: the last row of New Round's settings. */
 export function GroupSetup({ names, setNames }: { names: string[]; setNames: (n: string[]) => void }) {
   return (
-    <>
-      <span className="group-label">Playing With</span>
-      <div className="group group-setup">
-        {names.length > 0 && (
-          <div className="chips group-names">
-            {names.map((n) => (
-              <span key={n} className="hazard-chip">
-                {n}
-                <button type="button" aria-label={`Remove ${n}`} onClick={() => setNames(names.filter((x) => x !== n))}><CloseIcon size={12} /></button>
-              </span>
-            ))}
-          </div>
-        )}
-        <AddNames names={names} onAdd={(n) => setNames([...names, n])} />
-      </div>
-      <p className="footnote">Optional. Keep their scores on the Card tab. Their scores never count in your stats or handicap.</p>
-    </>
+    <div className="group-setup">
+      {names.length > 0 && (
+        <div className="chips group-names">
+          {names.map((n) => (
+            <span key={n} className="hazard-chip">
+              {n}
+              <button type="button" aria-label={`Remove ${n}`} onClick={() => setNames(names.filter((x) => x !== n))}><CloseIcon size={12} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+      <AddNames names={names} onAdd={(n) => setNames([...names, n])} />
+      {names.length > 0 && <p className="footnote flush">Keep their scores on the Card tab. They never count in your stats or handicap.</p>}
+    </div>
   )
 }
 

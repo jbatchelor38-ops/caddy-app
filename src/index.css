@@ -522,7 +522,6 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
   }
   .tabbar button { width: 56px; height: 56px; margin: 0 5px; border-radius: 28px; }
   .page { padding-left: calc(100px + env(safe-area-inset-left)); max-width: 760px; }
-  .ask-box { bottom: calc(12px + env(safe-area-inset-bottom)); }
   .hole-bar { left: auto; right: calc(24px + env(safe-area-inset-right)); width: 356px; top: calc(20px + env(safe-area-inset-top)); }
   .sheet {
     left: auto; right: calc(12px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); bottom: calc(12px + env(safe-area-inset-bottom));
@@ -630,10 +629,9 @@ button.chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; backgrou
 .chips.scroller { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
 .chips.scroller .chip { white-space: nowrap; flex: none; }
 .ask-answer .chip { background: var(--green-tint); }
-/* Stays just above the tab bar while answers scroll, like a message box. */
+/* Moves with the page on the Caddy tab. Only the ask sheet pins it, at its bottom edge. */
 .ask-box {
   display: flex; gap: 8px; align-items: center; background: var(--card); border-radius: 24px; padding: 4px;
-  position: sticky; bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 8px + env(safe-area-inset-bottom)); z-index: 2;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
 }
 .ask-field { flex: 1; min-width: 0; display: flex; padding-left: 12px; cursor: text; }
@@ -854,8 +852,10 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 .player-row .stepper .val { font-size: 1.4118rem; min-width: 36px; min-height: 44px; font-family: var(--rounded); font-weight: 700; }
 .btn-small.destructive-small { background: var(--red); min-height: 36px; }
 .group-scores .ask-box, .group-setup .ask-box { position: static; margin: 0; }
-.group-setup { padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 10px; }
-.group-names { gap: 6px; }
+.group-setup { padding: 0 16px; display: flex; flex-direction: column; }
+.group-names { gap: 6px; padding-top: 10px; }
+.group-setup > .footnote { padding-bottom: 12px; }
+.group-setup > .ask-box { margin: 8px 0; }
 .sc .player-col { max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Recap card preview */
@@ -1506,7 +1506,7 @@ button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 1
 .more-games { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 
 /* Ask or tell the caddy during a round: the same chat, in a sheet, with a card to check before anything is saved */
-.ask-sheet .ask-box { bottom: 0; }
+.ask-sheet .ask-box { position: sticky; bottom: 0; z-index: 2; }
 .ask-sheet .log-head { margin-bottom: 0; position: sticky; top: -6px; z-index: 3; background: var(--bg); padding: 4px 0; }
 .ask-sheet .ask-answer, .told-card { scroll-margin-top: 5.6rem; }
 /* While there's something to check, its own buttons stay in reach instead of the box. */
@@ -1523,3 +1523,9 @@ button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 1
 .told-picks { display: flex; flex-wrap: wrap; gap: 8px; }
 .told-picks button { flex: 1 1 45%; }
 .told-note { width: 100%; border: 0; border-radius: 12px; padding: 10px 12px; background: var(--fill-light); color: var(--label); font: inherit; resize: vertical; }
+
+/* New Round fits the folded screen without scrolling; it only scrolls once you add to it. */
+.page.new-round { padding-bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 8px + env(safe-area-inset-bottom)); }
+.row-pair { display: flex; flex-wrap: wrap; border-bottom: 0.5px solid var(--separator); }
+.row-pair > .row-item { flex: 1 1 auto; width: auto; border-bottom: 0; }
+.row-pair select { max-width: none; }
