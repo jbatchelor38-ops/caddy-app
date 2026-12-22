@@ -10,6 +10,7 @@ type Location = ReturnType<typeof useLocation>
 /** Weather older than this isn't used for plays-like. */
 export const WEATHER_MAX_AGE_MS = 45 * 60 * 1000
 const WEATHER_REFRESH_MS = 10 * 60 * 1000
+const SAVER_REFRESH_MS = 30 * 60 * 1000
 
 export type WeatherStatus = 'off' | 'loading' | 'ok' | 'error'
 
@@ -52,13 +53,20 @@ export interface BallPick {
 const LiveContext = createContext<Live | null>(null)
 
 /** GPS, weather and the tapped target, kept while you switch tabs during a round. */
-export function LiveProvider({ active, center, children }: { active: boolean; center?: LngLat; children: ReactNode }) {
+export function LiveProvider({ active, resting = false, saver = false, center, children }: {
+  active: boolean
+  /** Battery saver, away from the map: GPS is off until you come back to it. */
+  resting?: boolean
+  saver?: boolean
+  center?: LngLat
+  children: ReactNode
+}) {
   // center is only passed while wind or temperature is switched on.
-  const loc = useLocation(active)
+  const loc = useLocation(active && !resting)
   const [target, setTarget] = useState<LngLat | undefined>()
   const [pick, setPick] = useState<ClubPick | undefined>()
   const [ball, setBall] = useState<BallPick | undefined>()
-  const { weather, status, refresh } = useWeather(active ? center : undefined)
+  const { weather, status, refresh } = useWeather(active ? center : undefined, saver ? SAVER_REFRESH_MS : WEATHER_REFRESH_MS)
   return (
     <LiveContext.Provider value={{ loc, target, setTarget, pick, setPick, ball, setBall, weather, weatherStatus: status, refreshWeather: refresh }}>
       {children}
@@ -104,7 +112,7 @@ function saveReading(r: { w: Weather; key: string }) {
  * A reading is only handed out while it's fresh, and only for the spot it
  * was fetched for, so yesterday's wind at another course is never used.
  */
-function useWeather(at: LngLat | undefined) {
+function useWeather(at: LngLat | undefined, every: number) {
   // The last reading is kept on the phone, so reopening the app with no signal still has it.
   const [reading, setReading] = useState<{ w: Weather; key: string } | undefined>(loadReading)
   const [status, setStatus] = useState<WeatherStatus>('off')
@@ -121,6 +129,8 @@ function useWeather(at: LngLat | undefined) {
     const ctl = new AbortController()
     const load = () => {
       if (document.visibilityState === 'hidden' || busy.current) return
+      // No signal: say so now, and load the moment it's back, rather than waiting out a request that can't work.
+      if (navigator.onLine === false) return setStatus('error')
       busy.current = true
       lastFetch.current = Date.now()
       setStatus('loading')
@@ -140,24 +150,26 @@ function useWeather(at: LngLat | undefined) {
         })
     }
     load()
-    const timer = setInterval(load, WEATHER_REFRESH_MS)
+    const timer = setInterval(load, every)
     // Keeps "fresh" honest while the screen stays on.
     const tick = setInterval(() => setNow(Date.now()), 60_000)
     // Coming back to the app after a while: get a fresh reading.
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
       setNow(Date.now())
-      if (Date.now() - lastFetch.current > WEATHER_REFRESH_MS) load()
+      if (Date.now() - lastFetch.current > every) load()
     }
+    window.addEventListener('online', load)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       ctl.abort()
       busy.current = false
       clearInterval(timer)
       clearInterval(tick)
+      window.removeEventListener('online', load)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [lat, lng, key, attempt])
+  }, [lat, lng, key, attempt, every])
 
   const refresh = useCallback(() => setAttempt((n) => n + 1), [])
   if (!key) return { weather: undefined, status: 'off' as const, refresh }

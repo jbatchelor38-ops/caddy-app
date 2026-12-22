@@ -69,6 +69,17 @@ export class ElevationCache {
       .catch(() => undefined)
   }
 
+  /** Done once the heights saved on the phone are read. */
+  ready(): Promise<void> {
+    return this.loaded
+  }
+
+  /** The signal is back: spots that failed without it can be asked for again. */
+  forgetFailures() {
+    this.failedAt.clear()
+    this.emit()
+  }
+
   peek(key: string): number | undefined {
     return this.map.get(key) ?? this.temp.get(key)
   }
@@ -151,3 +162,4 @@ export async function fetchElevation(p: LngLat): Promise<number | undefined> {
 }
 
 export const elevations = new ElevationCache()
+if (typeof window !== 'undefined') window.addEventListener('online', () => elevations.forgetFailures())

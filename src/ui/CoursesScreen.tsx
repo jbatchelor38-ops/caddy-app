@@ -9,6 +9,7 @@ import { courseSections } from '../state/courseLibrary'
 import { holeMapStatus, mapStatusLabel, mappedHoleCount } from '../state/maps'
 import { useStore } from '../state/store'
 import { lastSaved } from '../platform/offlineMaps'
+import { AboutScreen } from './About'
 import { AddCourse } from './AddCourse'
 import { Backup } from './Backup'
 import { LearnMore } from './LearnMore'
@@ -23,10 +24,11 @@ const APPROACH_YARDS = [50, 60, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120,
 /** Whether Played Before is open, kept while the app is open so opening a course and coming back keeps it. */
 let playedOpen = false
 
-export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; initialOpen?: string }) {
+export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { onBack: () => void; initialOpen?: string; initialCheck?: boolean }) {
   const { data, update } = useStore()
   const [openId, setOpenId] = useState<string | undefined>(initialOpen)
-  const [checkOsm, setCheckOsm] = useState(false)
+  const [checkOsm, setCheckOsm] = useState(initialCheck)
+  const [about, setAbout] = useState(false)
   const [adding, setAdding] = useState(false)
   const [deleted, setDeleted] = useState<{ name: string; course: Course }>()
   const [showPlayed, setShowPlayed] = useState(playedOpen)
@@ -51,6 +53,7 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
       />
     )
   }
+  if (about) return <AboutScreen onBack={() => setAbout(false)} />
   if (adding) return <AddCourse onBack={() => setAdding(false)} onAdded={show} />
 
   const setSettings = (patch: Partial<Settings>) =>
@@ -159,16 +162,34 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
         </select>
       </label>
       <label className="row-item">
-        <span>Keep screen on during a round</span>
+        <span className="stack">
+          <span>Keep screen on during a round</span>
+          {data.settings.batterySaver && <span className="secondary small">Battery saver is letting it sleep</span>}
+        </span>
         <span className="switch">
           <input
             type="checkbox"
-            checked={data.settings.keepScreenOn}
+            checked={data.settings.keepScreenOn && !data.settings.batterySaver}
+            disabled={data.settings.batterySaver}
             onChange={(e) => setSettings({ keepScreenOn: e.target.checked })}
           />
         </span>
       </label>
+      <label className="row-item">
+        <span className="stack">
+          <span>Battery saver</span>
+          <span className="secondary small">{data.settings.batterySaver ? 'On: the screen may sleep during a round' : 'For a low battery on the back nine'}</span>
+        </span>
+        <span className="switch">
+          <input type="checkbox" checked={Boolean(data.settings.batterySaver)} onChange={(e) => setSettings({ batterySaver: e.target.checked || undefined })} />
+        </span>
+      </label>
       </div>
+      <LearnMore short="Battery saver lets the screen sleep, which saves the most.">
+        It also rests GPS while you&rsquo;re on the Card and Game tabs, so yardages take a few seconds to come back, and checks the
+        weather every 30 minutes instead of 10. Yardages, club picks and shot tracking work the same. Turning the
+        screen down and switching on your iPhone&rsquo;s Low Power Mode help too.
+      </LearnMore>
       <p className="footnote">Auto matches your iPhone's light or dark setting. Light is easiest to read in bright sun.</p>
 
       <span className="group-label">Shot planning</span>
@@ -261,6 +282,13 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
         doesn't lose them. Voice recordings aren't in the file, only the words from them: they stay on this phone.
       </p>
       <Backup />
+
+      <div className="group spaced">
+        <button className="row-item link" onClick={() => setAbout(true)}>
+          <span>Privacy &amp; Credits</span>
+          <ChevronRight size={16} />
+        </button>
+      </div>
     </div>
   )
 }

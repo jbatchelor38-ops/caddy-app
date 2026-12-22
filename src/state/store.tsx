@@ -1,3 +1,4 @@
+import { needsSetup } from './setup'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { loadVault, saveVault } from '../platform/mapVault'
@@ -102,7 +103,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const notes: string[] = []
       if (restored) notes.push(`Brought back ${restored} mapped hole${restored === 1 ? '' : 's'}.`)
-      if (built.restored) notes.push(`Star Hill comes with ${built.restored} holes already mapped.`)
+      // The welcome screens say this themselves.
+      if (built.restored && !needsSetup(loaded)) notes.push(`Star Hill comes with ${built.restored} holes already mapped.`)
       // Damaged items can't be used, but they're never just thrown away: the
       // lists they were in are kept as they were before the good parts are saved.
       if (checked.dropped.length) {

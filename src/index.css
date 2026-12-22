@@ -563,7 +563,7 @@ button.bag-row { width: calc(100% - 16px); padding-right: 16px; text-align: left
 .hero-warn .text-btn { color: var(--warn-text); }
 .detail { font-size: 0.8824rem; color: var(--label); }
 .inline-link { color: var(--green-text); font: inherit; text-decoration: underline; padding: 0; }
-.footnote a { color: var(--green-text); }
+.footnote a, .about-card a { color: var(--green-text); }
 
 /* My Game */
 .row-item.off { opacity: 0.5; }
@@ -1134,10 +1134,10 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
   padding: 4px 6px 4px 14px; border-radius: 24px; min-height: 44px; font-size: 0.8235rem; color: var(--label);
 }
-.track-pill .club-pick { min-height: 36px; }
+.track-pill .club-pick { min-height: 44px; }
 .track-pill .text-btn { min-height: 36px; font-size: 0.8235rem; }
-.track-pill.last { padding: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.track-pill.last .pending-shot { background: var(--glass-strong); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-radius: 24px; }
+.track-pill.last { padding: 0 6px 0 0; }
+.track-pill.last .pending-shot { background: none; }
 
 /*
  * iPhone Duo outer screen, upright: iOS reports the status pill's strip as
@@ -1536,3 +1536,16 @@ button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 1
 .row-pair { display: flex; flex-wrap: wrap; column-gap: 16px; margin-left: 16px; border-bottom: 0.5px solid var(--separator); }
 .row-pair > .row-item { flex: 1 1 auto; width: auto; margin-left: 0; border-bottom: 0; }
 .row-pair select { max-width: none; }
+
+/* Tournament Mode, first-time setup, Privacy & Credits */
+.chip.on, .photo-scope .chip.on { background: var(--gold); color: #1d1a10; text-shadow: none; }
+.rules-card { display: flex; flex-direction: column; gap: 8px; }
+.rules-card > * { margin: 0; }
+.rules-card h2 + ul { margin-bottom: 6px; }
+.about-card { display: flex; flex-direction: column; gap: 10px; }
+.about-card p { margin: 0; font-size: 0.9412rem; line-height: 1.4; }
+.hole-sub.rules-line { width: calc(100% - 12px); min-height: 44px; justify-content: center; font-size: 0.8235rem; color: var(--label); }
+.setup-yards { display: flex; align-items: center; gap: 6px; flex: none; }
+.setup-yards input { width: 4.6em; min-height: 44px; text-align: right; }
+.setup-name { flex: 1; min-width: 0; }
+.page:focus { outline: none; }

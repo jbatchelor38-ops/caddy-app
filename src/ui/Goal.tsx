@@ -74,7 +74,8 @@ export function GoalCard({ round, holes }: { round: Round; holes: Hole[] }) {
   const p = round.goal && goalProgress(round.goal, holes, round.scores)
   if (!round.goal || !p) return null
   const quiet = (on: boolean) => update((d) => ({ ...d, rounds: d.rounds.map((r) => (r.id === round.id ? { ...r, quiet: on || undefined } : r)) }))
-  const tip = goalAdvice(p)
+  // How to play the rest of the round is advice; where you stand isn't.
+  const tip = round.tournament ? undefined : goalAdvice(p)
   return (
     <div className="card goal-card">
       <div className="goal-head">

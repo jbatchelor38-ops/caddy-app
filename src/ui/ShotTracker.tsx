@@ -33,12 +33,14 @@ export function useShotTracker(props: {
   farAway: boolean
   /** Its lie, and how sure GPS is, kept with the shot. */
   ball?: BallSpot
+  /** Tournament Mode: no club is offered, so picking yours is what starts the shot. */
+  pickClub?: boolean
   onVoice: () => void
   /** Shown first in the row (the score). */
   lead?: ReactNode
 }): { status: ReactNode; row: ReactNode } {
   const { data, update } = useStore()
-  const { round, idx, player, gpsOk, middle, target, club } = props
+  const { round, idx, player, gpsOk, middle, target } = props
   const units = data.settings.units
   const hole = idx + 1
   const [press, setPress] = useState<(Omit<BallPress, 'data'> & { hole: number; roundId: string })>()
@@ -56,7 +58,8 @@ export function useShotTracker(props: {
   const showBall = !props.farAway && !(nearGreen && !pending)
   const label = props.onTee && firstOnHole ? 'Tee Off' : 'At My Ball'
 
-  const onPress = () => {
+  const onPress = (mine?: Club) => {
+    const club = mine ?? props.club
     if (!player || !gpsOk) return
     // Only record an aim the shot was really played at: a spot you tapped,
     // or the green when this club can reach it.
@@ -117,14 +120,30 @@ export function useShotTracker(props: {
     )
   }
 
+  // Finished one, or none yet: say what you're hitting next.
+  if (props.pickClub && !pending && showBall && player && gpsOk) {
+    status = (
+      <>
+        {status}
+        <div className="track-pill glass">
+          <span>{firstOnHole ? 'Track this shot' : 'Next shot'}</span>
+          <select className="club-pick" aria-label="Your club, to start tracking this shot" value="" onChange={(e) => { const c = clubs.find((x) => x.id === e.target.value); if (c) onPress(c) }}>
+            <option value="" disabled>Choose Club</option>
+            {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+      </>
+    )
+  }
+
   const row = (
     <div className="track-row">
       {props.lead}
       {showBall && (
         <button
           className="btn-filled ball-btn"
-          disabled={!gpsOk || !player || stillHere || (!club && !pending)}
-          onClick={onPress}
+          disabled={!gpsOk || !player || stillHere || (!props.club && !pending)}
+          onClick={() => onPress()}
         >
           <BallIcon size={20} />
           {!gpsOk || !player ? (props.practice ? 'Needs GPS' : 'No GPS') : label}

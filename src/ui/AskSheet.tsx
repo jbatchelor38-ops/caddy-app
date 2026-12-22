@@ -64,6 +64,8 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
     }
     const t = readTold(text, { bag: data.bag, par: (h) => (course.parsUnchecked ? undefined : view.holes[h ? h - 1 : view.idx]?.par) })
     if (!t) return undefined
+    // Lies and clubs only matter to the advice, which is off.
+    if (caddy.rules && (t.kind === 'club' || t.kind === 'lie')) return undefined
     setSaved(undefined)
     const hole = t.kind === 'score' && t.hole && view.holes[t.hole - 1] ? t.hole : view.idx + 1
     if (t.kind === 'score' && t.hole && t.hole !== hole) t.check.push(`This round has no hole ${t.hole}, so this is for the hole you\u2019re on.`)
@@ -103,12 +105,14 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
             ? <UndoCard text={saved.text} onUndo={() => { saved.undo!(); setSaved({ text: 'Taken back.' }) }} />
             : <p className="footnote" role="status">{saved.text}</p>)}
         </AskPanel>
-        <LearnMore short="Ask about the shot, or tell me what happened.">
+        {caddy.rules ? (
+          <p className="footnote">Tournament Mode: I can take a score or a note, and tell you a distance. No clubs, aim or plays-like until the round is finished.</p>
+        ) : <LearnMore short="Ask about the shot, or tell me what happened.">
           Try &ldquo;I made a five with two putts and missed the fairway right&rdquo;, &ldquo;Use my 7 iron&rdquo;,
           &ldquo;I&rsquo;m in the deep rough&rdquo; or &ldquo;Note: wind was swirling&rdquo;. You check it before anything is
           saved. Your iPhone turns speech into words, which may use Apple&rsquo;s servers. If the microphone button
           doesn&rsquo;t work, the one on your keyboard does the same job.
-        </LearnMore>
+        </LearnMore>}
       </div>
     </div>,
     document.body,

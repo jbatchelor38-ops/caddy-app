@@ -31,8 +31,8 @@ export function liveHole({ data, round, course, view, caddy, call, player, targe
   target: LngLat | undefined
 }): LiveHole {
   const { hole, idx, holes, nine } = view
-  const { advice, chosen, picked, options, hazards, playsLike, lie, onTee, suited, ifLie } = caddy
-  const blocked = call.waiting ? call.why || 'Add your clubs and how far each one carries on the Game tab, and I can pick clubs for you.' : undefined
+  const { advice, chosen, picked, options, hazards, playsLike, lie, onTee, suited, ifLie, rules } = caddy
+  const blocked = rules ? call.why || undefined : call.waiting ? call.why || 'Add your clubs and how far each one carries on the Game tab, and I can pick clubs for you.' : undefined
   const to = (p?: LngLat) => (player && p && !blocked ? yardsBetween(player, p) : undefined)
   const own = picked ? chosen?.name : undefined
   return {
@@ -46,6 +46,7 @@ export function liveHole({ data, round, course, view, caddy, call, player, targe
     scores: round.scores,
     goal: round.goal,
     blocked,
+    tournament: rules,
     target: Boolean(target),
     to: { front: to(hole.green.front), middle: to(trueMiddle(hole.green)), back: to(hole.green.back), pin: to(round.pins?.[idx]), target: to(target) },
     playsLike: call.showPl?.playsLike,

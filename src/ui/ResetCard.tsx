@@ -21,7 +21,8 @@ export function ResetCard({ round, holes, idx, compact }: { round: Round; holes:
   const [coach, setCoach] = useState(false)
   const key = `${round.id}:${idx}`
   const tip = useMemo(() => {
-    if (idx < 1 || round.scores[idx]?.strokes !== undefined) return undefined
+    // A tip built from how today is going is the kind of help a competition doesn't allow.
+    if (round.tournament || idx < 1 || round.scores[idx]?.strokes !== undefined) return undefined
     return roundTip({
       holes,
       scores: round.scores,
@@ -31,7 +32,7 @@ export function ResetCard({ round, holes, idx, compact }: { round: Round; holes:
       quiet: round.quiet,
       tips: data.settings.coachTips ?? 'all',
     })
-  }, [round.scores, round.goal, round.quiet, holes, idx, level, data.settings.coachTips])
+  }, [round.scores, round.tournament, round.goal, round.quiet, holes, idx, level, data.settings.coachTips])
   if (!tip || (dismissed.has(key) && !coach)) return null
   const say = manner(data.settings.persona, isGoodNews(tip) ? 'good' : 'trouble', `${key}:${tip.title}`)
   const close = () => {
