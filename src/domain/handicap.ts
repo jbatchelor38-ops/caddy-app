@@ -32,9 +32,9 @@ export function roundRating(course: Course | undefined, round: Pick<Round, 'nine
   }
 }
 
-/** Course Handicap: strokes you get on these tees (half the index for nine holes). */
+/** Course Handicap: strokes you get on these tees. For nine holes, half the index rounded to a tenth first (Rule 6.1b). */
 export function courseHandicap(index: number, r: TeeRating & { par: number }, holes: 9 | 18): number {
-  const idx = holes === 9 ? index / 2 : index
+  const idx = holes === 9 ? tenth(index / 2) : index
   return Math.round(idx * (r.slope / 113) + (r.rating - r.par))
 }
 

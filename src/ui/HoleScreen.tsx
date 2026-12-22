@@ -51,7 +51,9 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   // Start with the length of the last round played.
   const [length, setLength] = useState<9 | 18>(data.rounds[0]?.nineOrder.length === 1 ? 9 : 18)
   const [order, setOrder] = useState('0,1')
-  const [tee, setTee] = useState(course?.tees[1] ?? course?.tees[0] ?? '')
+  const [pickedTee, setTee] = useState('')
+  // A tee picked for one course may not exist on the next one.
+  const tee = course?.tees.includes(pickedTee) ? pickedTee : (course?.tees[1] ?? course?.tees[0] ?? '')
   const [players, setPlayers] = useState<string[]>([])
 
   const orders = useMemo(() => {

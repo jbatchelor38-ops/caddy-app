@@ -1,14 +1,19 @@
-import { useState } from 'react'
-import { progressLabel, roundHoles, scoreName, toParLabel, totals, upDownResult } from '../domain/scoring'
+import { useEffect, useState } from 'react'
+import { progressLabel, roundHoles, toParLabel, totals, upDownResult } from '../domain/scoring'
 import type { Course, HoleScore, Round } from '../domain/types'
+import type { AppData } from '../state/data'
 import { withRound } from '../state/helpers'
 import { holeView } from '../state/round'
 import { useStore } from '../state/store'
-import { ChevronLeft, ChevronRight, NoteIcon, ShareIcon } from './icons'
+import { ChevronLeft, ChevronRight, NoteIcon, PencilIcon, ShareIcon } from './icons'
 import { CaddyLogSheet, LogRow } from './CaddyLog'
+import { Card } from './CardGrid'
+import { RoundEditor, keptDraftId, scrollToTop } from './RoundEditor'
 import { GroupScores } from './GroupScores'
 import { RecapCard } from './RecapCard'
-import { deleteRound, playerTotal, roundLog } from '../state/log'
+import { deleteRound, roundLog } from '../state/log'
+import { draftOf, restoreOriginal, undoSave } from '../state/roundEdit'
+import type { RoundDraft } from '../state/roundEdit'
 import { unitShort } from './format'
 import { Debrief } from './Debrief'
 import { SafeBoundary } from './SafeBoundary'
@@ -17,16 +22,23 @@ import { ScoreEntry } from './ScoreEntry'
 
 export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; onCourses?: () => void } = {}) {
   const { data, update } = useStore()
-  const [viewId, setViewId] = useState<string | undefined>()
+  // Coming back to an unfinished correction (after a look at another tab) picks it up where it was.
+  const [viewId, setViewId] = useState<string | undefined>(keptDraftId)
+  const [editing, setEditing] = useState(() => Boolean(keptDraftId()))
+  const [undo, setUndo] = useState<Undo | undefined>(lastUndo)
+  const [confirmOriginal, setConfirmOriginal] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<string | undefined>()
   const [confirmFinish, setConfirmFinish] = useState(false)
   const [recap, setRecap] = useState(false)
+  // After a save, a restore or a delete, show the Undo card at the top.
+  useEffect(() => { if (undo) scrollToTop() }, [undo])
   const active = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const shown = data.rounds.find((r) => r.id === viewId) ?? active
   const [pastId, setPastId] = useState<string | undefined>()
   const courseOf = (r: Round) => data.courses.find((c) => c.id === r.courseId)
   const imported = data.history.find((h) => h.id === pastId)
-  const history = <RoundHistory onOpenApp={(id) => { setPastId(undefined); setViewId(id) }} onOpenPast={setPastId} />
+  const offerUndo = (u: Undo | undefined) => setUndo((lastUndo = u))
+  const history = <RoundHistory onOpenApp={(id) => { setPastId(undefined); setViewId(id); if (undo?.kind === 'delete') offerUndo(undefined) }} onOpenPast={setPastId} />
 
   // The app's settings, reachable before, during and after a round. (My Game lives on the Game tab.)
   const more = onCourses && (
@@ -39,6 +51,18 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   )
 
   if (imported) return <PastRoundCard past={imported} onBack={() => setPastId(undefined)} />
+  if (editing && shown?.finishedAt) {
+    return (
+      <RoundEditor
+        key={shown.id}
+        round={shown}
+        onDone={(before) => {
+          setEditing(false)
+          if (before) offerUndo({ kind: 'edit', id: shown.id, before })
+        }}
+      />
+    )
+  }
   if (recap && shown?.finishedAt) return <RecapCard round={shown} course={courseOf(shown)} onBack={() => setRecap(false)} />
 
   if (!shown) {
@@ -56,6 +80,9 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
             </div>
           )}
         </header>
+        {undo?.kind === 'delete' && (
+          <UndoCard text="Round deleted." onUndo={() => { update(undo.putBack); offerUndo(undefined) }} />
+        )}
         {history}
         {more}
       </div>
@@ -96,6 +123,16 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
         </div>
       </header>
 
+      {undo?.kind === 'delete' && (
+        <UndoCard text="Round deleted." onUndo={() => { update(undo.putBack); offerUndo(undefined) }} />
+      )}
+      {undo?.kind === 'edit' && undo.id === shown.id && (
+        <UndoCard
+          text="Changes saved. Your stats and handicap have been worked out again."
+          onUndo={() => { update((d) => undoSave(d, undo.before)); offerUndo(undefined) }}
+        />
+      )}
+
       {isActive && course && <CurrentHole round={shown} course={course} />}
 
       {!isActive && shown.finishedAt && all.holesPlayed > 0 && (
@@ -121,10 +158,38 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
         <div><span>Penalties</span><b>{all.penalties || '–'}</b></div>
       </div>
 
+      {!isActive && shown.finishedAt && (
+        <button className="btn-tinted" onClick={() => setEditing(true)}><PencilIcon /> Edit Round</button>
+      )}
+      {!isActive && shown.original && (
+        confirmOriginal ? (
+          <div className="group confirm">
+            <p>Put this round back the way it was when you finished it? Every correction since is undone.</p>
+            <div className="btn-row">
+              <button
+                className="btn-filled"
+                onClick={() => {
+                  const before = draftOf(data, shown.id)
+                  update((d) => restoreOriginal(d, shown.id))
+                  if (before) offerUndo({ kind: 'edit', id: shown.id, before })
+                  setConfirmOriginal(false)
+                }}
+              >Restore Original</button>
+              <button className="btn-tinted" onClick={() => setConfirmOriginal(false)}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <p className="footnote">
+            Edited {new Date(shown.editedAt ?? shown.startedAt).toLocaleDateString()}. The round as you finished it is kept.{' '}
+            <button type="button" className="inline-link" onClick={() => setConfirmOriginal(true)}>Restore original</button>
+          </p>
+        )
+      )}
+
       {isActive &&
         (confirmFinish ? (
           <div className="group confirm">
-            <p>Finish this round? You won't be able to change its scores after.</p>
+            <p>Finish this round? You can still correct it later with Edit Round.</p>
             <div className="btn-row">
               <button
                 className="btn-filled"
@@ -145,12 +210,21 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
       <div className="group spaced">
         {confirmDelete === shown.id ? (
           <div className="confirm">
-            <p>Delete this round for good? Its Caddy Log notes go with it.</p>
+            <p>Delete this round? Its Caddy Log notes go with it. Shots you logged still count for your clubs.</p>
             <div className="btn-row">
               <button
                 className="btn-destructive"
                 onClick={() => {
+                  const notes = roundLog(data, shown.id)
+                  const wasActive = isActive
                   update((d) => deleteRound(d, shown.id))
+                  offerUndo({
+                    kind: 'delete',
+                    putBack: (d) =>
+                      d.rounds.some((r) => r.id === shown.id)
+                        ? d
+                        : { ...d, rounds: [shown, ...d.rounds], log: [...d.log, ...notes], activeRoundId: d.activeRoundId ?? (wasActive ? shown.id : undefined) },
+                  })
                   setViewId(undefined)
                   setConfirmDelete(undefined)
                 }}
@@ -165,6 +239,21 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
 
       {isActive && history}
       {isActive && more}
+    </div>
+  )
+}
+
+/** One step that can be taken back until the next one, or until the app is closed. */
+type Undo =
+  | { kind: 'edit'; id: string; before: RoundDraft }
+  | { kind: 'delete'; putBack: (d: AppData) => AppData }
+let lastUndo: Undo | undefined
+
+function UndoCard({ text, onUndo }: { text: string; onUndo: () => void }) {
+  return (
+    <div className="group undo-row" role="status">
+      <span>{text}</span>
+      <button className="btn-small" onClick={onUndo}>Undo</button>
     </div>
   )
 }
@@ -215,94 +304,6 @@ function RoundLog({ roundId }: { roundId: string }) {
           {notes.filter((e) => e.hole === h).map((e) => <LogRow key={e.id} entry={e} fmt={fmt} />)}
         </div>
       ))}
-    </>
-  )
-}
-
-/** A score with the classic scorecard marking: circle for birdie, square for bogey, none for par. */
-function Mark({ v, par }: { v?: number | null; par: number }) {
-  if (!v) return null
-  const name = scoreName(v, par)
-  // The marking is drawn, so screen readers hear the name too.
-  const spoken = { eagle: 'eagle or better', birdie: 'birdie', par: 'par', bogey: 'bogey', double: 'double bogey', triple: 'triple bogey or worse' }[name]
-  return <span className={`sn ${name}`}>{v}<span className="visually-hidden">, {spoken}</span></span>
-}
-
-/** Laid out like a paper scorecard: holes across, one row each for par, you, putts and your group. */
-function Card({ round, course, onHole }: { round: Round; course?: Course; onHole?: (i: number) => void }) {
-  const holes = roundHoles(round, course)
-  const group = round.group ?? []
-  const first = (n: string) => n.split(/\s+/)[0]
-  const halves = holes.length > 9 ? [[0, 9], [9, 18]] : [[0, holes.length]]
-  const all = totals(holes, round.scores)
-  const marked = round.scores.some((s, i) => s?.strokes && holes[i] && s.strokes !== holes[i].par) ||
-    group.some((p) => p.strokes.some((v, i) => v && holes[i] && v !== holes[i].par))
-  return (
-    <>
-      {halves.map(([a, b], hi) => {
-        const t = totals(holes, round.scores, a, b)
-        const name = course?.nines[round.nineOrder[hi]]?.name ?? (hi ? 'Back nine' : 'Front nine')
-        const sumLabel = holes.length > 9 ? (hi ? 'In' : 'Out') : 'Tot'
-        const last = hi === halves.length - 1 && halves.length > 1
-        const range = holes.slice(a, b).map((h, i) => ({ h, n: a + i }))
-        const cur = (n: number) => (onHole && round.current === n ? 'current' : undefined)
-        return (
-          <div key={a} className="group table-wrap">
-            <table className="sc across card-grid">
-              <caption>{name}</caption>
-              <tbody>
-                <tr className="head">
-                  <th scope="row">Hole</th>
-                  {range.map(({ n }) => (
-                    <th key={n} scope="col" className={cur(n)}>
-                      {onHole ? (
-                        <button className="cell-btn" onClick={() => onHole(n)} aria-label={`Go to hole ${n + 1}`}>{n + 1}</button>
-                      ) : n + 1}
-                    </th>
-                  ))}
-                  <th scope="col" className="sum">{sumLabel}</th>
-                  {last && <th scope="col" className="sum">Tot</th>}
-                </tr>
-                <tr className="par">
-                  <th scope="row">Par</th>
-                  {range.map(({ h, n }) => <td key={n} className={cur(n)}>{h.par}</td>)}
-                  <td className="sum">{t.par}</td>
-                  {last && <td className="sum">{totals(holes, round.scores).par}</td>}
-                </tr>
-                <tr className="you">
-                  <th scope="row">{group.length ? 'You' : 'Score'}</th>
-                  {range.map(({ h, n }) => <td key={n} className={cur(n)}><Mark v={round.scores[n]?.strokes} par={h.par} /></td>)}
-                  <td className="sum">{t.strokes || ''}</td>
-                  {last && <td className="sum">{all.strokes || ''}</td>}
-                </tr>
-                <tr className="putts">
-                  <th scope="row">Putts</th>
-                  {range.map(({ n }) => <td key={n} className={cur(n)}>{round.scores[n]?.putts ?? ''}</td>)}
-                  <td className="sum">{t.putts || ''}</td>
-                  {last && <td className="sum">{all.putts || ''}</td>}
-                </tr>
-                {group.map((p) => (
-                  <tr key={p.id} className="player">
-                    <th scope="row" className="player-name" title={p.name}>{first(p.name)}</th>
-                    {range.map(({ h, n }) => <td key={n} className={cur(n)}><Mark v={p.strokes[n]} par={h.par} /></td>)}
-                    <td className="sum">{playerTotal(p, a, b).strokes || ''}</td>
-                    {last && <td className="sum">{playerTotal(p, 0, holes.length).strokes || ''}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
-      })}
-      {marked && (
-        <p className="sc-key" aria-label="Score markings: two circles eagle, circle birdie, no mark par, square bogey, two squares double bogey, filled square triple or worse">
-          <span><i className="sn eagle" />Eagle</span>
-          <span><i className="sn birdie" />Birdie</span>
-          <span><i className="sn bogey" />Bogey</span>
-          <span><i className="sn double" />Double</span>
-          <span><i className="sn triple" />Triple+</span>
-        </p>
-      )}
     </>
   )
 }

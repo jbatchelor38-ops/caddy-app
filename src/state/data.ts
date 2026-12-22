@@ -3,7 +3,7 @@ import { addMissingStarHillNines, addMissingStarHillRatings, starHillCourse } fr
 import { defaultBag } from '../domain/bag'
 import { ALL_TAGS, LOG_KINDS, MAX_NOTE, MAX_PLAN } from '../domain/caddyLog'
 import type { LogEntry, LogKind, LogTag } from '../domain/caddyLog'
-import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, Settings, Shot, TeeRating } from '../domain/types'
+import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastRound, Round, RoundOriginal, Settings, Shot, TeeRating } from '../domain/types'
 import { GAMES, MAX_SCORES_PER_GAME } from '../domain/practiceGames'
 import type { PracticeScore } from '../domain/practiceGames'
 
@@ -95,6 +95,11 @@ function cleanCourseFlags(c: Course): Course {
   return out
 }
 
+/** Pars run 3 to 6 (7 at a rare few courses), and stroke indexes 1 to 18 (27 at some three-nine clubs). */
+export const validPar = (v: unknown): v is number => Number.isInteger(v) && inRange(v, 3, 7)
+export const validStrokeIndex = (v: unknown): v is number => Number.isInteger(v) && inRange(v, 1, 27)
+const hasBadPar = (c: Course) => c.nines.some((n) => n.holes.some((h) => !validPar(h.par)))
+
 const HAZARD_KINDS: HazardKind[] = ['water', 'bunker', 'trees', 'ob']
 /** More than any hole has; a file with more is damaged. */
 export const MAX_HAZARDS = 40
@@ -108,10 +113,14 @@ function cleanHazard(z: unknown): Hazard | undefined {
 
 /** Keeps a hole's good parts: a hole from before hazards existed has none. */
 function cleanHole(h: Hole): Hole {
-  const { hazards, fairway, tee, ...rest } = h
+  const { hazards, fairway, tee, handicap, ...rest } = h
   const green: Hole['green'] = {}
   for (const k of ['front', 'middle', 'back'] as const) if (isLngLat(h.green?.[k])) green[k] = h.green[k]
   const out: Hole = { ...rest, green }
+  // Clearing a box in an earlier version saved a 0: that's a blank, not a value.
+  if (validPar(h.par)) out.par = h.par
+  else out.par = 4
+  if (validStrokeIndex(handicap)) out.handicap = handicap
   if (isLngLat(tee)) out.tee = tee
   if (isLngLat(fairway)) out.fairway = fairway
   if (Array.isArray(hazards)) {
@@ -234,6 +243,23 @@ function cleanGroup(v: unknown, holes: number): GroupPlayer[] | undefined {
   return out.length ? out : undefined
 }
 
+/** The round as it was before any corrections. Kept only when it's whole. */
+function cleanOriginal(v: unknown): RoundOriginal | undefined {
+  if (!isObj(v) || typeof v.courseId !== 'string' || !Array.isArray(v.nineOrder) || !Array.isArray(v.scores) || v.scores.length > 27) return undefined
+  const scores = Array.from(v.scores, cleanScore)
+  const out: RoundOriginal = {
+    courseId: v.courseId,
+    courseName: typeof v.courseName === 'string' ? v.courseName : '',
+    nineOrder: v.nineOrder.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < 27),
+    tee: typeof v.tee === 'string' ? v.tee.slice(0, 40) : '',
+    scores,
+    shots: Array.isArray(v.shots) ? v.shots.slice(0, 1000).map(cleanShot).filter((s): s is Shot => Boolean(s)) : [],
+  }
+  const g = cleanGroup(v.group, scores.length)
+  if (g) out.group = g
+  return out
+}
+
 function cleanMiss(m: unknown): MissCounts | undefined {
   if (!isObj(m)) return undefined
   const keys = ['hit', 'left', 'right', 'short', 'long', 'tracked'] as const
@@ -286,21 +312,39 @@ function cleanClub(c: Club): Club {
   return club
 }
 
+const LISTS = [
+  ['courses', 'course'],
+  ['rounds', 'round'],
+  ['bag', 'club'],
+  ['shots', 'shot'],
+  ['log', 'Caddy Log'],
+  ['history', 'past round'],
+  ['practice', 'practice score'],
+] as const
+
 /**
  * Builds app data from anything (storage or a backup file), keeping only the
  * parts that look right and filling the rest with defaults, so a damaged or
- * older file can't crash the app. Returns what was dropped, for messages.
+ * older file can't crash the app. Returns what was dropped, for messages,
+ * and which parts of the data it came from.
  */
-export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
+export function sanitize(input: unknown): { data: AppData; dropped: string[]; damaged: (keyof AppData)[] } {
   const d = defaults()
   const dropped: string[] = []
+  const damaged: (keyof AppData)[] = []
   const src = isObj(input) ? input : {}
+  const drop = (key: keyof AppData, what: string) => {
+    dropped.push(what)
+    if (!damaged.includes(key)) damaged.push(key)
+  }
+  // A whole list that isn't a list any more.
+  for (const [key, name] of LISTS) if (src[key] !== undefined && !Array.isArray(src[key])) drop(key, `the ${name} list`)
 
   if (Array.isArray(src.courses)) {
     const ok = src.courses.filter(validCourse)
-    if (ok.length < src.courses.length) dropped.push(`${src.courses.length - ok.length} course(s)`)
+    if (ok.length < src.courses.length) drop('courses', `${src.courses.length - ok.length} course(s)`)
     if (ok.length)
-      d.courses = ok.map(cleanCourseFlags).map((c) =>
+      d.courses = ok.map((c) => cleanCourseFlags(hasBadPar(c) ? { ...c, parsUnchecked: true } : c)).map((c) =>
         addMissingStarHillRatings(
           addMissingStarHillNines({ ...c, tees: c.tees.filter((t): t is string => typeof t === 'string' && t.length <= 40 && !BAD_KEYS.has(t)), nines: c.nines.map((n) => cleanNine({ ...n, holes: n.holes.map(cleanHole) })) }),
         ),
@@ -308,12 +352,13 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
   }
   if (Array.isArray(src.rounds)) {
     const ok = src.rounds.filter(validRound)
-    if (ok.length < src.rounds.length) dropped.push(`${src.rounds.length - ok.length} round(s)`)
-    d.rounds = ok
-      .filter((r) => d.courses.some((c) => c.id === r.courseId) || r.finishedAt)
+    if (ok.length < src.rounds.length) drop('rounds', `${src.rounds.length - ok.length} round(s)`)
+    const placed = ok.filter((r) => d.courses.some((c) => c.id === r.courseId) || r.finishedAt)
+    if (placed.length < ok.length) drop('rounds', `${ok.length - placed.length} unfinished round(s) with no course`)
+    d.rounds = placed
       .slice(0, MAX_ROUNDS)
       .map((r) => {
-        const { group, ...rest } = r
+        const { group, original, editedAt, ...rest } = r
         const out: Round = {
           ...rest,
           current: typeof r.current === 'number' ? r.current : 0,
@@ -324,32 +369,35 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
         }
         const g = cleanGroup(group, out.scores.length)
         if (g) out.group = g
+        if (finite(editedAt)) out.editedAt = editedAt
+        const o = cleanOriginal(original)
+        if (o) out.original = o
         return out
       })
   }
   if (Array.isArray(src.bag)) {
     const ok = src.bag.filter(validClub).map(cleanClub)
-    if (ok.length < src.bag.length) dropped.push(`${src.bag.length - ok.length} club(s)`)
+    if (ok.length < src.bag.length) drop('bag', `${src.bag.length - ok.length} club(s)`)
     if (ok.length) d.bag = ok
   }
   if (Array.isArray(src.shots)) {
     const ok = src.shots.slice(0, MAX_SHOTS).map(cleanShot).filter((s): s is Shot => Boolean(s))
-    if (ok.length < src.shots.length) dropped.push(`${src.shots.length - ok.length} shot(s)`)
+    if (ok.length < src.shots.length) drop('shots', `${src.shots.length - ok.length} shot(s)`)
     d.shots = ok
   }
   if (Array.isArray(src.log)) {
     const ok = src.log.slice(0, MAX_LOG).map(cleanLogEntry).filter((e): e is LogEntry => Boolean(e))
-    if (ok.length < src.log.length) dropped.push(`${src.log.length - ok.length} Caddy Log note(s)`)
+    if (ok.length < src.log.length) drop('log', `${src.log.length - ok.length} Caddy Log note(s)`)
     d.log = ok
   }
   if (Array.isArray(src.history)) {
     const ok = src.history.slice(0, MAX_HISTORY).map(cleanPastRound).filter((r): r is PastRound => Boolean(r))
-    if (ok.length < src.history.length) dropped.push(`${src.history.length - ok.length} past round(s)`)
+    if (ok.length < src.history.length) drop('history', `${src.history.length - ok.length} past round(s)`)
     d.history = ok
   }
   if (Array.isArray(src.practice)) {
     const ok = src.practice.slice(0, GAMES.length * MAX_SCORES_PER_GAME).map(cleanPracticeScore).filter((p): p is PracticeScore => Boolean(p))
-    if (ok.length < src.practice.length) dropped.push(`${src.practice.length - ok.length} practice score(s)`)
+    if (ok.length < src.practice.length) drop('practice', `${src.practice.length - ok.length} practice score(s)`)
     d.practice = ok
   }
   if (isObj(src.settings)) {
@@ -374,5 +422,5 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[] } {
   if (typeof src.activeRoundId === 'string' && d.rounds.some((r) => r.id === src.activeRoundId && !r.finishedAt)) {
     d.activeRoundId = src.activeRoundId
   }
-  return { data: d, dropped }
+  return { data: d, dropped, damaged }
 }

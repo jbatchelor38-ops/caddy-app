@@ -1312,3 +1312,31 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 .add-player select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
 .add-player:active { opacity: 0.6; }
 .add-cancel { padding: 0 12px; }
+
+/* Restoring a backup: what's here now beside what's in the file */
+.restore-table { width: 100%; border-collapse: collapse; font-size: 0.9412rem; font-variant-numeric: tabular-nums; }
+.restore-table th { font-weight: 400; text-align: left; padding: 5px 0; }
+.restore-table td, .restore-table thead th { text-align: right; padding: 5px 0 5px 12px; }
+.restore-table thead th { font-size: 0.7647rem; font-weight: 600; color: var(--secondary); }
+.restore-table tbody tr { border-top: 0.5px solid var(--hairline); }
+.restore-table .fewer { font-weight: 700; color: var(--red-text); }
+.restore-warn { padding: 8px 12px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-text); font-size: 0.8824rem; }
+.sc.edit input[aria-invalid='true'] { outline: 2px solid var(--red-text); }
+
+/* Correcting a finished round */
+.undo-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; font-size: 0.8824rem; }
+.undo-row .btn-small { min-height: 44px; min-width: 64px; border-radius: 22px; }
+.editor-cols, .editor-main, .editor-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.shot-edit + .shot-edit { border-top: 0.5px solid var(--hairline); }
+.shot-edit-row { display: flex; align-items: center; gap: 12px; padding: 0 16px 10px; }
+.shot-edit-row .segmented { flex: 1; }
+.text-btn.shot-delete { color: var(--red-text); font-size: 0.8824rem; font-weight: 600; min-width: 44px; justify-content: center; }
+/* Always in reach while you edit, just above the tab bar. */
+.editor-save { position: sticky; z-index: 5; bottom: calc(var(--tabbar-h) + var(--tabbar-gap) + 10px + env(safe-area-inset-bottom)); box-shadow: var(--shadow); }
+.group.confirm.editor-save { background: #1c1c1e; }
+.editor .score-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); }
+/* Unfolded: the hole on one side, the whole card on the other. */
+@media (orientation: landscape) and (min-width: 600px) {
+  .editor-save { bottom: 14px; }
+  .editor-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+}

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Hole, Round } from '../domain/types'
 import { toParLabel } from '../domain/scoring'
 import { MAX_GROUP } from '../state/data'
+import type { AppData } from '../state/data'
 import { addPlayer, playerTotal, recentNames, removePlayer, setPlayerScore } from '../state/log'
 import { useStore } from '../state/store'
 import { CloseIcon, PeopleIcon } from './icons'
@@ -115,8 +116,17 @@ export function GroupSetup({ names, setNames }: { names: string[]; setNames: (n:
 }
 
 /** Everyone else's score on this hole, with their running total. */
-export function GroupScores({ round, idx, hole, holes, compact }: { round: Round; idx: number; hole: Hole; holes: Hole[]; compact?: boolean }) {
-  const { update } = useStore()
+export function GroupScores({ round, idx, hole, holes, compact, change }: {
+  round: Round
+  idx: number
+  hole: Hole
+  holes: Hole[]
+  compact?: boolean
+  /** Where changes go: straight to your data, or to a draft while you correct a finished round. */
+  change?: (fn: (d: AppData) => AppData) => void
+}) {
+  const store = useStore()
+  const update = change ?? store.update
   const [editing, setEditing] = useState(false)
   const group = round.group ?? []
   if (!group.length && compact) return null

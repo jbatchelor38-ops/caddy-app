@@ -6,7 +6,7 @@ import { roundsAt } from '../data/playedCourses'
 import { currentPosition } from '../platform/location'
 import type { Course, LngLat, PastRound, Settings, TeeRating } from '../domain/types'
 import { greenMiddle } from '../geo/geo'
-import { validTeeRating } from '../state/data'
+import { validPar, validStrokeIndex, validTeeRating } from '../state/data'
 import { useStore } from '../state/store'
 import { withCourse } from '../state/helpers'
 import { lastSaved, saveCourseMaps } from '../platform/offlineMaps'
@@ -142,7 +142,7 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
       <p className="footnote">
         Your hole maps, clubs and rounds are saved on this phone only. Save a backup to
         Files, iCloud Drive or email now and then, so a cleared browser or a new phone
-        doesn't lose them.
+        doesn't lose them. Voice recordings aren't in the file, only the words from them: they stay on this phone.
       </p>
       <Backup />
     </div>
@@ -279,7 +279,7 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
     void checkOsm(placed)
   }
 
-  const setHoleField = (n: number, h: number, field: 'par' | 'handicap', v: number) =>
+  const setHoleField = (n: number, h: number, field: 'par' | 'handicap', v: number | undefined) =>
     save({
       ...course,
       nines: course.nines.map((nine, i) =>
@@ -365,12 +365,12 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
                   <th>{field === 'par' ? 'Par' : 'Hcp'}</th>
                   {nine.holes.map((h) => (
                     <td key={h.number}>
-                      <input
-                        aria-label={`${nine.name} hole ${h.number} ${field}`}
-                        type="number"
-                        inputMode="numeric"
-                        value={h[field] ?? ''}
-                        onChange={(e) => setHoleField(n, h.number, field, Number(e.target.value))}
+                      <HoleNumber
+                        label={`${nine.name} hole ${h.number} ${field}`}
+                        value={h[field]}
+                        ok={field === 'par' ? validPar : validStrokeIndex}
+                        optional={field === 'handicap'}
+                        onChange={(v) => setHoleField(n, h.number, field, v)}
                       />
                     </td>
                   ))}
@@ -420,6 +420,38 @@ function CourseEditor({ course, onClose }: { course: Course; onClose: () => void
         Course Rating, and their Slopes average to the 18-hole Slope. The handicap uses them.
       </p>
     </div>
+  )
+}
+
+/**
+ * A par or stroke index box. It saves only numbers that make sense, so
+ * clearing the box to type a new one never saves a 0 in between. Left empty
+ * or wrong, it goes back to the saved number.
+ */
+function HoleNumber({ label, value, ok, optional, onChange }: {
+  label: string
+  value?: number
+  ok: (v: unknown) => boolean
+  /** Can be left blank. */
+  optional?: boolean
+  onChange: (v: number | undefined) => void
+}) {
+  const [typing, setTyping] = useState<string | undefined>()
+  const bad = typing !== undefined && !(typing === '' ? optional : ok(Number(typing)))
+  return (
+    <input
+      aria-label={label}
+      aria-invalid={bad || undefined}
+      type="number"
+      inputMode="numeric"
+      value={typing ?? value ?? ''}
+      onChange={(e) => {
+        const t = e.target.value
+        setTyping(t)
+        if (t === '' ? optional : ok(Number(t))) onChange(t === '' ? undefined : Number(t))
+      }}
+      onBlur={() => setTyping(undefined)}
+    />
   )
 }
 

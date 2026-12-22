@@ -30,6 +30,13 @@ a scorecard, and your club distances.
 - **Recap card**: a finished round's scorecard has *Share Recap Card*, a
   picture of your score, a dot per hole, stats, best shot and the group's
   scores, made on the phone to share or save.
+- **Edit Round**: correct a finished round's scores, stats, group scores, logged
+  shots, course, nines or tees (`src/state/roundEdit.ts`). Changes go to a draft
+  first, a save can be undone, and the round as it was finished is always kept.
+- **Safe restores**: a backup is checked before it's used, compared with what's
+  on the phone, and a copy of the phone's data is kept so a restore can be undone.
+  Damaged saved items are set aside, not erased (`src/platform/safetyCopy.ts`).
+  *Share Course Maps Only* makes a file with maps and scorecards and nothing personal.
 - **Courses**: edit pars and handicaps, rename nines, check OpenStreetMap for
   hole data (fills only holes you haven't mapped), units, imagery, and
   backup/restore to a file.

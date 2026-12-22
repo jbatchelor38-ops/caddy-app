@@ -1,18 +1,109 @@
 import { defaultBag } from '../domain/bag'
+import type { Course } from '../domain/types'
+import { sanitize } from './data'
 import type { AppData } from './data'
+import { holeMapped, mappedHoleCount } from './maps'
 
 export const BACKUP_APP = 'caddy'
+/** A file with only course maps and scorecards. Its own name, so an older app can't mistake it for a full backup. */
+export const COURSES_APP = 'caddy-courses'
 export const BACKUP_VERSION = 1
+/** Far bigger than any real backup. */
+export const MAX_BACKUP_BYTES = 50 * 1024 * 1024
 /** How long changed data can go without a backup before the app nudges. */
 export const NUDGE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 
 export function backupJson(data: AppData): string {
-  return JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, savedAt: new Date().toISOString(), data }, null, 1)
+  return JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, savedAt: new Date().toISOString(), check: hash(JSON.stringify(data)), data }, null, 1)
 }
 
-export function backupFileName(now = new Date()): string {
+/**
+ * Only the mapped courses: names, pars, yardages, ratings and map points.
+ * Nothing about you: no rounds, clubs, shots, notes or settings, and not the
+ * par worked out from your own scores.
+ */
+export function coursesJson(data: AppData): string {
+  const courses = data.courses
+    .filter((c) => mappedHoleCount(c) > 0)
+    .map(({ id, name, center, nines, tees, updatedAt, parsUnchecked }): Course => ({ id, name, center, nines, tees, updatedAt, ...(parsUnchecked ? { parsUnchecked } : {}) }))
+  const body = { courses }
+  return JSON.stringify({ app: COURSES_APP, version: BACKUP_VERSION, savedAt: new Date().toISOString(), check: hash(JSON.stringify(body)), data: body }, null, 1)
+}
+
+export interface ReadBackup {
+  /** Everything, or only course maps. */
+  kind: 'full' | 'courses'
+  data: AppData
+  /** When the file was made, if it says. */
+  savedAt?: number
+  /** Things to say before using it: damaged parts, a changed file. */
+  warnings: string[]
+}
+
+/**
+ * Checks a backup file from top to bottom before any of it is used. Throws
+ * with plain words when it isn't safe to use at all, so a wrong, cut-off or
+ * empty file can never replace what's on the phone.
+ */
+export function parseBackup(text: string): ReadBackup {
+  let file: unknown
+  try {
+    file = JSON.parse(text)
+  } catch {
+    throw new Error('it is damaged or only part of it was saved. Try another copy.')
+  }
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+  if (!isObj(file) || (file.app !== BACKUP_APP && file.app !== COURSES_APP)) throw new Error("it isn't a Caddy backup.")
+  if (typeof file.version === 'number' && file.version > BACKUP_VERSION) {
+    throw new Error('it was made by a newer version of Caddy. Update the app, then try again.')
+  }
+  const kind = file.app === COURSES_APP ? 'courses' : 'full'
+  const src = file.data
+  // Every full backup ever made has these three lists, and there is always a course.
+  const need = kind === 'full' ? (['courses', 'rounds', 'bag'] as const) : (['courses'] as const)
+  if (!isObj(src) || need.some((k) => !Array.isArray(src[k])) || !(src.courses as unknown[]).length) {
+    throw new Error('parts of it are missing or empty. Try another copy.')
+  }
+  const { data, dropped } = sanitize(src)
+  // The checks above fill in the app's starter courses when none can be read.
+  const idsOf = (list: unknown[]) => new Set(list.map((x) => (isObj(x) ? x.id : undefined)))
+  const survived = (k: 'courses' | 'rounds') => {
+    const list = src[k] as unknown[]
+    return !list.length || (data[k] as { id: string }[]).some((x) => idsOf(list).has(x.id))
+  }
+  if (!survived('courses') || (kind === 'full' && !survived('rounds'))) throw new Error("its contents can't be read. Try another copy.")
+  const warnings: string[] = []
+  if (typeof file.check === 'string' && file.check !== hash(JSON.stringify(src))) warnings.push('This file was changed after it was saved, so look over the numbers.')
+  if (dropped.length) warnings.push(`Leaves out damaged parts: ${dropped.join(', ')}.`)
+  const at = typeof file.savedAt === 'string' ? Date.parse(file.savedAt) : NaN
+  return { kind, data, savedAt: Number.isFinite(at) ? at : undefined, warnings }
+}
+
+/** What's in some app data, counted the same way for the phone and a backup. */
+export function dataCounts(d: AppData): { name: string; n: number }[] {
+  return [
+    { name: 'Mapped holes', n: d.courses.reduce((n, c) => n + c.nines.reduce((m, x) => m + x.holes.filter(holeMapped).length, 0), 0) },
+    { name: 'Rounds played here', n: d.rounds.filter((r) => r.finishedAt).length },
+    { name: '18Birdies rounds', n: d.history.length },
+    { name: 'Shots', n: d.shots.length },
+    { name: 'Caddy Log notes', n: d.log.length },
+    { name: 'Practice scores', n: d.practice.length },
+    { name: 'Clubs', n: d.bag.length },
+  ]
+}
+
+/** A backup's data, ready to become the phone's: the backup date is the file's own, not today's. */
+export function restoredData(b: ReadBackup): AppData {
+  const { lastBackupAt: _at, lastBackupSig: _sig, ...settings } = b.data.settings
+  return {
+    ...b.data,
+    settings: b.savedAt ? { ...settings, lastBackupAt: b.savedAt, lastBackupSig: userDataSignature(b.data) } : settings,
+  }
+}
+
+export function backupFileName(now = new Date(), name = 'caddy-backup'): string {
   const d = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  return `caddy-backup-${d}.json`
+  return `${name}-${d}.json`
 }
 
 /**
@@ -45,6 +136,8 @@ export function userDataSignature(data: AppData): string {
   if (extras.length) parts.push(extras)
   if (log.length || groups.length) parts.push(log, groups)
   if (data.practice.length) parts.push(data.practice.map((p) => p.id))
+  const edited = data.rounds.filter((r) => r.finishedAt && r.editedAt).map((r) => [r.id, r.editedAt])
+  if (edited.length) parts.push(['edited', edited])
   return hash(JSON.stringify(parts))
 }
 
