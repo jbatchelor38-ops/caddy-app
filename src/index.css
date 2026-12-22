@@ -1444,3 +1444,5 @@ button.pill { min-height: 44px; border-radius: 22px; padding: 5px 14px; }
 @media (orientation: landscape) and (min-width: 800px) {
   .two-col .stats { grid-template-columns: repeat(auto-fit, minmax(min(3.6rem, 33%), 1fr)); row-gap: 8px; }
 }
+.one-way { margin: 0; padding: 12px 16px; font-size: 0.8824rem; line-height: 1.4; color: var(--secondary); }
+.one-way b { color: var(--label); }

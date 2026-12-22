@@ -19,6 +19,18 @@ export function PlayOptions({ caddy, d, toGreen }: { caddy: Caddy; d: (yards: nu
   if (!shown || !chosen) return null
   return (
     <>
+      {options.length === 1 && (
+        // Say so, or it looks like the choices are missing.
+        <>
+          <span className="group-label">Ways to Play It</span>
+          <div className="group">
+            <p className="one-way">
+              <b>Just the {options[0].club.name} here.</b> Play Safe and Attack show up when there's a real choice, like
+              water you might not carry or how much club to hit off the tee.
+            </p>
+          </div>
+        </>
+      )}
       {options.length > 1 && (
         <>
           <span className="group-label">Ways to Play It</span>

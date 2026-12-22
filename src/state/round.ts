@@ -1,6 +1,6 @@
 import { suggestClub } from '../domain/bag'
 import type { ClubAdvice } from '../domain/bag'
-import { clubsForLie, playedLie, punchClub, sandClub } from '../domain/lie'
+import { clubsHere, playedLie, punchClub, sandClub } from '../domain/lie'
 import type { Steadier } from '../domain/profile'
 import { playsLike } from '../domain/playsLike'
 import type { PlaysLike, Weather } from '../domain/playsLike'
@@ -90,8 +90,8 @@ export function caddyAdvice(
   const s = d.settings
   const use = { wind: s.useWind, elevation: s.useElevation, temperature: s.useTemperature }
   const lie = playedLie(cond.lie, yards)
-  // From a poor lie, only the clubs that suit it.
-  const bag = clubsForLie(d.bag, lie)
+  // Only the clubs that suit the lie.
+  const bag = clubsHere(d.bag, lie, onTee)
   const factor = cond.lieFactor ?? 1
   const longest = reachYards(bag)
   const reach = longest !== undefined ? longest * factor : undefined

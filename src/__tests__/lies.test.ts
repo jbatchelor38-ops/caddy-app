@@ -36,6 +36,11 @@ describe('lie and club choice', () => {
       expect(advise(y, { lie: 'fairway' }).advice?.label).toBe(advise(y).advice?.label)
     }
   })
+  it('only picks the driver off the tee, lie or no lie', () => {
+    for (const y of [215, 230, 240, 300]) expect(advise(y).advice?.club?.name).not.toBe('Driver')
+    expect(advise(240, { lie: 'tee' }).advice?.club?.name).toBe('Driver')
+    expect(advise(240, {}, at(3)).advice?.club?.name).toBe('Driver')
+  })
   it('keeps to lofted clubs from deep rough and lays up when they cannot reach', () => {
     const a = advise(190, { lie: 'deepRough' })
     expect(a.advice?.kind).toBe('layup')

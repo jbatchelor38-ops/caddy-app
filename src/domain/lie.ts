@@ -68,6 +68,10 @@ export function clubsForLie(bag: Club[], lie: BallLie | undefined): Club[] {
   return left.length ? left : bag
 }
 
+/** The clubs for this spot. With no lie picked, a ball away from the tee is on the ground, so the driver stays in the bag. */
+export const clubsHere = (bag: Club[], lie: BallLie | undefined, onTee: boolean): Club[] =>
+  clubsForLie(bag, lie ?? (onTee ? undefined : 'fairway'))
+
 /** The low runner for getting out from under trees: your 7 Iron, or the nearest iron to it. */
 export function punchClub(bag: Club[]): Club | undefined {
   const irons = bag.filter((c) => c.enabled && c.carry > 0 && Number.isFinite(ironNumber(c)))

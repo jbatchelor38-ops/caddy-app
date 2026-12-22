@@ -26,7 +26,7 @@ import { GoalCard } from './Goal'
 import { PlayOptions } from './PlayOptions'
 import { LieRows } from './LiePicker'
 import { lieTip, stanceTip } from '../domain/lie'
-import { lieFactorWords, realWorld } from '../domain/profile'
+import { lieFactorWords, MIN_PROFILE_SHOTS, realWorld } from '../domain/profile'
 import { SpeakButton } from './Speak'
 import { useNow } from './useNow'
 
@@ -347,7 +347,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
               </div>
             )}
           </div>
-          <p className="footnote">From {myStats.count} clean strike{myStats.count === 1 ? '' : 's'} you've logged{odds && odds.mishits > 0 ? `. Counting every swing, ${odds.mishits} of the last ${odds.shots} ${odds.mishits === 1 ? 'was a mishit' : 'were mishits'}` : ''}. Tap the club on the Game tab to see them all.</p>
+          <p className="footnote">From {myStats.count} clean strike{myStats.count === 1 ? '' : 's'} you've logged{odds && odds.mishits > 0 && (odds.shots > myStats.count || odds.shots >= MIN_PROFILE_SHOTS) ? `. Counting every swing, ${odds.mishits} of the last ${odds.shots} ${odds.mishits === 1 ? 'was a mishit' : 'were mishits'}` : ''}. Tap the club on the Game tab to see them all.</p>
         </>
       )}
 
