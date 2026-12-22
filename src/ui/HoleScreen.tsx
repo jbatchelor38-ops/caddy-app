@@ -29,6 +29,7 @@ import { ResetCard } from './ResetCard'
 import { LearnMore } from './LearnMore'
 import { GoalPicker } from './Goal'
 import { useNow } from './useNow'
+import { useSplit } from './useWide'
 import { LiePill } from './LiePicker'
 import { GreenPanel } from './GreenPanel'
 import { ConditionsPill, SidePanel } from './SidePanel'
@@ -47,7 +48,6 @@ type TapMode = 'target' | 'pin' | 'practice' | 'hazard' | EditPoint
 
 const screenAwake = createScreenAwake()
 
-const PANEL_PREF = 'caddy-side-panel'
 /** Zooms to the green inside this many yards, and back out past the second one, so it doesn't flap at the line. */
 const ZOOM_IN_YARDS = 60
 const ZOOM_OUT_YARDS = 80
@@ -235,23 +235,9 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const [logOpen, setLogOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [asking, setAsking] = useState(false)
-  // Unfolded: the shot's details in a column beside the map. Remembered, and off until you open it.
-  const [panel, setPanel] = useState(() => {
-    try {
-      return localStorage.getItem(PANEL_PREF) === '1'
-    } catch {
-      return false
-    }
-  })
-  const togglePanel = () => {
-    setPanel(!panel)
-    try {
-      localStorage.setItem(PANEL_PREF, panel ? '0' : '1')
-    } catch {
-      // Private browsing: it just won't be remembered.
-    }
-  }
-  // The pills and the side panel sit against the hole card, however tall large text makes it.
+  // Unfolded and sideways: the map fills the left half, everything about the hole the right half.
+  const split = useSplit()
+  // The pills sit against the hole card, however tall large text makes it.
   const holeEl = useRef<HTMLDivElement>(null)
   const barEl = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -429,7 +415,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     : null
 
   return (
-    <div className="hole" ref={holeEl}>
+    <div className={split ? 'hole split' : 'hole'} ref={holeEl}>
       <div className="map-wrap">
         {course.unplaced ? <div className="no-map" aria-hidden="true" /> : <MapView
           holeKey={`${course.id}-${nineIdx}-${hole.number}`}
@@ -445,7 +431,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           onPin={setPin}
           focus={greenView ? 'green' : !editing && closeIn ? 'approach' : 'hole'}
           refit={refit}
-          panel={panel && !rules}
+          split={split}
           onMoved={setMapMoved}
           aim={greenView ? (rules ? undefined : greenRead?.safe) : !editing && plan && !farAway && plan.exact && (plan.kind === 'tee' || Math.abs(plan.shift) >= 3) ? plan.at : undefined}
           landing={!editing && !greenView && data.settings.landingArea && landing ? { ring: landing.ring, own: landing.area.source === 'yours' } : undefined}
@@ -534,12 +520,12 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           )}
         </header>
 
-        {panel && !rules && !editing && !greenView && mapped && (
+        {split && !rules && !editing && !greenView && mapped && !(denied && !practice) && (
           <SidePanel caddy={caddy} view={view} player={player} info={conditions} onCaddy={onAskCaddy} />
         )}
 
-        <div className={panel && !rules && !editing && !greenView && mapped ? 'status beside' : 'status'}>
-          {!editing && mapped && !(denied && !practice) && <ConditionsPill info={conditions} open={panel && !rules} onToggle={greenView || rules ? undefined : togglePanel} />}
+        <div className="status">
+          {!editing && mapped && !(denied && !practice) && <ConditionsPill info={conditions} />}
           {!editing && !greenView && tracker.status}
           {!editing && nextTee && (
             <div className="track-pill glass" role="status">
@@ -548,28 +534,31 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
               <button className="circle" aria-label={`Stay on Hole ${idx + 1}`} onClick={() => setStayed(idx)}><CloseIcon size={14} /></button>
             </div>
           )}
-          {mapMoved && !editing && (
-            <button className="pill" onClick={() => setRefit(refit + 1)}>{greenView ? 'Fit Green' : 'Fit Hole'}</button>
-          )}
-          {practice && (
-            <button className="pill warn" onClick={() => setPractice(null)}>Practice spot · tap for GPS</button>
-          )}
+          {/* About the map itself, so on the split screen these stay over it. */}
+          <div className="map-pills">
+            {mapMoved && !editing && (
+              <button className="pill" onClick={() => setRefit(refit + 1)}>{greenView ? 'Fit Green' : 'Fit Hole'}</button>
+            )}
+            {practice && (
+              <button className="pill warn" onClick={() => setPractice(null)}>Practice spot · tap for GPS</button>
+            )}
+            {mode === 'practice' && <span className="pill accent">Tap where you're standing</span>}
+            {editing && mode === 'hazard' && (
+              <span className="pill accent" role="status" aria-live="polite">
+                {full
+                  ? `${MAX_HAZARDS} hazards is the most for one hole`
+                  : draft
+                    ? 'Now tap the other end, or tap One Spot'
+                    : `Tap one end of the ${HAZARD_NAMES[hazardKind].toLowerCase()}`}
+              </span>
+            )}
+            {target && !editing && !greenView && (
+              <button className="pill" onClick={() => setTarget(undefined)}>Clear target <CloseIcon size={12} /></button>
+            )}
+          </div>
           {gpsChip}
           {!online && <span className="pill">{gpsChip || !mapped ? 'No signal' : `No signal · yardages still work${rules || !data.settings.useWind ? '' : weather ? ', wind may be old' : ', wind isn\u2019t counted'}`}</span>}
-          {mode === 'practice' && <span className="pill accent">Tap where you're standing</span>}
-          {editing && mode === 'hazard' && (
-            <span className="pill accent" role="status" aria-live="polite">
-              {full
-                ? `${MAX_HAZARDS} hazards is the most for one hole`
-                : draft
-                  ? 'Now tap the other end, or tap One Spot'
-                  : `Tap one end of the ${HAZARD_NAMES[hazardKind].toLowerCase()}`}
-            </span>
-          )}
           {awake && !screenOn && <span className="pill">Screen may sleep</span>}
-          {target && !editing && !greenView && (
-            <button className="pill" onClick={() => setTarget(undefined)}>Clear target <CloseIcon size={12} /></button>
-          )}
         </div>
 
         {/* On a mapped hole these tuck behind the menu button (upright phone): rarely needed mid-round. */}

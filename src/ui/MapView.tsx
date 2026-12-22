@@ -3,6 +3,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { useEffect, useRef } from 'react'
 import type { GreenPoints, Hazard, LngLat, Settings } from '../domain/types'
+import { frameView } from '../geo/frame'
+import type { Padding } from '../geo/frame'
 import { bearingBetween, greenMiddle, offset } from '../geo/geo'
 
 // MapLibre 6 loads its worker from a separate file; point it at the bundled copy.
@@ -56,8 +58,8 @@ export interface MapViewProps {
   focus?: 'hole' | 'approach' | 'green'
   /** A new number frames the hole again after you've moved the map. */
   refit?: number
-  /** The info panel is open beside the map. */
-  panel?: boolean
+  /** The map has the left half of the screen, with the hole's details beside it. */
+  split?: boolean
   /** Whether you've moved the map yourself. The framing leaves it alone from then on. */
   onMoved?: (moved: boolean) => void
   /** Round replay: the shots tracked on this hole, drawn in place of the live lines. */
@@ -217,30 +219,24 @@ export function MapView(props: MapViewProps) {
   useEffect(() => {
     const m = map.current
     if (!m) return
+    const fit = (points: (LngLat | undefined)[], bearing: number, maxZoom: number) => {
+      const c = m.getContainer()
+      const pad = framePadding(c)
+      const view = frameView(points.filter((p) => p !== undefined), bearing, { width: c.clientWidth, height: c.clientHeight }, pad, maxZoom)
+      if (view) m.easeTo({ ...view, bearing, offset: [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2], duration: 600 })
+    }
     const frame = () => {
       const { player, pin, trail } = spots.current
       if (focus !== 'hole' && middle) {
         // Close in: the green with room around it, and you when you're playing to it.
         const from = props.tee ?? player
-        const bounds = new maplibregl.LngLatBounds(middle, middle)
         const near = focus === 'green' ? [0, 90, 180, 270].map((b) => offset(middle, 20, b)) : [player]
-        for (const p of [props.green.front, props.green.back, pin, ...near]) if (p) bounds.extend(p)
-        m.fitBounds(bounds, { bearing: from ? bearingBetween(from, middle) : 0, padding: framePadding(m.getContainer()), maxZoom: 19.8, duration: 600 })
+        fit([middle, props.green.front, props.green.back, pin, ...near], from ? bearingBetween(from, middle) : 0, 19.8)
       } else if (props.tee && middle) {
-        const bounds = new maplibregl.LngLatBounds(props.tee, props.tee).extend(middle)
-        if (props.green.back) bounds.extend(props.green.back)
-        // Every shot in view, the wild ones too.
-        for (const s of trail ?? []) for (const p of [s.from, s.to]) if (p) bounds.extend(p)
-        m.fitBounds(bounds, {
-          bearing: bearingBetween(props.tee, middle),
-          padding: framePadding(m.getContainer()),
-          maxZoom: 18.5,
-          duration: 600,
-        })
+        // The corner of a dogleg, and in a replay every shot, the wild ones too.
+        fit([props.tee, props.fairway, middle, props.green.back, ...(trail ?? []).flatMap((s) => [s.from, s.to])], bearingBetween(props.tee, middle), 18.5)
       } else if (trail?.length) {
-        const bounds = new maplibregl.LngLatBounds(trail[0].from, trail[0].from)
-        for (const s of trail) for (const p of [s.from, s.to, middle]) if (p) bounds.extend(p)
-        m.fitBounds(bounds, { bearing: 0, padding: framePadding(m.getContainer()), maxZoom: 18.5, duration: 600 })
+        fit([middle, ...trail.flatMap((s) => [s.from, s.to])], 0, 18.5)
       } else if (middle) {
         m.easeTo({ center: middle, zoom: 17.5, bearing: 0, duration: 600 })
       } else if (props.tee) {
@@ -296,7 +292,7 @@ export function MapView(props: MapViewProps) {
     }
     // Only reframe when the hole changes, gets its first positions, or the focus does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.holeKey, props.imagery, Boolean(props.tee && middle), focus, props.refit, props.panel])
+  }, [props.holeKey, props.imagery, Boolean(props.tee && middle), focus, props.refit, props.split])
 
   // Markers.
   useEffect(() => {
@@ -522,7 +518,7 @@ function emptyLines(): GeoJSON.FeatureCollection {
  * map, not under the hole card, the bottom panel, the buttons or the tab
  * rail. Measured from the screen, so it fits folded and unfolded alike.
  */
-function framePadding(map: HTMLElement): { top: number; bottom: number; left: number; right: number } {
+function framePadding(map: HTMLElement): Padding {
   const c = map.getBoundingClientRect()
   const pad = { top: 40, bottom: 40, left: 40, right: 40 }
   const rect = (sel: string) => {
@@ -533,21 +529,20 @@ function framePadding(map: HTMLElement): { top: number; bottom: number; left: nu
   const gap = 18
   // Each panel or button group over the map takes room from the side it sits on.
   const room = (r: DOMRect | undefined, extra = gap) => {
-    if (!r) return
+    // Beside the map, not over it.
+    if (!r || r.left >= c.right || r.right <= c.left) return
     const wide = r.width > c.width * 0.3
     if (wide && r.top < c.top + c.height * 0.3) pad.top = Math.max(pad.top, r.bottom - c.top + extra)
     else if (wide && r.bottom > c.bottom - c.height * 0.3) pad.bottom = Math.max(pad.bottom, c.bottom - r.top + extra)
     else if (r.left > c.left + c.width / 2) pad.right = Math.max(pad.right, c.right - r.left + extra)
     else if (r.right < c.left + c.width / 2) pad.left = Math.max(pad.left, r.right - c.left + extra)
   }
-  const side = rect('.side-panel')
-  if (side) pad.left = Math.max(pad.left, side.right - c.left + gap)
   room(rect('.hole-bar'))
   room(rect('.sheet'))
   room(rect('.tools'), 8)
   // Pills under the hole card (GPS, the shot being tracked) count only near the top.
   const status = rect('.status')
-  if (status && status.top < c.top + c.height / 3) pad.top = Math.max(pad.top, status.bottom - c.top + 10)
+  if (status && status.left < c.right && status.top < c.top + c.height / 3) pad.top = Math.max(pad.top, status.bottom - c.top + 10)
   const rail = rect('.tabbar')
   if (rail && rail.height > rail.width) room(rail)
   // Never squeeze the hole into nothing on a small screen.

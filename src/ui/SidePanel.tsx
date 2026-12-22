@@ -1,12 +1,13 @@
 import { describeWind, makesNoDifference } from '../domain/playsLike'
 import type { Weather } from '../domain/playsLike'
+import { hazardsInPlay } from '../domain/strategy'
 import type { LngLat, Units } from '../domain/types'
 import { greenSpot, yardsBetween } from '../geo/geo'
 import type { holeView } from '../state/round'
 import type { useCaddy } from '../state/useCaddy'
 import { displayYards, inUnits, planSentence } from './format'
 import { HazardList } from './HazardList'
-import { ChevronRight, CloseIcon, WindArrow } from './icons'
+import { ChevronRight, WindArrow } from './icons'
 import { PlayOptions } from './PlayOptions'
 
 const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']
@@ -23,11 +24,8 @@ export interface ConditionsInfo {
   units: Units
 }
 
-/**
- * Wind and GPS at a glance, always on the map. On the unfolded screen it
- * also opens the panel with the rest of the shot.
- */
-export function ConditionsPill({ info, open, onToggle }: { info: ConditionsInfo; open: boolean; onToggle?: () => void }) {
+/** Wind and GPS at a glance, always on the Hole screen. */
+export function ConditionsPill({ info }: { info: ConditionsInfo }) {
   const { weather, off, gps, ageMin, units } = info
   const wind = off ? undefined : weather ? `${Math.round(weather.windMph)} mph` : 'No wind reading'
   const spoken = [
@@ -35,25 +33,19 @@ export function ConditionsPill({ info, open, onToggle }: { info: ConditionsInfo;
     gps ? `GPS within ${inUnits(gps.within, units)} ${units}` : '',
   ].filter(Boolean).join('. ')
   if (!wind && !gps) return null
-  const inside = (
-    <>
+  return (
+    <span className="pill cond" role="img" aria-label={spoken}>
       {weather && !off && <WindArrow deg={weather.windFromDeg + 180 - info.mapBearing} />}
       {wind && <span>{wind}{weather && !off && ageMin >= 15 ? ` · ${ageMin} min old` : ''}</span>}
       {gps && <span className="gps"><i className={gps.good ? 'gps-dot' : 'gps-dot weak'} aria-hidden="true" />{`GPS \u00b1${inUnits(gps.within, units)} ${units === 'yards' ? 'yd' : 'm'}`}</span>}
-    </>
-  )
-  return (
-    <>
-      <span className={onToggle ? 'pill cond cond-plain' : 'pill cond'} role="img" aria-label={spoken}>{inside}</span>
-      {onToggle && <button type="button" className="pill cond cond-open" aria-expanded={open} aria-label={`${spoken}. ${open ? 'Hide' : 'Show'} shot details`} onClick={onToggle}>
-        {inside}
-        {open ? <CloseIcon size={14} /> : <ChevronRight size={16} />}
-      </button>}
-    </>
+    </span>
   )
 }
 
-/** Unfolded only: the caddy's plan, the wind and the trouble in a column beside the map. */
+/**
+ * The split screen only: the caddy's plan, the wind and the trouble, between
+ * the hole card and the score. Away from the hole, it reads from the tee.
+ */
 export function SidePanel({ caddy, view, player, info, onCaddy }: {
   caddy: ReturnType<typeof useCaddy>
   view: ReturnType<typeof holeView>
@@ -68,9 +60,19 @@ export function SidePanel({ caddy, view, player, info, onCaddy }: {
   const relative = pl && describeWind(pl)
   const gust = weather?.gustMph && weather.gustMph >= weather.windMph + 5 ? `, gusts ${Math.round(weather.gustMph)}` : ''
   const real = pl && !makesNoDifference(pl) ? pl : undefined
+  // Not standing on the hole: what it looks like from the tee.
+  const tee = view.hole.tee
+  const fromTee = !player || farAway ? tee : undefined
+  const teeReads = fromTee && middle ? hazardsInPlay(view.hole.hazards, fromTee, middle) : []
   return (
-    <aside className="side-panel glass" aria-label="This shot">
+    <aside className="side-panel" aria-label={fromTee ? 'This hole' : 'This shot'}>
       <div className="group">
+        {fromTee && middle && (
+          <div className="row-item">
+            <span>Tee to {greenSpot(view.hole.green)}</span>
+            <span className="side-value"><b>{d(yardsBetween(fromTee, middle))}</b></span>
+          </div>
+        )}
         {!info.off && (
           <div className="row-item">
             <span>Wind</span>
@@ -88,7 +90,7 @@ export function SidePanel({ caddy, view, player, info, onCaddy }: {
         : !advice || farAway ? <p className="side-plan secondary">{farAway ? 'You\u2019re not on this hole yet. The plan shows up once you\u2019re within reach of the green.' : 'The plan shows up once GPS is sure where you are.'}</p>
         : null}
       {advice && !farAway && middle && player && <PlayOptions caddy={caddy} d={d} toGreen={yardsBetween(player, middle)} />}
-      <HazardList hazards={hazards} units={units} />
+      <HazardList hazards={fromTee ? teeReads : hazards} units={units} title={fromTee ? 'Trouble from the tee' : undefined} />
       <button type="button" className="btn-tinted" onClick={onCaddy}>Open Caddy <ChevronRight size={16} /></button>
     </aside>
   )
