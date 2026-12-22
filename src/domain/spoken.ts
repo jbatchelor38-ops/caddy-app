@@ -34,6 +34,9 @@ export function plainWords(text: string): string {
     // What speech recognition writes for "putts" after a number: "two pots", "to puts", "one pot".
     .replace(new RegExp(`\\b(\\d{1,2}|to|too|for|won|${ONES.slice(1, 11).join('|')}) (?:puts|pots|putz|butts|parts|pats|pits|punts|pups)\\b`, 'g'), '$1 putts')
     .replace(new RegExp(`\\b(\\d{1,2}|${ONES.slice(1, 11).join('|')}) (?:put|pot|butt|pat|punt|pup)\\b(?! (?:me|it|that|in|on|down)\\b)`, 'g'), '$1 putt')
+    // "5 with 2 putts" heard as "fine with 2 putts", "five width", "$5 with".
+    .replace(/^(?:fine|find|fire) (?=(?:with|width|and) \S+ putts?\b)/, '5 ')
+    .replace(/^(?:for|fore) (?=(?:with|width|and) \S+ putts?\b)/, '4 ')
     .replace(/\b(?:bogie|bogy|boogie)\b/g, 'bogey')
     .replace(/\b(?:birdy|bertie)\b/g, 'birdie')
     // "One fifty", "a hundred and forty", "ninety five".
@@ -50,6 +53,26 @@ export function plainWords(text: string): string {
     .replace(/\bwon (?=putt)/g, '1 ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/** Words heard so far: the part the phone has moved on from, and the part it's still working on. */
+export interface Heard { before: string; now: string }
+
+/**
+ * After a short pause an iPhone can start its text over: "five with two
+ * putts", then just "and one penalty". The first part is kept. A correction
+ * to the same words ("five width" to "five with two") replaces them.
+ */
+export function stitch(h: Heard, next: string): Heard {
+  const words = (t: string) => plainWords(t).split(' ').filter(Boolean)
+  const was = words(h.now)
+  const is = words(next)
+  if (!is.length) return h
+  // The whole sentence came back in the end.
+  const first = words(h.before)
+  if (first.length && is.length >= first.length && first.filter((w) => is.includes(w)).length >= first.length * 0.75) return { before: '', now: next }
+  const over = was.length >= 2 && is.length <= was.length / 2 && !was.includes(is[0])
+  return over ? { before: `${h.before} ${h.now}`.trim(), now: next } : { before: h.before, now: next }
 }
 
 /** A club from your bag named in the words: "7 iron", "my driver", "sand wedge", "PW". */

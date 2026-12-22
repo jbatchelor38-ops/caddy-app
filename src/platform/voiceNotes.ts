@@ -43,6 +43,10 @@ export const recognizerClass = (): RecognizerClass | undefined => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition
 }
 
+/** iPads say they're Macs, but no Mac has a touch screen. */
+export const isIPhone = () =>
+  typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent ?? '') || (/Macintosh/.test(navigator.userAgent ?? '') && navigator.maxTouchPoints > 1))
+
 export const canRecord = () =>
   typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined'
 export const canTranscribe = () => Boolean(recognizerClass())
