@@ -58,8 +58,8 @@ export interface MapViewProps {
   focus?: 'hole' | 'approach' | 'green'
   /** A new number frames the hole again after you've moved the map. */
   refit?: number
-  /** The map has the left half of the screen, with the hole's details beside it. */
-  split?: boolean
+  /** `split`: the hole is framed in the left half, with its details in cards over the right half. `bare`: only the hole. */
+  layout?: 'full' | 'split' | 'bare'
   /** Whether you've moved the map yourself. The framing leaves it alone from then on. */
   onMoved?: (moved: boolean) => void
   /** Round replay: the shots tracked on this hole, drawn in place of the live lines. */
@@ -245,7 +245,8 @@ export function MapView(props: MapViewProps) {
         m.easeTo({ center: props.courseCenter, zoom: 15.5, bearing: 0, duration: 600 })
       }
     }
-    const key = `${props.holeKey}:${props.refit ?? 0}:${focus === 'green'}`
+    // Opening or turning the phone, or hiding the cards, starts fresh: where you'd moved the map no longer fits.
+    const key = `${props.holeKey}:${props.refit ?? 0}:${focus === 'green'}:${props.layout}`
     if (moved.current.key !== key) {
       moved.current = { key, by: false }
       onMoved.current?.(false)
@@ -292,7 +293,7 @@ export function MapView(props: MapViewProps) {
     }
     // Only reframe when the hole changes, gets its first positions, or the focus does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.holeKey, props.imagery, Boolean(props.tee && middle), focus, props.refit, props.split])
+  }, [props.holeKey, props.imagery, Boolean(props.tee && middle), focus, props.refit, props.layout])
 
   // Markers.
   useEffect(() => {
@@ -529,20 +530,24 @@ function framePadding(map: HTMLElement): Padding {
   const gap = 18
   // Each panel or button group over the map takes room from the side it sits on.
   const room = (r: DOMRect | undefined, extra = gap) => {
-    // Beside the map, not over it.
-    if (!r || r.left >= c.right || r.right <= c.left) return
+    if (!r) return
     const wide = r.width > c.width * 0.3
     if (wide && r.top < c.top + c.height * 0.3) pad.top = Math.max(pad.top, r.bottom - c.top + extra)
     else if (wide && r.bottom > c.bottom - c.height * 0.3) pad.bottom = Math.max(pad.bottom, c.bottom - r.top + extra)
     else if (r.left > c.left + c.width / 2) pad.right = Math.max(pad.right, c.right - r.left + extra)
     else if (r.right < c.left + c.width / 2) pad.left = Math.max(pad.left, r.right - c.left + extra)
   }
+  // Hide Info: nothing over the map to make room for.
+  if (document.querySelector('.hole.bare')?.contains(map)) return pad
+  // The split screen: the cards fill the right half, and the hole gets the full height of the left.
+  const split = document.querySelector('.hole.split')?.contains(map) ? rect('.sheet') : undefined
+  if (split) return { ...pad, right: c.right - split.left + pad.left }
   room(rect('.hole-bar'))
   room(rect('.sheet'))
   room(rect('.tools'), 8)
   // Pills under the hole card (GPS, the shot being tracked) count only near the top.
   const status = rect('.status')
-  if (status && status.left < c.right && status.top < c.top + c.height / 3) pad.top = Math.max(pad.top, status.bottom - c.top + 10)
+  if (status && status.top < c.top + c.height / 3) pad.top = Math.max(pad.top, status.bottom - c.top + 10)
   const rail = rect('.tabbar')
   if (rail && rail.height > rail.width) room(rail)
   // Never squeeze the hole into nothing on a small screen.
