@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { findCourse, nearbyBox, nearbyCourses, regionBox } from '../data/findCourse'
+import { courseName, findCourse, nearbyBox, nearbyCourses, notACourse, regionBox } from '../data/findCourse'
 import { overpass } from '../data/osm'
 import { roughPosition } from '../platform/location'
 import type { LngLat } from '../domain/types'
-import { maybeCourse, mergeCourses, newCourse, sameCourse } from '../state/courseLibrary'
+import { courseHere, guessCourse, maybeCourse, mergeCourses, newCourse, sameCourse } from '../state/courseLibrary'
 
 // Made-up answers, shaped like the real services'.
 const HOME: LngLat = [-77.06, 34.7]
@@ -176,5 +176,60 @@ describe('where a search starts from', () => {
     expect(await run(roughPosition())).toBeUndefined()
     vi.stubGlobal('navigator', {})
     expect(await run(roughPosition())).toBeUndefined()
+  })
+})
+
+describe('courses the map has no name for', () => {
+  const street = (road: string, lat: number, lon: number, extra: object = {}) => ({
+    name: '', lat: String(lat), lon: String(lon), category: 'leisure', type: 'golf_course',
+    display_name: `${road}, North Side, Millport, Test County, North Carolina, 00000, United States`, address: { road, town: 'Millport' }, ...extra,
+  })
+  it('are never called by their street', async () => {
+    serve(() => page(504), { [AREA]: [street('Fairway Lane', 34.71, -77.06), course('Harbor Links', 34.8, -77.1)] })
+    const [a, b] = await run(nearbyCourses(HOME))
+    expect(a).toMatchObject({ name: 'Unnamed course on Fairway Lane', unnamed: true, where: 'North Side, Millport, Test County, North Carolina' })
+    expect(b.unnamed).toBeUndefined()
+    // An address that starts with a house number.
+    serve(() => page(504), { [AREA]: [{ ...street('Fairway Lane', 34.71, -77.06), display_name: '300, Fairway Lane, Millport, United States', address: { house_number: '300', road: 'Fairway Lane' } }] })
+    expect((await run(nearbyCourses(HOME)))[0]).toMatchObject({ name: 'Unnamed course on Fairway Lane', where: 'Millport' })
+  })
+  it('use another name the map does have', async () => {
+    serve(() => page(504), { [AREA]: [street('Fairway Lane', 34.71, -77.06, { namedetails: { alt_name: 'The Millport Club;Old Links' }, extratags: { holes: '18' } })] })
+    const [a] = await run(nearbyCourses(HOME))
+    expect(a).toMatchObject({ name: 'The Millport Club', holes: 18 })
+    expect(a.unnamed).toBeUndefined()
+    expect(courseName({ operator: 'Millport Golf LLC' })).toBe('Millport Golf LLC')
+    expect(courseName({ operator: 'Town of Millport' })).toBeUndefined()
+  })
+  it('stay in the full list, with their street looked up', async () => {
+    const bare = { type: 'way', id: 1, tags: { leisure: 'golf_course' }, center: { lat: 34.711, lon: -77.061 } }
+    serve(() => json({ elements: [bare, el('B', 34.9, -77)] }), { [AREA]: [street('Fairway Lane', 34.71, -77.06)] })
+    expect((await run(nearbyCourses(HOME))).map((p) => p.name)).toEqual(['Unnamed course on Fairway Lane', 'B'])
+    serve(() => json({ elements: [bare] }), { [AREA]: () => page(503) })
+    expect((await run(nearbyCourses(HOME))).map((p) => p.name)).toEqual(['Unnamed course'])
+  })
+  it('leave out mini golf and driving ranges, not real courses', async () => {
+    expect(notACourse({ sport: 'miniature_golf' })).toBe(true)
+    expect(notACourse({ golf: 'driving_range' })).toBe(true)
+    expect(notACourse({}, 'Pirate Mini Golf')).toBe(true)
+    expect(notACourse({ sport: 'golf' }, 'Millport Golf Club')).toBe(false)
+    expect(notACourse({ sport: 'golf;disc_golf' }, 'Millport Golf Club')).toBe(false)
+    serve(() => json({ elements: [{ ...el('Putters', 34.7, -77.05), tags: { name: 'Putters', leisure: 'golf_course', sport: 'miniature_golf' } }, el('B', 34.9, -77)] }), {})
+    expect((await run(nearbyCourses(HOME))).map((p) => p.name)).toEqual(['B'])
+  })
+  it('say when the words were tried as a town', async () => {
+    serve(() => page(504), { Millport: [place('Millport', 34.72, -76.66, 'place', 'town')], [AREA]: [street('Fairway Lane', 34.76, -76.6)] })
+    expect((await run(findCourse('Millport club', HOME))).guessed).toBe(true)
+    expect((await run(findCourse('Millport', HOME))).guessed).toBeUndefined()
+  })
+  it('may be one of yours: by the search, or the town, but only to ask', () => {
+    const mine = newCourse([], { name: 'The Millport Club', nines: 2 })
+    const other = newCourse([mine], { name: 'Pinecrest', nines: 2 })
+    expect(guessCourse([other, mine], 'Somewhere', 'Millport club')).toBe(mine)
+    expect(guessCourse([other, mine], 'North Side, Millport, Test County')).toBe(mine)
+    expect(guessCourse([other, mine], 'Elsewhere, Test County')).toBeUndefined()
+    const placed = newCourse([], { name: 'Millport Club', nines: 2, center: [-76.6, 34.76] })
+    expect(courseHere([mine, placed], [-76.6, 34.761])).toBe(placed)
+    expect(courseHere([placed], [-76.6, 34.78])).toBeUndefined()
   })
 })
