@@ -247,6 +247,7 @@ describe('listening', () => {
   const run = async () => {
     vi.useFakeTimers()
     vi.stubGlobal('webkitSpeechRecognition', Fake)
+    vi.resetModules()
     const { listen } = await import('../platform/listen')
     const on = { words: vi.fn(), done: vi.fn(), trouble: vi.fn() }
     listen(on)

@@ -784,7 +784,8 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
   animation: log-fade 0.2s ease-out;
 }
 .log-sheet {
-  width: 100%; max-width: 640px; max-height: calc(100% - 24px - env(safe-area-inset-top));
+  /* Stops below the iPhone Duo's status pill, so the X is never behind it. */
+  width: 100%; max-width: 640px; max-height: calc(100% - max(24px, var(--corner-clear-h)) - env(safe-area-inset-top));
   overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   background: var(--bg); border-radius: 22px 22px 0 0;
   padding: 6px 16px calc(20px + env(safe-area-inset-bottom));
@@ -800,7 +801,7 @@ button.row-item:active, .row-item.link:active { background: var(--fill); }
 /* Unfolded: a centered card instead of a sheet across the whole width. */
 @media (orientation: landscape) and (min-width: 600px) {
   .log-backdrop { align-items: center; }
-  .log-sheet { max-width: 560px; border-radius: 22px; max-height: calc(100% - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .log-sheet { max-width: min(560px, 100% - 2 * var(--corner-clear) - 8px); border-radius: 22px; max-height: calc(100% - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
 .log-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .close-btn { width: 44px; height: 44px; border-radius: 22px; background: var(--fill); color: var(--secondary); display: grid; place-items: center; }

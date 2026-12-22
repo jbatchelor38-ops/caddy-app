@@ -31,6 +31,11 @@ export function plainWords(text: string): string {
     .replace(/(\d)\s*°/g, '$1 degree')
     .replace(/[^a-z0-9.%]+/g, ' ')
     .replace(/\.(?!\d)/g, ' ')
+    // What speech recognition writes for "putts" after a number: "two pots", "to puts", "one pot".
+    .replace(new RegExp(`\\b(\\d{1,2}|to|too|for|won|${ONES.slice(1, 11).join('|')}) (?:puts|pots|putz|butts|parts|pats|pits|punts|pups)\\b`, 'g'), '$1 putts')
+    .replace(new RegExp(`\\b(\\d{1,2}|${ONES.slice(1, 11).join('|')}) (?:put|pot|butt|pat|punt|pup)\\b(?! (?:me|it|that|in|on|down)\\b)`, 'g'), '$1 putt')
+    .replace(/\b(?:bogie|bogy|boogie)\b/g, 'bogey')
+    .replace(/\b(?:birdy|bertie)\b/g, 'birdie')
     // "One fifty", "a hundred and forty", "ninety five".
     .replace(new RegExp(`\\b(?:(one|two|three|a) (?:hundred(?: and)? )?)(${tens})(?: (${ones}))?\\b`, 'g'), (_m, h: string, t: string, o?: string) => String((h === 'a' ? 1 : value(h)) * 100 + value(t) + (o ? value(o) : 0)))
     .replace(new RegExp(`\\b(${tens})(?: (${ones}))?\\b`, 'g'), (_m, t: string, o?: string) => String(value(t) + (o ? value(o) : 0)))

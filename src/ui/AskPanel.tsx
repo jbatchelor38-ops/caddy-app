@@ -58,6 +58,7 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
   const last = useRef<HTMLDivElement>(null)
   const [text, setText] = useState('')
   const [heard, setHeard] = useState<string>()
+  const [ready, setReady] = useState(false)
   const [trouble, setTrouble] = useState<string>()
   const ear = useRef<Listening | undefined>(undefined)
   useEffect(() => () => ear.current?.cancel(), [])
@@ -109,12 +110,14 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
     // Listening while the phone is talking hears the phone, or nothing at all.
     stopSpeaking()
     setHeard('')
+    setReady(false)
     tap(12)
     const over = () => {
       ear.current = undefined
       setHeard(undefined)
     }
     ear.current = listen({
+      ready: () => setReady(true),
       words: setHeard,
       done: (t) => {
         over()
@@ -181,7 +184,7 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
       >
         {listening ? (
           <>
-            <span className="ask-heard" role="status">{heard || 'Listening\u2026'}</span>
+            <span className="ask-heard" role="status">{heard || (ready ? 'Listening\u2026' : 'One moment\u2026')}</span>
             <button type="button" className="ask-mic cancel" aria-label="Stop listening" onClick={() => { ear.current?.cancel(); ear.current = undefined; setHeard(undefined) }}><CloseIcon size={16} /></button>
             <button type="button" className="btn-small" onClick={talk}>Done</button>
           </>
