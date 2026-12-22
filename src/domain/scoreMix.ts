@@ -58,7 +58,7 @@ export function scoreMix(rounds: Round[], courses: Course[], limit = 20): ScoreM
   for (const r of done) {
     const course = courses.find((c) => c.id === r.courseId)
     // Stand-in pars (all 4s) would make every par 3 look like a birdie chance.
-    if (!course || course.parsUnchecked) continue
+    if (!course || (course.parsUnchecked && !r.card)) continue
     const hs = roundHoles(r, course)
     const anyPenalty = r.scores.some((s) => s?.penalties !== undefined)
     hs.forEach((h, i) => {

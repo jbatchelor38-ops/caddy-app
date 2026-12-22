@@ -2,7 +2,18 @@ import type { Course, Hole, HoleScore, Round } from './types'
 
 export function roundHoles(round: Round, course: Course | undefined): Hole[] {
   if (!course) return []
-  return round.nineOrder.flatMap((n) => course.nines[n]?.holes ?? [])
+  const holes = round.nineOrder.flatMap((n) => course.nines[n]?.holes ?? [])
+  const card = round.card
+  if (!card) return holes
+  // The course's card has changed since: use the one this round was played on.
+  return holes.map((h, i) => {
+    const was = card.holes[i]
+    if (!was) return h
+    const out: Hole = { ...h, par: was.par }
+    if (was.handicap !== undefined) out.handicap = was.handicap
+    if (was.yards !== undefined) out.yards = { ...h.yards, [round.tee]: was.yards }
+    return out
+  })
 }
 
 export interface Totals {

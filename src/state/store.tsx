@@ -86,7 +86,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const built = withBuiltInStarHill(loaded.courses)
       if (built.restored) loaded = { ...loaded, courses: built.courses }
-      restored += built.restored
 
       unreadable.current = new Set(failed)
       if (failed.length) {
@@ -98,18 +97,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!failed.includes('courses')) {
         // Put brought-back maps in the main save, and refresh the vault so
         // it holds the maps from before this version too.
-        if (restored) write('courses', loaded.courses).catch(() => undefined)
+        if (restored || built.restored) write('courses', loaded.courses).catch(() => undefined)
         void saveVault(vaultOf(loaded.courses))
       }
       const notes: string[] = []
       if (restored) notes.push(`Brought back ${restored} mapped hole${restored === 1 ? '' : 's'}.`)
+      if (built.restored) notes.push(`Star Hill comes with ${built.restored} holes already mapped.`)
       // Damaged items can't be used, but they're never just thrown away: the
       // lists they were in are kept as they were before the good parts are saved.
       if (checked.dropped.length) {
         const parts = checked.damaged.filter((k): k is Key => KEYS.includes(k as Key))
         try {
           await addSetAside({ at: Date.now(), dropped: checked.dropped, raw: Object.fromEntries(parts.map((k) => [k, raw[k]])) })
-          for (const k of parts) if (k !== 'courses' || !restored) write(k, loaded[k]).catch(() => undefined)
+          for (const k of parts) if (k !== 'courses' || !(restored || built.restored)) write(k, loaded[k]).catch(() => undefined)
           notes.push(`Some saved items were damaged and set aside: ${checked.dropped.join(', ')}. See Backup in Courses & Settings.`)
         } catch {
           notes.push(`Some saved items are damaged and can't be shown: ${checked.dropped.join(', ')}.`)

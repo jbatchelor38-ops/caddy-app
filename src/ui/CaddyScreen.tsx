@@ -5,7 +5,7 @@ import { hazardLabel } from '../domain/strategy'
 import type { ShotPlan } from '../domain/strategy'
 import type { PlaysLike } from '../domain/playsLike'
 import type { Course, Shot, Units } from '../domain/types'
-import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
+import { displayDistance, greenMiddle, greenSpot, trueMiddle, yardsBetween } from '../geo/geo'
 import { justLogged, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
 import { useOnline } from '../platform/network'
 import { useLive } from '../state/live'
@@ -63,16 +63,16 @@ function windAim(pl: PlaysLike | undefined): number {
 }
 
 /** "Aim 6 yd left of the middle: your 7 Iron misses right, water right of the green." */
-function planSentence(plan: ShotPlan, units: Units): string {
+function planSentence(plan: ShotPlan, units: Units, spot: 'middle' | 'front' | 'back'): string {
   const why = plan.reasons.length ? `: ${plan.reasons.join(', ')}` : ''
   const n = Math.abs(plan.shift)
   const side = plan.shift > 0 ? 'right' : 'left'
   const d = (y: number) => `${inUnits(y, units)} ${unitShort(units)}`
   const amount = `${d(n)} ${side}`
   if (plan.kind === 'approach') {
-    if (n < 3) return `Aim at the middle of the green${why}.`
+    if (n < 3) return `Aim at the ${spot} of the green${why}.`
     if (n >= 12) return `Aim at the ${side} edge of the green${why}.`
-    return `Aim ${amount} of the middle${why}.`
+    return `Aim ${amount} of the ${spot}${why}.`
   }
   const lands = `Your ${plan.club} lands about ${d(plan.yards)} from you`
   // It may be a dogleg: say which side, not a spot on the straight line.
@@ -119,6 +119,8 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   const { advice, yards, farAway, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, learned, hazards, plan: chosenPlan, choices, chosen, picked, choose, onTee } = useCaddy(view)
   const [logOpen, setLogOpen] = useState(false)
   const middle = greenMiddle(hole.green)
+  // With one edge of the green mapped, that's what the numbers are to.
+  const spot = greenSpot(hole.green)
   // Say why there's no number, rather than a lone dash.
   const show = (to?: [number, number]) =>
     !to ? 'Not mapped' : farAway ? 'Off course' : player ? `${displayDistance(player, to, units)} ${u}` : 'Finding you'
@@ -138,7 +140,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   const aim = aimText(wAim + tip.aimYards, units)
   // The caddy's plan for the club in hand: where to aim, from your misses and the trouble.
   const plan = good ? chosenPlan : undefined
-  const where = target ? 'your target' : 'the middle'
+  const where = target ? 'your target' : `the ${spot}`
   // What your Caddy Log says: last time on this hole, and your habits with this club.
   const fromLog = round ? logAdvice(data, round, course, idx + 1, chosen?.name, d) : { lastTime: undefined, clubTip: undefined }
   const missingParts = [missing.wind && 'wind', missing.elevation && 'slope', missing.temperature && 'temperature'].filter(Boolean) as string[]
@@ -147,10 +149,11 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   if (!loc.fix) why = 'Waiting for GPS.'
   else if (!good) why = 'GPS is weak, so the caddy is holding off until your position is sure.'
   else if (farAway) why = "You're not on this hole yet. The caddy picks a club once you're within reach of the green."
+  else if (course.unplaced) why = "This course isn't on the map yet, so there are no yardages or club picks. Your score still counts."
   else if (!middle && !target) why = 'Map this green on the Hole tab, or tap a target, and the caddy will pick a club.'
   else if (advice) {
     const tips: string[] = []
-    if (plan) tips.push(planSentence(plan, units))
+    if (plan) tips.push(planSentence(plan, units, spot))
     if (plan?.warning) tips.push(plan.warning)
     if (!plan && aim && advice.kind !== 'putt' && advice.kind !== 'pitch' && advice.kind !== 'driver') {
       const why = [tip.aimYards && tip.reason ? tip.reason.replace(/^You miss/, 'you miss') : '', wAim ? 'the crosswind' : ''].filter(Boolean)
@@ -213,19 +216,19 @@ function CaddyView({ view, course, onCourses, onPlan }: {
               : <span className="hero-club empty">No pick yet</span>}
           </div>
           <div className="stack end">
-            <span className="label">{showPl ? 'Plays like' : target ? 'To target' : 'To middle'}</span>
+            <span className="label">{showPl ? 'Plays like' : target ? 'To target' : `To ${spot}`}</span>
             {pickYards !== undefined && good && !farAway
               ? <span className="hero-yards">{inUnits(showPl ? pickYards : (yardsRounded ?? 0), units)}</span>
               : <span className="hero-yards empty">{farAway ? 'Off course' : 'No yardage'}</span>}
             {showPl && good && !farAway && yardsRounded !== undefined && (
-              <span className="hero-sub">{d(yardsRounded)} {target ? 'to target' : 'to middle'}</span>
+              <span className="hero-sub">{d(yardsRounded)} {target ? 'to target' : `to ${spot}`}</span>
             )}
           </div>
         </div>
         {why && <p className="body">{why}</p>}
         {advice && good && !farAway && pickYards !== undefined && (
           <SpeakButton
-            text={`${chosen?.name ?? advice.label}. ${showPl ? `Plays like ${d(pickYards)}` : `${d(yardsRounded ?? pickYards)} ${target ? 'to your target' : 'to the middle'}`}. ${why}`}
+            text={`${chosen?.name ?? advice.label}. ${showPl ? `Plays like ${d(pickYards)}` : `${d(yardsRounded ?? pickYards)} ${target ? 'to your target' : `to the ${spot}`}`}. ${why}`}
             label="Read the call"
           />
         )}
@@ -387,12 +390,12 @@ function CaddyView({ view, course, onCourses, onPlan }: {
       <span className="group-label">Distances</span>
       <div className="group">
         <div className="row-item"><span>Front</span><b>{show(hole.green.front)}</b></div>
-        <div className="row-item"><span>Middle</span><b>{show(middle)}</b></div>
+        <div className="row-item"><span>Middle</span><b>{show(trueMiddle(hole.green))}</b></div>
         <div className="row-item"><span>Back</span><b>{show(hole.green.back)}</b></div>
         {target && <div className="row-item"><span>Target</span><b>{show(target)}</b></div>}
       </div>
 
-      {showPl && good && <PlaysLikeMath pl={showPl} units={units} target={Boolean(target)} missing={missing} retry={refreshWeather} />}
+      {showPl && good && <PlaysLikeMath pl={showPl} units={units} target={target ? 'To target' : `To ${spot}`} missing={missing} retry={refreshWeather} />}
 
       {!settingsOff && weatherStatus === 'error' && (
         <div className="group">
@@ -429,7 +432,7 @@ const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric
 function PlaysLikeMath({ pl, units, target, missing, retry }: {
   pl: PlaysLike
   units: Units
-  target: boolean
+  target: string
   missing: { wind: boolean; elevation: boolean; temperature: boolean }
   retry: () => void
 }) {
@@ -450,7 +453,7 @@ function PlaysLikeMath({ pl, units, target, missing, retry }: {
     <>
       <span className="group-label">Plays like</span>
       <div className="group">
-        <div className="row-item"><span>{target ? 'To target' : 'To middle'}</span><b>{base} {u}</b></div>
+        <div className="row-item"><span>{target}</span><b>{base} {u}</b></div>
         {showWind && (
           <div className="row-item">
             <span className="stack"><span>Wind</span><span className="detail">{wind}</span></span>

@@ -15,20 +15,23 @@ export const MAX_INDEX = 54
 export const tenth = (n: number) => Math.sign(n) * Math.round(Math.abs(n) * 10) / 10
 
 /** Ratings for the nines a round was played on, added up the WHS way. */
-export function roundRating(course: Course | undefined, round: Pick<Round, 'nineOrder' | 'tee'>): (TeeRating & { par: number }) | undefined {
+export function roundRating(course: Course | undefined, round: Pick<Round, 'nineOrder' | 'tee' | 'card'>): (TeeRating & { par: number }) | undefined {
   if (!course) return undefined
   const nines = round.nineOrder.map((n) => course.nines[n])
   const ok = (r: TeeRating | undefined): r is TeeRating => Boolean(r && r.rating >= 25 && r.rating <= 45 && r.slope >= 55 && r.slope <= 155)
   const own = (n: (typeof nines)[number]) => (n?.ratings && Object.hasOwn(n.ratings, round.tee) ? n.ratings[round.tee] : undefined)
-  if (!nines.length || nines.some((n) => !ok(own(n)))) return undefined
-  const rs = nines.map((n) => n.ratings![round.tee])
+  // A round from before the course's card changed keeps the ratings it was played on.
+  const found = nines.map((n, i) => round.card?.ratings?.[i] ?? own(n))
+  const rs = found.filter(ok)
+  if (!nines.length || nines.some((n) => !n) || rs.length < nines.length) return undefined
+  const cardPar = round.card?.holes.reduce((a, h) => a + h.par, 0)
   return {
     // Two nines add to the 18-hole rating, to one decimal. A nine alone keeps its
     // solved value (Star Hill's can end in .05) so it pairs back up exactly.
     rating: rs.length > 1 ? tenth(rs.reduce((a, r) => a + r.rating, 0)) : rs[0].rating,
     // An 18 made of two nines takes the average of their slopes.
     slope: Math.round(rs.reduce((a, r) => a + r.slope, 0) / rs.length),
-    par: nines.reduce((a, n) => a + n.holes.reduce((b, h) => b + h.par, 0), 0),
+    par: cardPar ?? nines.reduce((a, n) => a + n.holes.reduce((b, h) => b + h.par, 0), 0),
   }
 }
 

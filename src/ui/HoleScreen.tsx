@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Course, GreenPoints, Hazard, HazardKind, Hole, HoleScore, LngLat, Round } from '../domain/types'
 import { HAZARD_NAMES } from '../domain/strategy'
-import { displayDistance, greenMiddle, yardsBetween } from '../geo/geo'
+import { displayDistance, greenMiddle, greenSpot, yardsBetween } from '../geo/geo'
 import { useOnline } from '../platform/network'
 import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
@@ -13,6 +13,7 @@ import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
 import { shotForNote } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
+import { courseSections, usualCourse } from '../state/courseLibrary'
 import { planWords, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
@@ -41,20 +42,22 @@ export function HoleScreen({ onAskCaddy, onCourses, onCard, onMenuClose }: {
   const round = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const course = round && data.courses.find((c) => c.id === round.courseId)
   if (!round || !course) return <StartRound onCourses={onCourses} />
-  return <HoleView round={round} course={course} onAskCaddy={onAskCaddy} onCard={onCard} onMenuClose={onMenuClose} />
+  return <HoleView round={round} course={course} onAskCaddy={onAskCaddy} onCourses={onCourses} onCard={onCard} onMenuClose={onMenuClose} />
 }
 
 function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   const { data, update } = useStore()
-  const [courseId, setCourseId] = useState(data.courses[0]?.id ?? '')
+  const [courseId, setCourseId] = useState(() => usualCourse(data)?.id ?? '')
   const course = data.courses.find((c) => c.id === courseId)
   // Start with the length of the last round played.
-  const [length, setLength] = useState<9 | 18>(data.rounds[0]?.nineOrder.length === 1 ? 9 : 18)
+  const [picked, setLength] = useState<9 | 18>()
+  const length = picked ?? (course?.nines.length === 1 || data.rounds[0]?.nineOrder.length === 1 ? 9 : 18)
   const [order, setOrder] = useState('0,1')
   const [pickedTee, setTee] = useState('')
   // A tee picked for one course may not exist on the next one.
   const tee = course?.tees.includes(pickedTee) ? pickedTee : (course?.tees[1] ?? course?.tees[0] ?? '')
   const [players, setPlayers] = useState<string[]>([])
+  const sections = useMemo(() => courseSections(data), [data])
 
   const orders = useMemo(() => {
     if (!course) return []
@@ -63,7 +66,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   }, [course])
 
   if (!course) return <div className="page"><p>Add a course first.</p></div>
-  // A one-nine course has no 18-hole choice.
+  // A one-nine course plays 18 as twice around.
   const has18 = orders.some((o) => o.group === 18)
   const holesCount = has18 ? length : 9
   const shown = orders.filter((o) => o.group === holesCount)
@@ -115,11 +118,12 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
         <label className="row-item">
           <span>Course</span>
           <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            {data.courses.filter((c) => !c.unplaced).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            {data.courses.some((c) => c.unplaced) && (
-              <optgroup label="Not on the map yet">
-                {data.courses.filter((c) => c.unplaced).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </optgroup>
+            {([['Favorites', sections.favorites], ['Recently Played', sections.recent], ['Other Courses', sections.others], ['Played Before', sections.before]] as const).map(([name, list]) =>
+              list.length ? (
+                <optgroup key={name} label={name}>
+                  {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </optgroup>
+              ) : null,
             )}
           </select>
         </label>
@@ -136,19 +140,18 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
           </select>
         </label>
       </div>
-      {!course.unplaced && <GroupSetup names={players} setNames={setPlayers} />}
-      {course.unplaced ? (
+      <GroupSetup names={players} setNames={setPlayers} />
+      <button className="btn-filled" onClick={start}>Start Round</button>
+      {course.unplaced && (
         <>
-          <button className="btn-filled" onClick={() => onCourses(course.id)}>Find Course on the Map</button>
+          <button className="btn-tinted" onClick={() => onCourses(course.id)}>Find Course on the Map</button>
           <p className="footnote">
-            This course came from your 18Birdies rounds. Find it on the map once, and then you can map its greens
-            and play it here.
+            This course isn't on the map yet. You can still keep score. Yardages, wind and club picks start once it's
+            found and its greens are mapped.
           </p>
         </>
-      ) : (
-        <button className="btn-filled" onClick={start}>Start Round</button>
       )}
-      {course.parsUnchecked && !course.unplaced && (
+      {course.parsUnchecked && (
         <p className="footnote warn">The pars here are stand-ins. Check them in Courses &amp; Settings so the caddy plays each hole right.</p>
       )}
       <LearnMore short="Holes that aren't mapped yet show a Map This Hole button.">
@@ -165,10 +168,11 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   )
 }
 
-function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
+function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }: {
   round: Round
   course: Course
   onAskCaddy: () => void
+  onCourses: (courseId?: string) => void
   onCard: () => void
   onMenuClose?: () => void
 }) {
@@ -214,7 +218,7 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
   const noteShot = shotForNote(data, round, idx + 1)
   const nearGreenNow = Boolean(player && middle && yardsBetween(player, middle) < 40)
   const score = useScoreOpen(round, idx, nearGreenNow)
-  const scoreChip = <ScoreChip round={round} holes={holes} idx={idx} open={score.open} onToggle={score.toggle} />
+  const scoreChip = <ScoreChip round={round} holes={holes} idx={idx} open={score.open} onToggle={score.toggle} strokesOnly={course.parsUnchecked} />
   const tracker = useShotTracker({
     round,
     idx,
@@ -243,6 +247,8 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spotsKey, data.settings.useElevation])
   const mapped = Boolean(middle)
+  // Only one edge of the green is mapped: say which, never call it the middle.
+  const spot = greenSpot(hole.green)
   const showYards = mapped && !editing && !(denied && !practice) && !(farAway && player)
   const u = unitShort(units)
   const cardYards = hole.yards?.[round.tee]
@@ -259,9 +265,11 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
     })
   }
   const setPoint = (kind: EditPoint, p: LngLat | undefined) => {
-    if (kind === 'tee') setHole({ ...hole, tee: p })
-    else if (kind === 'fairway') setHole({ ...hole, fairway: p })
-    else setHole({ ...hole, green: { ...hole.green, [kind]: p } as GreenPoints })
+    if (kind === 'fairway') return setHole({ ...hole, fairway: p })
+    // Placed by you now, so it's no longer just OpenStreetMap's.
+    const { fromOsm: _, ...mine } = hole
+    if (kind === 'tee') setHole({ ...mine, tee: p })
+    else setHole({ ...mine, green: { ...hole.green, [kind]: p } as GreenPoints })
   }
   const go = (i: number) => update((d) => withRound(d, { ...round, current: i }))
   // Score this hole right from the map, without switching to the Card tab.
@@ -299,7 +307,7 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
   const from = player && !farAway ? player : hole.tee
   const online = useOnline()
   const gpsChip =
-    practice || denied ? null
+    practice || denied || course.unplaced ? null
     : quality === 'lost' ? <span className="pill warn">GPS lost · yardages paused</span>
     : quality === 'weak' && fix ? (
       <span className="pill warn">Weak GPS ±{Math.round(units === 'yards' ? fix.accuracy / 0.9144 : fix.accuracy)} {u}</span>
@@ -310,7 +318,7 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
   return (
     <div className="hole">
       <div className="map-wrap">
-        <MapView
+        {course.unplaced ? <div className="no-map" aria-hidden="true" /> : <MapView
           holeKey={`${course.id}-${nineIdx}-${hole.number}`}
           courseCenter={course.center}
           tee={hole.tee}
@@ -330,7 +338,7 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
           targetToGreenLabel={label(target, middle)}
           playerToGreenLabel={player && !farAway ? undefined : label(hole.tee, middle)}
           onTap={onTap}
-        />
+        />}
 
         <header className="hole-bar glass">
           <div className="hole-row">
@@ -346,10 +354,10 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
           {showYards && (
             // Distance to the middle, big, with the front and back under it.
             <div className={trusted ? 'hole-dist' : 'hole-dist stale'} role="group" aria-label={`Distances to the green, in ${units}`}>
-              <b aria-label={`Middle ${dist(middle) ?? 'unknown'}`}>{dist(middle) ?? '–'}</b>
-              <span aria-label={`Front ${dist(hole.green.front) ?? 'unknown'}, back ${dist(hole.green.back) ?? 'unknown'}`}>
+              <b aria-label={`${spot === 'middle' ? 'Middle' : spot === 'front' ? 'Front' : 'Back'} ${dist(middle) ?? 'unknown'}`}>{dist(middle) ?? '–'}</b>
+              {spot !== 'middle' ? <span aria-hidden="true">to {spot} only</span> : <span aria-label={`Front ${dist(hole.green.front) ?? 'unknown'}, back ${dist(hole.green.back) ?? 'unknown'}`}>
                 <span aria-hidden="true"><i>F</i>{dist(hole.green.front) ?? '–'} · <i>B</i>{dist(hole.green.back) ?? '–'}</span>
-              </span>
+              </span>}
             </div>
           )}
           <button className="nav" disabled={idx === holes.length - 1} onClick={() => go(idx + 1)} aria-label="Next hole"><ChevronRight /></button>
@@ -381,6 +389,13 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
               )}
             </div>
           )}
+          {!editing && !mapped && (
+            <p className="hole-sub no-yards">
+              {course.unplaced
+                ? 'This course isn\u2019t on the map yet, so there are no yardages or club picks. Scoring works.'
+                : 'This green isn\u2019t mapped, so there are no yardages or club picks. Scoring works.'}
+            </p>
+          )}
         </header>
 
         <div className="status">
@@ -407,7 +422,7 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
         </div>
 
         {/* On a mapped hole these tuck behind the menu button (upright phone): rarely needed mid-round. */}
-        <div className={mapped && !editing && mode !== 'practice' ? 'tools tuck' : 'tools'}>
+        {!course.unplaced && <div className={mapped && !editing && mode !== 'practice' ? 'tools tuck' : 'tools'}>
           <button
             className={mode === 'practice' ? 'glass circle on' : 'glass circle'}
             onClick={() => {
@@ -428,10 +443,10 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
             aria-label="Map this hole"
             aria-pressed={editing}
           ><PencilIcon /></button>
-        </div>
+        </div>}
 
         <div className="sheet glass">
-          {denied && !practice ? (
+          {denied && !practice && !course.unplaced ? (
             <>
               <p><b>Location is off for this app.</b> Yardages need it.</p>
               <p className="footnote">
@@ -495,9 +510,13 @@ function HoleView({ round, course, onAskCaddy, onCard, onMenuClose }: {
               {mapped ? tracker.row : (
                 <div className="track-row">
                   {scoreChip}
-                  <button className="btn-filled ball-btn" onClick={() => { setEditing(true); setMode(hole.tee ? 'front' : 'tee') }}>
-                    Map This Hole
-                  </button>
+                  {course.unplaced ? (
+                    <button className="btn-tinted ball-btn" onClick={() => onCourses(course.id)}>Find Course</button>
+                  ) : (
+                    <button className="btn-filled ball-btn" onClick={() => { setEditing(true); setMode(hole.tee ? 'front' : 'tee') }}>
+                      Map This Hole
+                    </button>
+                  )}
                 </div>
               )}
             </>

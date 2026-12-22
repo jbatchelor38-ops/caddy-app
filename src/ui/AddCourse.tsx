@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react'
+import type { PlaceMatch } from '../data/findCourse'
+import type { LngLat } from '../domain/types'
+import { MAX_NINES, editCourse, mergeCourses, newCourse, placeCourse, sameCourse } from '../state/courseLibrary'
+import { useStore } from '../state/store'
+import { cantUse, readBackup, useAddMaps } from './Backup'
+import { PlaceSearch } from './PlaceSearch'
+import { ChevronLeft, ChevronRight } from './icons'
+
+interface Draft {
+  name: string
+  center?: LngLat
+  where?: string
+  nines: number
+}
+
+/** Adding a course: found on the map, typed in, or from a file someone shared. */
+export function AddCourse({ onBack, onAdded }: { onBack: () => void; onAdded: (id: string, checkOsm: boolean) => void }) {
+  const { data, update } = useStore()
+  const addMaps = useAddMaps()
+  const [draft, setDraft] = useState<Draft>()
+  const [msg, setMsg] = useState('')
+  const file = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    document.querySelector('.app main')?.scrollTo(0, 0)
+  }, [draft])
+
+  const pick = (p: PlaceMatch) => {
+    const mine = sameCourse(data.courses, p.name, p.center)
+    if (!mine) return setDraft({ name: p.name, center: p.center, where: p.where, nines: p.holes ? Math.max(1, Math.round(p.holes / 9)) : 2 })
+    // Already in the list: put it on the map if it wasn't, and open it.
+    if (mine.unplaced) update((d) => editCourse(d, mine.id, (c) => placeCourse(c, p.center)))
+    onAdded(mine.id, Boolean(mine.unplaced))
+  }
+
+  const add = (d0: Draft) => {
+    const course = newCourse(data.courses, d0)
+    update((d) => ({ ...d, courses: [...d.courses, course] }))
+    onAdded(course.id, Boolean(d0.center))
+  }
+
+  const fromFile = async (f: File) => {
+    setMsg('')
+    try {
+      const read = await readBackup(f)
+      const before = new Set(data.courses.map((c) => c.id))
+      const fresh = mergeCourses(data.courses, read.data.courses).courses.filter((c) => !before.has(c.id))
+      const holes = addMaps(read.data)
+      if (fresh.length === 1) return onAdded(fresh[0].id, false)
+      setMsg(
+        holes
+          ? `Added ${fresh.length ? `${fresh.length} courses and ` : ''}the maps for ${holes} hole${holes === 1 ? '' : 's'}. Nothing you had mapped was changed.`
+          : 'Every hole in that file is already mapped here.',
+      )
+    } catch (e) {
+      setMsg(cantUse(e))
+    }
+  }
+
+  if (draft) {
+    const same = sameCourse(data.courses, draft.name, draft.center)
+    return (
+      <div className="page">
+        <header className="page-head">
+          <div className="nav-row"><button className="text-btn" onClick={() => setDraft(undefined)}><ChevronLeft size={22} /> Back</button></div>
+          <h1 className="large-title">New Course</h1>
+          {draft.where && <span className="secondary">{draft.where}</span>}
+        </header>
+        <div className="group">
+          <label className="row-item">
+            <span>Name</span>
+            <input value={draft.name} maxLength={80} placeholder="Course Name" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          </label>
+          <label className="row-item">
+            <span>Holes</span>
+            <select value={draft.nines} onChange={(e) => setDraft({ ...draft, nines: Number(e.target.value) })}>
+              {Array.from({ length: MAX_NINES }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n * 9}</option>)}
+            </select>
+          </label>
+        </div>
+        {same && <p className="footnote warn">{same.name} is already in your courses. Add this one only if it is a different course.</p>}
+        <button className="btn-filled" disabled={!draft.name.trim()} onClick={() => add(draft)}>Add Course</button>
+        <p className="footnote">
+          Pars start as stand-ins.{' '}
+          {draft.center
+            ? "The app then checks OpenStreetMap for this course's holes. Whatever it doesn't have, you can enter from the club's scorecard."
+            : "Enter the real ones from the club's scorecard on the next screen. You can put the course on the map any time, and keep score without it."}
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Courses</button></div>
+        <h1 className="large-title">Add a Course</h1>
+      </header>
+      <PlaceSearch label="Find" nearby tag={(p) => (sameCourse(data.courses, p.name, p.center) ? 'In your courses' : undefined)} onPick={pick} />
+      <span className="group-label">Other Ways</span>
+      <div className="group">
+        <button className="row-item link" onClick={() => setDraft({ name: '', nines: 2 })}>
+          <span>Enter It Yourself…</span>
+          <ChevronRight size={16} />
+        </button>
+        <button className="row-item link" onClick={() => file.current?.click()}>
+          <span>Use a Course Map File…</span>
+          <ChevronRight size={16} />
+        </button>
+      </div>
+      <p className="footnote" role="status">{msg || 'A course map file comes from Share This Course Map or Share Course Maps Only in Caddy.'}</p>
+      <input
+        ref={file}
+        type="file"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void fromFile(f)
+        }}
+      />
+    </div>
+  )
+}

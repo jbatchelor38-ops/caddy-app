@@ -34,11 +34,19 @@ export function offset(from: LngLat, meters: number, bearingDeg: number): LngLat
     .coordinates as LngLat
 }
 
-/** The middle of the green: set explicitly, or halfway between front and back. */
+/** The real middle of the green: set explicitly, or halfway between front and back. */
+export function trueMiddle(g: GreenPoints): LngLat | undefined {
+  return g.middle ?? (g.front && g.back ? midpoint(g.front, g.back) : undefined)
+}
+
+/** What `greenMiddle` is measuring to: only one edge may be mapped. */
+export function greenSpot(g: GreenPoints): 'middle' | 'front' | 'back' {
+  return trueMiddle(g) || (!g.front && !g.back) ? 'middle' : g.front ? 'front' : 'back'
+}
+
+/** The spot on the green to play to: the middle, or the one edge that's mapped (see `greenSpot`). */
 export function greenMiddle(g: GreenPoints): LngLat | undefined {
-  if (g.middle) return g.middle
-  if (g.front && g.back) return midpoint(g.front, g.back)
-  return g.front ?? g.back
+  return trueMiddle(g) ?? g.front ?? g.back
 }
 
 /**

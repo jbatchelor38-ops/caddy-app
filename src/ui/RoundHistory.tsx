@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { roundHoles, toParLabel, totals } from '../domain/scoring'
 import type { Course, PastRound, Round } from '../domain/types'
+import { parsAreReal } from '../state/courseLibrary'
 import { useStore } from '../state/store'
 import { ChevronDown, ChevronLeft, ChevronRight } from './icons'
 
@@ -94,7 +95,7 @@ export function RoundHistory({ onOpenApp, onOpenPast }: { onOpenApp: (id: string
                       </span>
                       <span className="history-score">
                         <b>{t.strokes || '–'}</b>
-                        {t.holesPlayed ? <span className="secondary small">{toParLabel(t.strokes, t.parPlayed)}</span> : null}
+                        {t.holesPlayed && parsAreReal(r, c) ? <span className="secondary small">{toParLabel(t.strokes, t.parPlayed)}</span> : null}
                       </span>
                       <ChevronRight size={16} />
                     </button>

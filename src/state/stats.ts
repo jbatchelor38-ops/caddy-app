@@ -33,6 +33,8 @@ export function allRounds(d: AppData): RoundStat[] {
     const holes = roundHoles(r, course)
     if (!holes.length) continue
     const t = totals(holes, r.scores)
+    // Stand-in pars can't say how far over par it was, or which greens were hit.
+    const real = Boolean(r.card || !course?.parsUnchecked)
     const puttsIn = holes.every((_, i) => r.scores[i]?.putts !== undefined)
     out.push({
       id: r.id,
@@ -42,12 +44,12 @@ export function allRounds(d: AppData): RoundStat[] {
       holes: holes.length,
       complete: t.holesPlayed === holes.length,
       strokes: t.strokes,
-      toPar: t.holesPlayed ? t.strokes - t.parPlayed : undefined,
+      toPar: real && t.holesPlayed ? t.strokes - t.parPlayed : undefined,
       putts: puttsIn ? t.putts : undefined,
       fairwaysHit: t.fairwayChances ? t.fairwaysHit : undefined,
       fairwayChances: t.fairwayChances || undefined,
-      greensHit: t.girChances ? t.greensInReg : undefined,
-      greenChances: t.girChances || undefined,
+      greensHit: real && t.girChances ? t.greensInReg : undefined,
+      greenChances: (real && t.girChances) || undefined,
     })
   }
   // A round kept in both apps counts once, the app's own copy, as for the
@@ -161,16 +163,17 @@ const tenth = (v: number) => Math.round(v * 10) / 10
 export function courseAverages(d: AppData, courseId: string): NineAverage[] {
   const course = d.courses.find((c) => c.id === courseId)
   if (!course) return []
-  const scores = course.nines.map((n) => n.holes.map(() => [] as number[]))
+  const scores = course.nines.map((n) => n.holes.map(() => [] as { s: number; par: number }[]))
   const totals = course.nines.map(() => [] as number[])
   for (const r of d.rounds) {
     if (!r.finishedAt || r.courseId !== courseId) continue
     r.nineOrder.forEach((n, k) => {
       const nine = course.nines[n]
       if (!nine) return
+      const card = roundHoles(r, course)
       const got = nine.holes.map((_, h) => r.scores[k * 9 + h]?.strokes)
       got.forEach((s, h) => {
-        if (s && s > 0) scores[n][h].push(s)
+        if (s && s > 0) scores[n][h].push({ s, par: card[k * 9 + h]?.par ?? nine.holes[h].par })
       })
       if (got.every((s) => s && s > 0)) totals[n].push(got.reduce((a: number, s) => a + s!, 0))
     })
@@ -183,8 +186,10 @@ export function courseAverages(d: AppData, courseId: string): NineAverage[] {
     average: totals[n].length ? tenth(totals[n].reduce((a, v) => a + v, 0) / totals[n].length) : undefined,
     best: totals[n].length ? Math.min(...totals[n]) : undefined,
     holes: nine.holes.map((hole, h) => {
-      const s = scores[n][h]
-      const share = (f: (v: number) => boolean) => Math.round((s.filter(f).length / s.length) * 100)
+      const played = scores[n][h]
+      const s = played.map((x) => x.s)
+      // Each round against the par it was played to.
+      const share = (over: (toPar: number) => boolean) => Math.round((played.filter((x) => over(x.s - x.par)).length / s.length) * 100)
       const average = s.length ? tenth(s.reduce((a, v) => a + v, 0) / s.length) : undefined
       return {
         number: hole.number,
@@ -192,10 +197,10 @@ export function courseAverages(d: AppData, courseId: string): NineAverage[] {
         handicap: hole.handicap,
         played: s.length,
         average,
-        toPar: average !== undefined ? tenth(average - hole.par) : undefined,
+        toPar: average !== undefined ? tenth(played.reduce((a, x) => a + x.s - x.par, 0) / s.length) : undefined,
         best: s.length ? Math.min(...s) : undefined,
-        parOrBetter: s.length ? share((v) => v <= hole.par) : undefined,
-        doubles: s.length ? share((v) => v >= hole.par + 2) : undefined,
+        parOrBetter: s.length ? share((v) => v <= 0) : undefined,
+        doubles: s.length ? share((v) => v >= 2) : undefined,
       }
     }),
   }))
