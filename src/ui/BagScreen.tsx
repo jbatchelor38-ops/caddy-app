@@ -10,6 +10,9 @@ import { CarrySuggestions, ClubShots, MyGameScreen } from './MyGame'
 import { ClubFinder, GappingScreen } from './Gapping'
 import { gapReport } from '../domain/gapping'
 import { StatsScreen } from './StatsScreen'
+import { clubsToWatch } from '../domain/profile'
+import { displayYards } from './format'
+import { useWide } from './useWide'
 
 /** Fewer good shots than this and a club's tracked average isn't shown. */
 const MIN_FOR_AVERAGE = 3
@@ -60,21 +63,37 @@ export function BagScreen() {
   const [gapping, setGapping] = useState(false)
   const [page, setPage] = useState<'game' | 'stats'>()
   const open = data.bag.find((c) => c.id === openClub)
-  if (gapping) {
-    return (
-      <GappingScreen
-        onBack={() => setGapping(false)}
-        onEdit={() => {
-          setGapping(false)
-          setOrder(sortIds(clubs))
-          setEditing(true)
-        }}
-      />
-    )
+  const wide = useWide()
+  const watch = useMemo(
+    () => clubsToWatch(data.shots, data.bag, game.stats, (y) => displayYards(y, data.settings.units)),
+    [data.shots, data.bag, game.stats, data.settings.units],
+  )
+  /** One thing open at a time: a club, a page, or Club Gapping. */
+  const show = (to: { club?: string; page?: 'game' | 'stats'; gapping?: boolean }) => {
+    setOpenClub(to.club)
+    setPage(to.page)
+    setGapping(Boolean(to.gapping))
   }
-  if (page === 'stats') return <StatsScreen onBack={() => setPage('game')} />
-  if (page === 'game') return <MyGameScreen onBack={() => setPage(undefined)} onStats={() => setPage('stats')} />
-  if (open) return <ClubShots club={open} stats={game.stats} onBack={() => setOpenClub(undefined)} />
+  const detail = gapping ? (
+    <GappingScreen
+      onBack={() => show({})}
+      onEdit={() => {
+        show({})
+        setOrder(sortIds(clubs))
+        setEditing(true)
+      }}
+    />
+  ) : page === 'stats' ? (
+    <StatsScreen onBack={() => show({ page: 'game' })} />
+  ) : page === 'game' ? (
+    <MyGameScreen onBack={() => show({})} onStats={() => show({ page: 'stats' })} />
+  ) : open ? (
+    <ClubShots club={open} stats={game.stats} onBack={() => show({})} />
+  ) : undefined
+  // Unfolded, the bag stays on the left and what you open sits beside it.
+  const split = wide && !editing
+  if (detail && !split) return detail
+  const at = gapping ? 'gapping' : (page ?? open?.id ?? 'game')
 
   return (
     <div className="page">
@@ -104,8 +123,10 @@ export function BagScreen() {
         </div>
       </header>
       {!editing && <BackupNudge />}
+      <div className={split ? 'two-col split' : 'one-col'}>
+      <div className="col">
       {!editing && (
-        <button className="group feature-card" onClick={() => setPage('game')} aria-label={`Scoring and Handicap. ${glanceSpoken}. Open.`}>
+        <button className="group feature-card" onClick={() => show({ page: 'game' })} aria-label={`Scoring and Handicap. ${glanceSpoken}. Open.`}>
           <span className="feature-head">
             <span className="stack">
               <span className="feature-title">Scoring &amp; Handicap</span>
@@ -165,8 +186,9 @@ export function BagScreen() {
             return (
               <button
                 key={c.id}
-                className="bag-row"
-                onClick={() => setOpenClub(c.id)}
+                className={split && at === c.id ? 'bag-row on' : 'bag-row'}
+                aria-current={split && at === c.id ? 'true' : undefined}
+                onClick={() => show({ club: c.id })}
                 aria-label={`${c.name}: ${c.carry || 'no'} yards in your bag${m ? `, your tracked average ${Math.round(m.average)} from ${m.count} shots` : ''}. Show shots.`}
               >
                 <span className="club-name">{c.name}</span>
@@ -186,12 +208,26 @@ export function BagScreen() {
         </div>
       )}
 
-      {!editing && <CarrySuggestions game={game} onOpenClub={setOpenClub} />}
+      {!editing && watch.length > 0 && (
+        <>
+          <span className="group-label">Worth Watching</span>
+          <div className="group">
+            {watch.map((w) => (
+              <button key={w.club.id} className="row-item link" onClick={() => show({ club: w.club.id })}>
+                <span className="stack"><span>{w.club.name}</span><span className="secondary small">{w.why.replace(/^./, (ch) => ch.toUpperCase())}</span></span>
+                <ChevronRight size={16} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {!editing && <CarrySuggestions game={game} onOpenClub={(id) => show({ club: id })} />}
 
       {!editing && (
         <button
           className="group feature-card spaced"
-          onClick={() => setGapping(true)}
+          onClick={() => show({ gapping: true })}
           aria-label={`Club Gapping. ${gaps.count} clubs${gaps.averageGap ? `, average gap ${gaps.averageGap} yards` : ''}, ${gaps.issues.length} to look at${gaps.issues[0] ? `: ${gaps.issues[0].title}` : ''}. Open.`}
         >
           <span className="feature-head">
@@ -210,7 +246,13 @@ export function BagScreen() {
           </span>
         </button>
       )}
-
+      </div>
+      {split && (
+        <div key={at} className="pane">
+          {detail ?? <MyGameScreen onBack={() => show({})} onStats={() => show({ page: 'stats' })} />}
+        </div>
+      )}
+      </div>
     </div>
   )
 }

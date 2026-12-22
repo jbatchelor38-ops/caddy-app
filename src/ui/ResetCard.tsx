@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { resetTip } from '../domain/mental'
+import { isGoodNews, roundTip } from '../domain/mental'
 import type { Hole, Round } from '../domain/types'
 import { caddyContext } from '../state/caddyContext'
 import { useStore } from '../state/store'
@@ -10,8 +10,8 @@ import { CloseIcon } from './icons'
 const dismissed = new Set<string>()
 
 /**
- * After a bad hole, a short reset for the next one: until you score it or
- * put the tip away. "Breathe" opens the coach with the tip.
+ * A short word for the next hole, after a bad one, a pattern or a good run:
+ * until you score it or put the tip away. How often is up to you, in Settings. "Breathe" opens the coach with the tip.
  */
 export function ResetCard({ round, holes, idx, compact }: { round: Round; holes: Hole[]; idx: number; compact?: boolean }) {
   const { data } = useStore()
@@ -21,10 +21,16 @@ export function ResetCard({ round, holes, idx, compact }: { round: Round; holes:
   const key = `${round.id}:${idx}`
   const tip = useMemo(() => {
     if (idx < 1 || round.scores[idx]?.strokes !== undefined) return undefined
-    const prev = { score: round.scores[idx - 1], par: holes[idx - 1].par }
-    const before = idx >= 2 ? { score: round.scores[idx - 2], par: holes[idx - 2].par } : undefined
-    return resetTip(prev, before, level !== undefined ? Math.round(level) : undefined)
-  }, [round.scores, holes, idx, level])
+    return roundTip({
+      holes,
+      scores: round.scores,
+      idx,
+      level: level !== undefined ? Math.round(level) : undefined,
+      goal: round.goal,
+      quiet: round.quiet,
+      tips: data.settings.coachTips ?? 'all',
+    })
+  }, [round.scores, round.goal, round.quiet, holes, idx, level, data.settings.coachTips])
   if (!tip || (dismissed.has(key) && !coach)) return null
   const close = () => {
     dismissed.add(key)
@@ -37,7 +43,7 @@ export function ResetCard({ round, holes, idx, compact }: { round: Round; holes:
           <b>{tip.title}.</b> {compact ? tip.goal : `${tip.text} ${tip.goal}`}
         </div>
         <div className="reset-actions">
-          <button className="btn-small" onClick={() => setCoach(true)}>Breathe</button>
+          {!isGoodNews(tip) && <button className="btn-small" onClick={() => setCoach(true)}>Breathe</button>}
           <button className="reset-x" aria-label="Put the tip away" onClick={close}><CloseIcon size={14} /></button>
         </div>
       </div>

@@ -325,6 +325,8 @@ function CaddyView({ view, course, onCourses, onPlan }: {
                 lie: ball.lie,
                 stance: ball.stance,
                 error: loc.fix ? loc.fix.accuracy / 0.9144 : undefined,
+                advised: advice?.club?.name,
+                weather,
               }, yardsBetween),
             )
           }}

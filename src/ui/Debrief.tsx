@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { SG_NAMES } from '../domain/debrief'
+import { GAMES } from '../domain/practiceGames'
 import { toParLabel } from '../domain/scoring'
 import type { Course, Round } from '../domain/types'
 import { useStore } from '../state/store'
@@ -15,6 +16,7 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
   const pct = (a: number, b: number) => (b ? `${a}/${b}` : '–')
   const vsTarget = d.target !== undefined ? d.strokes - d.target : undefined
   const best = d.best
+  const game = d.practiceArea && GAMES.find((g) => g.area === d.practiceArea)
   const nineName = (i: number) => course?.nines[round.nineOrder[Math.floor(i / 9)]]?.name
 
   return (
@@ -43,6 +45,13 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
         </div>
       </div>
 
+      {d.well.length > 0 && (
+        <>
+          <h2 className="group-label">What went well</h2>
+          <ul className="group debrief-list">{d.well.map((w) => <li key={w}>{w}</li>)}</ul>
+        </>
+      )}
+
       {d.leaks.length > 0 && (
         <>
           <h2 className="group-label">Where the strokes went</h2>
@@ -54,6 +63,13 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
               </div>
             ))}
           </div>
+        </>
+      )}
+
+      {d.shots.length > 0 && (
+        <>
+          <h2 className="group-label">Your shots and notes</h2>
+          <ul className="group debrief-list">{d.shots.map((w) => <li key={w}>{w}</li>)}</ul>
         </>
       )}
 
@@ -81,7 +97,7 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
               {best.hole.handicap && best.hole.handicap <= 6 ? ', one of the hardest holes' : ''}.
             </p>
           )}
-          {d.practice && <p><b>Practice before next time:</b> {d.practice}</p>}
+          {d.practice && <p><b>Practice before next time:</b> {d.practice}{game ? ` The ${game.name} game on the Caddy tab keeps score for you.` : ''}</p>}
         </div>
       )}
     </>

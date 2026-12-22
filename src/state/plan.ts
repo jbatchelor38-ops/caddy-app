@@ -8,6 +8,7 @@ import { roundHoles } from '../domain/scoring'
 import type { Club, Course, Round } from '../domain/types'
 import type { AppData } from './data'
 import { countedHistory, knownRounds } from './imported'
+import { roundLog } from './log'
 import { roundSG, tracking } from './tracking'
 
 /** Your index as the app works it out, else the newest full 18-hole one from 18Birdies. */
@@ -68,11 +69,14 @@ export function planForCourse(
   })
 }
 
+/** Shots tracked in the app in one round. */
+export const roundShots = (d: AppData, id: string) => d.shots.filter((s) => s.source === 'app' && s.roundId === id)
+
 /** The caddy's look back at a finished round, with your handicap and Course Handicap when known. */
 export function roundDebrief(d: AppData, round: Round, course: Course | undefined) {
   const holes = roundHoles(round, course)
   const index = planIndex(d)
   const rating = roundRating(course, round)
   const courseStrokes = rating && index !== undefined ? courseHandicap(index, rating, round.nineOrder.length === 1 ? 9 : 18) : undefined
-  return { ...debriefRound({ holes, scores: round.scores, sg: roundSG(d, round), courseStrokes, index }), index }
+  return { ...debriefRound({ holes, scores: round.scores, sg: roundSG(d, round), courseStrokes, index, shots: roundShots(d, round.id), log: roundLog(d, round.id) }), index }
 }

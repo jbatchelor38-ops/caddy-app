@@ -17,7 +17,9 @@ import { ScoreEntry } from './ScoreEntry'
 
 /** The button that opens this is far down a long page, so start at the top. */
 export function scrollToTop() {
-  document.querySelector('.app main')?.scrollTo(0, 0)
+  // On the unfolded screen a page can open in its own pane beside the list.
+  const el = document.querySelector('.pane') ?? document.querySelector('.app main')
+  el?.scrollTo(0, 0)
 }
 
 /** The correction in progress, kept while the app is open so a look at another tab doesn't lose it. */

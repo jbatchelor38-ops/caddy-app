@@ -1,5 +1,6 @@
 import { clubStats, clubTip, distanceSuggestions, fairwayCounts, greenCounts, insights, matchClub, scoring, statsForClub } from '../domain/learning'
 import type { ClubStats } from '../domain/learning'
+import type { Weather } from '../domain/playsLike'
 import type { BallLie, Club, LngLat, Round, Shot, Stance } from '../domain/types'
 import type { AppData } from './data'
 import { countedHistory, pastPutts } from './imported'
@@ -75,12 +76,25 @@ export interface BallSpot {
   stance?: Stance
   /** GPS accuracy in yards. */
   error?: number
+  /** The club the caddy recommended, by name. */
+  advised?: string
+  weather?: Weather
 }
 
-const spotFields = (b: BallSpot): Partial<Shot> => ({
+/** A reading older than this isn't the wind the shot was hit in. */
+const FRESH_WEATHER_MS = 60 * 60 * 1000
+
+const spotFields = (b: BallSpot, now: number): Partial<Shot> => ({
   ...(b.lie ? { lie: b.lie } : {}),
   ...(b.stance ? { stance: b.stance } : {}),
   ...(b.error !== undefined ? { fromError: Math.round(b.error) } : {}),
+  ...(b.advised ? { advised: b.advised } : {}),
+  ...(b.weather && Math.abs(now - b.weather.at) < FRESH_WEATHER_MS
+    ? {
+        wind: { mph: Math.round(b.weather.windMph), from: Math.round(b.weather.windFromDeg) },
+        ...(b.weather.tempF !== undefined ? { tempF: Math.round(b.weather.tempF) } : {}),
+      }
+    : {}),
 })
 const finishAt = (s: Shot, at: LngLat, error: number | undefined): Shot => ({ ...s, to: at, ...(error !== undefined ? { toError: Math.round(error) } : {}) })
 /** Waiting again for where it stopped. */
@@ -137,7 +151,7 @@ export function logShot(
     clubName: shot.club.name,
     clubId: shot.club.id,
     from: shot.from,
-    ...spotFields(shot),
+    ...spotFields(shot, now),
   }
   if (shot.aim) next.aim = shot.aim
   if (shot.aimYards !== undefined) next.aimYards = Math.round(shot.aimYards)
@@ -259,7 +273,7 @@ export function atMyBall(
     clubName: press.club.name,
     clubId: press.club.id,
     from: press.here,
-    ...spotFields(press),
+    ...spotFields(press, now),
   }
   if (press.aim) next.aim = press.aim
   if (press.aimYards !== undefined) next.aimYards = Math.round(press.aimYards)

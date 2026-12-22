@@ -14,6 +14,8 @@ import { Card } from './CardGrid'
 import { RoundEditor, keptDraftId, scrollToTop } from './RoundEditor'
 import { GroupScores } from './GroupScores'
 import { RecapCard } from './RecapCard'
+import { ReplayScreen } from './ReplayScreen'
+import { roundShots } from '../state/plan'
 import { deleteRound, roundLog } from '../state/log'
 import { draftOf, restoreOriginal, undoSave } from '../state/roundEdit'
 import type { RoundDraft } from '../state/roundEdit'
@@ -36,6 +38,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   const [confirmDelete, setConfirmDelete] = useState<string | undefined>()
   const [confirmFinish, setConfirmFinish] = useState(false)
   const [recap, setRecap] = useState(false)
+  const [replay, setReplay] = useState(false)
   // After a save, a restore or a delete, show the Undo card at the top.
   useEffect(() => { if (undo) scrollToTop() }, [undo])
   const active = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
@@ -73,6 +76,8 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   }
   if (recap && shown?.finishedAt) return <RecapCard round={shown} course={courseOf(shown)} onBack={() => setRecap(false)} />
 
+  if (replay && shown?.finishedAt) return <ReplayScreen round={shown} course={courseOf(shown)} onBack={() => setReplay(false)} />
+
   if (!shown) {
     return (
       <div className="page">
@@ -101,6 +106,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   const holes = roundHoles(shown, course)
   const all = totals(holes, shown.scores)
   const isActive = shown === active
+  const tracked = isActive ? [] : roundShots(data, shown.id)
   const realPars = parsAreReal(shown, course)
   const ud = holes.map((h, i) => upDownResult(h, shown.scores[i] ?? {})).filter((v) => v !== undefined)
   const reached = shown.goal && goalProgress(shown.goal, holes, shown.scores)
@@ -154,6 +160,22 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
 
       {!isActive && shown.finishedAt && all.holesPlayed > 0 && (
         <button className="btn-filled" onClick={() => setRecap(true)}><ShareIcon /> Share Recap Card</button>
+      )}
+
+      {!isActive && shown.finishedAt && holes.length > 0 && (
+        tracked.length ? (
+          <div className="group">
+            <button className="row-item link" onClick={() => setReplay(true)}>
+              <span className="stack">
+                <span>Round Replay</span>
+                <span className="secondary small">{tracked.length} tracked {tracked.length === 1 ? 'shot' : 'shots'} on {new Set(tracked.map((s) => s.hole)).size} of {holes.length} holes</span>
+              </span>
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        ) : (
+          <p className="footnote">No shots were tracked in this round. When you use At My Ball, Round Replay shows them here on the map.</p>
+        )
       )}
 
       {!isActive && shown.finishedAt && (

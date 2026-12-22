@@ -1,4 +1,6 @@
-import type { HoleScore } from './types'
+import { strokesPerHole } from './handicap'
+import { goalProgress } from './goal'
+import type { Hole, HoleScore, RoundGoal } from './types'
 
 /**
  * The mental game: a short pre-shot routine, a breathing pattern to calm
@@ -59,7 +61,7 @@ export function breathPhase(p: BreathPattern, t: number): { phase: 'in' | 'hold'
   return { phase: 'out', breath, left: Math.ceil(one - s) }
 }
 
-export type ResetReason = 'blowUp' | 'double' | 'penalty' | 'threePutt' | 'streak'
+export type ResetReason = 'blowUp' | 'double' | 'penalty' | 'threePutt' | 'streak' | 'penalties' | 'threePutts' | 'driverMiss' | 'goodRun' | 'closing'
 
 export interface ResetTip {
   reason: ResetReason
@@ -147,4 +149,96 @@ export function resetTip(
         text: 'That one\u2019s done. Don\u2019t try to win the strokes back on the next hole: that\u2019s how one bad hole becomes two. Play to the fat part of the fairway and the middle of the green.',
         goal: bogeyGoal,
       }
+}
+
+export type TipLevel = 'all' | 'few' | 'off'
+/** With "Only After Trouble": the ones worth interrupting for. */
+const FEW: ResetReason[] = ['streak', 'blowUp', 'penalties']
+
+/** Tips that cheer you on. They don't offer the breathing coach. */
+export const isGoodNews = (t: ResetTip) => t.reason === 'goodRun' || t.reason === 'closing'
+
+/**
+ * The one tip worth reading on the tee of hole `idx`, from the round so far:
+ * a pattern (penalties, three-putts, the same miss off the tee) before a
+ * single bad hole, and a word when it's going well. Nothing most of the time.
+ */
+export function roundTip(p: {
+  holes: Hole[]
+  scores: HoleScore[]
+  /** The hole about to be played, from 0. */
+  idx: number
+  level?: number
+  goal?: RoundGoal
+  /** The golfer hid the running total: say nothing that gives it away. */
+  quiet?: boolean
+  tips: TipLevel
+}): ResetTip | undefined {
+  const { holes, scores, idx, level } = p
+  if (p.tips === 'off' || idx < 1) return undefined
+  const last = scores[idx - 1]
+  if (last?.strokes === undefined) return undefined
+  const at = (i: number) => (i >= 0 ? { score: scores[i], par: holes[i].par } : undefined)
+  const over = badHoleOver(level)
+  const pick = (): ResetTip | undefined => {
+    const reset = resetTip(at(idx - 1)!, at(idx - 2), level)
+    if (reset?.reason === 'streak') return reset
+    const played = scores.slice(0, idx)
+    if ((last.penalties ?? 0) > 0 && played.slice(-5).filter((s) => (s?.penalties ?? 0) > 0).length >= 3) {
+      return {
+        reason: 'penalties',
+        title: 'Keep it in play',
+        text: 'Three of the last five holes had a penalty. For the next few tees, forget distance: take the club you trust most and aim at the widest part.',
+        goal: 'Next three holes: no penalties.',
+      }
+    }
+    const threes = played.filter((s) => (s?.putts ?? 0) >= 3).length
+    if ((last.putts ?? 0) >= 3 && threes >= 3 && !(reset && last.strokes! - holes[idx - 1].par >= over)) {
+      return {
+        reason: 'threePutts',
+        title: 'It\u2019s the first putt',
+        text: `That\u2019s ${threes} three-putts today. Pace the first putt off, take two practice strokes looking at the hole, and only think about speed.`,
+        goal: 'Next green: first putt inside 3 feet.',
+      }
+    }
+    if (reset) return reset
+    // The same side three tee shots running, and the last hole was one of them.
+    const drives = holes.slice(0, idx).flatMap((h, i) => (h.par > 3 && scores[i]?.fairway ? [{ i, f: scores[i].fairway! }] : [])).slice(-3)
+    const side = drives[2]?.f
+    if (drives.length === 3 && drives[2].i === idx - 1 && (side === 'left' || side === 'right') && drives.every((d) => d.f === side)) {
+      return {
+        reason: 'driverMiss',
+        title: `Three ${side} in a row`,
+        text: `Don\u2019t rebuild your swing out here. Check where your feet and shoulders point, then aim to leave room on the ${side}, or take one club less.`,
+        goal: 'Next tee: play for the miss you have today.',
+      }
+    }
+    // Good news: close to a goal, then three holes running at your own par.
+    const prog = p.goal && !p.quiet ? goalProgress(p.goal, holes, scores) : undefined
+    if (prog && prog.holesLeft === 3 && idx === holes.length - 3 && (prog.state === 'ahead' || prog.state === 'on')) {
+      return {
+        reason: 'closing',
+        title: 'Three to go',
+        text: `${prog.left} or better on the last three makes your goal. Same routine, same targets: play each shot, not the total.`,
+        goal: 'Next hole: pick a small target and commit.',
+      }
+    }
+    if (level !== undefined && idx >= 3) {
+      const given = strokesPerHole(holes, Math.round((level * holes.length) / 18))
+      const good = (i: number) => scores[i]?.strokes !== undefined && scores[i].strokes! - holes[i].par <= given[i]
+      const run = (i: number) => i >= 2 && good(i) && good(i - 1) && good(i - 2)
+      // Said once, when the run reaches three.
+      if (run(idx - 1) && !(idx >= 4 && good(idx - 4))) {
+        return {
+          reason: 'goodRun',
+          title: 'Nicely played',
+          text: 'Three solid holes in a row for your level. Don\u2019t change a thing.',
+          goal: 'Same routine on the next tee.',
+        }
+      }
+    }
+    return undefined
+  }
+  const tip = pick()
+  return tip && (p.tips === 'all' || FEW.includes(tip.reason)) ? tip : undefined
 }

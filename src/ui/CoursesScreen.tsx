@@ -221,6 +221,19 @@ export function CoursesScreen({ onBack, initialOpen }: { onBack: () => void; ini
         own spots are never saved.
       </p>
 
+      <span className="group-label">Mental game</span>
+      <div className="group">
+        <label className="row-item">
+          <span>Tips during a round</span>
+          <select value={data.settings.coachTips ?? 'all'} onChange={(e) => setSettings({ coachTips: e.target.value === 'all' ? undefined : (e.target.value as 'few' | 'off') })}>
+            <option value="all">All</option>
+            <option value="few">Only After Trouble</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+      </div>
+      <p className="footnote">A short word after a bad hole, a pattern like three-putts, or a good run. Only After Trouble keeps the ones for two bad holes in a row, a blow-up and repeated penalties.</p>
+
       <VoiceSettings />
 
       <Import18 />

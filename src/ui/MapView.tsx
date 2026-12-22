@@ -60,6 +60,9 @@ export interface MapViewProps {
   panel?: boolean
   /** Whether you've moved the map yourself. The framing leaves it alone from then on. */
   onMoved?: (moved: boolean) => void
+  /** Round replay: the shots tracked on this hole, drawn in place of the live lines. */
+  trail?: { id: string; n: number; from: LngLat; to?: LngLat; on: boolean }[]
+  onTrail?: (id: string) => void
 }
 
 export function MapView(props: MapViewProps) {
@@ -73,14 +76,17 @@ export function MapView(props: MapViewProps) {
   const pendingHazards = useRef<GeoJSON.FeatureCollection>(emptyLines())
   const onPin = useRef(props.onPin)
   const onMoved = useRef(props.onMoved)
+  const onTrail = useRef(props.onTrail)
+  const trailMarkers = useRef(new Map<string, maplibregl.Marker>())
   // Kept across small reframes, so moving the map by hand stays moved until you ask for more.
   const moved = useRef<{ key: string; by: boolean }>({ key: '', by: false })
-  const spots = useRef({ player: props.player, pin: props.pin })
+  const spots = useRef({ player: props.player, pin: props.pin, trail: props.trail })
   useEffect(() => {
     onTap.current = props.onTap
     onPin.current = props.onPin
     onMoved.current = props.onMoved
-    spots.current = { player: props.player, pin: props.pin }
+    onTrail.current = props.onTrail
+    spots.current = { player: props.player, pin: props.pin, trail: props.trail }
   })
 
   useEffect(() => {
@@ -158,7 +164,12 @@ export function MapView(props: MapViewProps) {
             id: 'lines',
             type: 'line',
             source: 'lines',
-            paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-dasharray': [2, 1.5] },
+            paint: {
+              // The shot picked in a replay is gold and thicker.
+              'line-color': ['case', ['==', ['get', 'on'], true], '#ffd60a', '#ffffff'],
+              'line-width': ['case', ['==', ['get', 'on'], true], 4, 2.5],
+              'line-dasharray': [2, 1.5],
+            },
           },
         ],
       },
@@ -179,11 +190,13 @@ export function MapView(props: MapViewProps) {
     })
     map.current = m
     const placed = markers.current
+    const trail = trailMarkers.current
     return () => {
       loaded.current = false
       m.remove()
       map.current = null
       placed.clear()
+      trail.clear()
     }
     // Recreate only when the imagery source changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -205,7 +218,7 @@ export function MapView(props: MapViewProps) {
     const m = map.current
     if (!m) return
     const frame = () => {
-      const { player, pin } = spots.current
+      const { player, pin, trail } = spots.current
       if (focus !== 'hole' && middle) {
         // Close in: the green with room around it, and you when you're playing to it.
         const from = props.tee ?? player
@@ -216,12 +229,18 @@ export function MapView(props: MapViewProps) {
       } else if (props.tee && middle) {
         const bounds = new maplibregl.LngLatBounds(props.tee, props.tee).extend(middle)
         if (props.green.back) bounds.extend(props.green.back)
+        // Every shot in view, the wild ones too.
+        for (const s of trail ?? []) for (const p of [s.from, s.to]) if (p) bounds.extend(p)
         m.fitBounds(bounds, {
           bearing: bearingBetween(props.tee, middle),
           padding: framePadding(m.getContainer()),
           maxZoom: 18.5,
           duration: 600,
         })
+      } else if (trail?.length) {
+        const bounds = new maplibregl.LngLatBounds(trail[0].from, trail[0].from)
+        for (const s of trail) for (const p of [s.from, s.to, middle]) if (p) bounds.extend(p)
+        m.fitBounds(bounds, { bearing: 0, padding: framePadding(m.getContainer()), maxZoom: 18.5, duration: 600 })
       } else if (middle) {
         m.easeTo({ center: middle, zoom: 17.5, bearing: 0, duration: 600 })
       } else if (props.tee) {
@@ -398,7 +417,9 @@ export function MapView(props: MapViewProps) {
     if (!m) return
     const from = props.player ?? props.tee
     const segs: { a: LngLat; b: LngLat; label?: string }[] = []
-    if (from && props.target) {
+    if (props.trail) {
+      // Drawn below, from the shots themselves.
+    } else if (from && props.target) {
       segs.push({ a: from, b: props.target, label: props.playerToTargetLabel })
       if (middle) segs.push({ a: props.target, b: middle, label: props.targetToGreenLabel })
     } else if (from && middle) {
@@ -406,9 +427,12 @@ export function MapView(props: MapViewProps) {
     }
     pendingLines.current = {
       type: 'FeatureCollection',
-      features: segs.map((s) => ({
+      features: [
+        ...segs.map((s) => ({ a: s.a, b: s.b, on: false })),
+        ...(props.trail ?? []).flatMap((s) => (s.to ? [{ a: s.from, b: s.to, on: s.on }] : [])),
+      ].map((s) => ({
         type: 'Feature',
-        properties: {},
+        properties: { on: s.on },
         geometry: { type: 'LineString', coordinates: [s.a, s.b] },
       })),
     }
@@ -437,6 +461,43 @@ export function MapView(props: MapViewProps) {
       }
     }
   })
+
+  // Replay: a numbered button where each shot was hit from, and a dot where the last one stopped.
+  useEffect(() => {
+    const m = map.current
+    if (!m) return
+    const wanted = new Map<string, { at: LngLat; n?: number; on: boolean }>()
+    const trail = props.trail ?? []
+    trail.forEach((s, i) => {
+      wanted.set(s.id, { at: s.from, n: s.n, on: s.on })
+      if (s.to && i === trail.length - 1) wanted.set(`${s.id}:end`, { at: s.to, on: s.on })
+    })
+    for (const [id, marker] of trailMarkers.current) {
+      if (wanted.has(id)) continue
+      marker.remove()
+      trailMarkers.current.delete(id)
+    }
+    for (const [id, w] of wanted) {
+      let marker = trailMarkers.current.get(id)
+      if (!marker) {
+        const div = document.createElement(w.n ? 'button' : 'div')
+        div.className = w.n ? 'trail-dot' : 'marker trail-end'
+        if (w.n) {
+          div.append(Object.assign(document.createElement('span'), { textContent: String(w.n) }))
+          div.addEventListener('click', (e) => {
+            e.stopPropagation()
+            onTrail.current?.(id)
+          })
+        }
+        marker = new maplibregl.Marker({ element: div }).setLngLat(w.at).addTo(m)
+        if (w.n) div.setAttribute('aria-label', `Shot ${w.n}`)
+        trailMarkers.current.set(id, marker)
+      } else marker.setLngLat(w.at)
+      const el = marker.getElement()
+      el.classList.toggle('on', w.on)
+      if (w.n) el.setAttribute('aria-pressed', String(w.on))
+    }
+  }, [props.trail, props.imagery])
 
   return <div ref={el} className="map" />
 }
