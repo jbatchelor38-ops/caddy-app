@@ -1,0 +1,10 @@
+en-us-1.bin is a gzipped tar of "vosk-model-small-en-us", the small US English
+speech model by Alpha Cephei Inc. (copyright 2020), licensed under the Apache
+License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+Changed for this app: the model's own word-order graph (graph/Gr.fst) is left
+out, because the app supplies its own golf phrases (src/domain/voicePhrases.ts).
+Taken from the npm package @hyssostech/voskspeech-plugin.
+
+The speech engine is Vosk and Kaldi, compiled to WebAssembly by
+@lichess-org/vosk-browser, also under the Apache License, Version 2.0.

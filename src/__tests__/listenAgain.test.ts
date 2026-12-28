@@ -15,6 +15,7 @@ class Phone {
   onresult: ((e: unknown) => void) | null = null
   onerror: ((e: unknown) => void) | null = null
   onend: (() => void) | null = null
+  onaudiostart: (() => void) | null = null
   started = false
   deaf = false
   constructor() { made.push(this) }
@@ -62,8 +63,12 @@ describe('the microphone, over and over', () => {
     for (const words of ['five with two putts', 'how far to the middle', 'use my 7 iron', 'a four']) {
       expect(listeningRests()).toBe(false)
       const on = go()
+      // Asked for isn't listening yet: it says so only once sound is coming in.
+      expect(on.ready).not.toHaveBeenCalled()
+      last().onaudiostart?.()
       expect(on.ready).toHaveBeenCalledTimes(1)
       last().say(words)
+      expect(on.ready).toHaveBeenCalledTimes(1)
       await run(1900)
       expect(on.done.mock.calls).toEqual([[words]])
       expect(listeningRests()).toBe(true)

@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { readVoicePrefs, saveVoicePrefs, speak, stopSpeaking, synth, useVoices, type SpeechSpeed, type VoicePrefs } from '../platform/speech'
 import { chooseVoice, voiceLabel } from '../domain/voices'
+import { voiceLines, voiceReport } from '../platform/voice/log'
+import { PACK_MB, removePack, usePack } from '../platform/voice/pack'
+import { VoiceSetup } from './VoiceSetup'
 
 const SAMPLE = '7 Iron. Plays like 152 yd, into a light breeze. Aim at the middle of the green, the miss is short.'
 
@@ -67,6 +70,41 @@ export function VoiceSettings() {
         such as Ava, Zoe or Evan. Then come back here and pick it. Some iPhone versions don't share every
         downloaded voice with web apps, so if it isn't listed, Samantha or Ava is the next best.
       </p>
+    </>
+  )
+}
+
+/** Settings: the speech download, and what the microphone has been doing. */
+export function TalkSettings() {
+  const { state } = usePack()
+  const [report, setReport] = useState<string>()
+  const [copied, setCopied] = useState(false)
+  if (state === 'checking') return null
+  return (
+    <>
+      <span className="group-label">Talking to Your Caddy</span>
+      {state !== 'ready' && state !== 'unsupported' && <VoiceSetup />}
+      <div className="group">
+        {state === 'ready' && (
+          <div className="row-item">
+            <span className="stack"><span>Voice is ready</span><span className="secondary small">{PACK_MB} MB on this phone. Works without signal.</span></span>
+            <button type="button" className="text-btn" onClick={() => void removePack()}>Remove</button>
+          </div>
+        )}
+        <div className="row-item">
+          <span className="stack"><span>Microphone report</span><span className="secondary small">{voiceLines().length ? 'What the microphone did and when, never what you said.' : 'Nothing yet.'}</span></span>
+          <button type="button" className="text-btn" aria-expanded={report !== undefined} onClick={() => { setCopied(false); setReport(report === undefined ? voiceReport() : undefined) }}>{report === undefined ? 'Show' : 'Hide'}</button>
+        </div>
+        {report !== undefined && (
+          <>
+            <pre className="voice-report" tabIndex={0}>{report}</pre>
+            <div className="row-item">
+              <span role="status">{copied ? 'Copied' : 'To send when something goes wrong'}</span>
+              <button type="button" className="text-btn strong" onClick={() => void navigator.clipboard?.writeText(report).then(() => setCopied(true), () => undefined)}>Copy</button>
+            </div>
+          </>
+        )}
+      </div>
     </>
   )
 }

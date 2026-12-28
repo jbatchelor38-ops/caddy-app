@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { sayable } from '../domain/sayable'
 import { chooseVoice, rankVoices } from '../domain/voices'
+import { voiceLog } from './voice/log'
 
 /**
  * The phone's own voice (the free Web Speech API: no account, nothing sent
@@ -76,8 +77,16 @@ export function speak(text: string, opts: { onEnd?: () => void; prefs?: VoicePre
   u.lang = v?.lang ?? 'en-US'
   u.rate = RATES[prefs.speed]
   u.pitch = 1
-  u.onend = () => opts.onEnd?.()
-  u.onerror = () => opts.onEnd?.()
+  let over = false
+  const end = (how: string) => () => {
+    if (over) return
+    over = true
+    voiceLog('spoke', how)
+    opts.onEnd?.()
+  }
+  u.onend = end('to the end')
+  u.onerror = end('cut off')
+  voiceLog('speaking')
   s.speak(u)
   return true
 }

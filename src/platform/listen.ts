@@ -2,8 +2,12 @@ import { stitch } from '../domain/spoken'
 import type { Heard } from '../domain/spoken'
 import { isIPhone, recognizerClass } from './voiceNotes'
 import type { Recognizer } from './voiceNotes'
+import { voiceLog } from './voice/log'
 
 /**
+ * Only until the speech pack is set up (see voice/voice.ts, which replaces
+ * this): the phone's own web speech recognition.
+ *
  * Listens for one sentence and hands back the words. Nothing is recorded or
  * kept: the phone's own speech recognition does the listening.
  *
@@ -47,7 +51,9 @@ interface On {
 interface Session {
   rec: Recognizer
   heard: Heard
-  on?: { words: (t: string) => void; ended: (why?: string) => void }
+  /** Sound is coming in, not just asked for. */
+  capturing?: boolean
+  on?: { words: (t: string) => void; hears: () => void; ended: (why?: string) => void }
   ended: Promise<void>
 }
 let open: Session | undefined
@@ -89,15 +95,23 @@ function begin(Rec: new () => Recognizer): Session {
   const close = (why?: string) => {
     if (open !== s) return
     open = undefined
+    voiceLog('web-end', why)
     markListened()
-    rec.onresult = rec.onerror = rec.onend = null
+    rec.onresult = rec.onerror = rec.onend = rec.onaudiostart = null
     s.on?.ended(why)
     gone()
   }
   rec.lang = 'en-US'
   rec.continuous = false
   rec.interimResults = true
+  const hears = () => {
+    if (s.capturing) return
+    s.capturing = true
+    s.on?.hears()
+  }
+  rec.onaudiostart = hears
   rec.onresult = (e) => {
+    hears()
     s.heard = stitch(s.heard, Array.from({ length: e.results.length }, (_, i) => e.results[i][0].transcript.trim()).join(' ').trim())
     const text = said(s)
     if (text) s.on?.words(text)
@@ -106,6 +120,7 @@ function begin(Rec: new () => Recognizer): Session {
   rec.onerror = (e) => close(e.error)
   rec.onend = () => close()
   rec.start()
+  voiceLog('web-start')
   open = s
   return s
 }
@@ -166,6 +181,7 @@ export function listen(on: On): Listening | undefined {
   const attach = (s: Session) => {
     mine = s
     s.on = {
+      hears: () => on.ready?.(),
       words: (t) => {
         on.words(t)
         wait(PAUSE_MS)
@@ -178,7 +194,7 @@ export function listen(on: On): Listening | undefined {
       },
     }
     markListened()
-    on.ready?.()
+    if (s.capturing) on.ready?.()
     wait(QUIET_MS)
   }
   const start = () => {

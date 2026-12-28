@@ -17,10 +17,11 @@ const CONDITIONS_HOSTS = 'https://api.open-meteo.com https://epqs.nationalmap.go
 function contentSecurityPolicy(): Plugin {
   const policy = [
     "default-src 'self'",
-    "script-src 'self'",
+    // 'wasm-unsafe-eval' lets the speech engine (WebAssembly, from this site) run. It doesn't allow eval.
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${IMAGERY_HOSTS}`,
-    `connect-src 'self' ${IMAGERY_HOSTS} ${OSM_HOSTS} ${CONDITIONS_HOSTS}`,
+    `connect-src 'self' blob: ${IMAGERY_HOSTS} ${OSM_HOSTS} ${CONDITIONS_HOSTS}`,
     "worker-src 'self' blob:",
     // Playing back a spoken Caddy Log note, kept on the phone.
     "media-src 'self' blob:",
@@ -35,10 +36,65 @@ function contentSecurityPolicy(): Plugin {
   }
 }
 
+/**
+ * The speech engine's glue code builds small functions from text, which a
+ * page that forbids eval can refuse. These do the same without it. If an
+ * update to the package changes the code, the build stops here.
+ */
+const ENGINE_FIXES: [string, string][] = [
+  [
+    'var invokerFn = newFunc(Function, args)(...closureArgs);',
+    `var invokerFn = function(...given) {
+        var destructors = needsDestructorStack ? [] : null;
+        var wired = [cppTargetFunc];
+        if (isClassMethodFunc) wired.push(argTypes[1]['toWireType'](destructors, this));
+        for (var k = 2; k < argCount; ++k) wired.push(argTypes[k]['toWireType'](destructors, given[k - 2]));
+        var rv = cppInvokerFunc(...wired);
+        if (needsDestructorStack) runDestructors(destructors);
+        else for (var k = isClassMethodFunc ? 1 : 2; k < argCount; ++k) {
+          if (argTypes[k].destructorFunction !== null) argTypes[k].destructorFunction(wired[isClassMethodFunc ? k : k - 1]);
+        }
+        if (returns) return argTypes[0]['fromWireType'](rv);
+      };`,
+  ],
+  [
+    'var invokerFunction = newFunc(Function, params)(...args);',
+    `var invokerFunction = function(obj, func, destructorsRef, at) {
+        var given = [];
+        var from = 0;
+        for (var k = 0; k < argCount; ++k) {
+          given.push(types[k].readValueFromPointer(at + from));
+          from += types[k].argPackAdvance;
+        }
+        var rv = kind === 1 ? new func(...given) : kind === 0 ? func.call(obj, ...given) : func.call(...given);
+        if (!retType.isVoid) return emval_returnValue(retType, destructorsRef, rv);
+      };`,
+  ],
+]
+function speechEngineWithoutEval(): Plugin {
+  return {
+    name: 'speech-engine-without-eval',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.includes('vosk.worker.js')) return
+      let out = code
+      for (const [from, to] of ENGINE_FIXES) {
+        if (out.split(from).length !== 2) throw new Error('The speech engine package changed: check ENGINE_FIXES in vite.config.ts')
+        out = out.replace(from, () => to)
+      }
+      return { code: out, map: null }
+    },
+  }
+}
+
 export default defineConfig({
+  worker: { format: 'es', plugins: () => [speechEngineWithoutEval()] },
+  // Left out of dev's bundling, so the fix above applies there too.
+  optimizeDeps: { exclude: ['@lichess-org/vosk-browser'] },
   base,
   plugins: [
     react(),
+    speechEngineWithoutEval(),
     contentSecurityPolicy(),
     VitePWA({
       registerType: 'prompt',

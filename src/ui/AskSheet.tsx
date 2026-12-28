@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { readTold, yesNo } from '../domain/spoken'
+import { holesMeant, readTold, wantsUndo, yesNo } from '../domain/spoken'
 import type { Told } from '../domain/spoken'
-import type { Course, Round } from '../domain/types'
+import type { Course, HoleScore, Round } from '../domain/types'
 import { caddyContext } from '../state/caddyContext'
 import { useLive } from '../state/live'
 import type { holeView } from '../state/round'
@@ -14,7 +14,7 @@ import { LearnMore } from './LearnMore'
 import { liveHole } from './liveHole'
 import { shotCall } from './shotCall'
 import { ToldCard, toldWords } from './ToldCard'
-import type { ToldActions } from './ToldCard'
+import type { Done, ToldActions } from './ToldCard'
 import { UndoCard } from './UndoCard'
 
 /**
@@ -35,8 +35,8 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
   const call = shotCall({ data, view, course, round, caddy, target, hasFix: Boolean(loc.fix), quality: loc.quality })
   const live = liveHole({ data, round, course, view, caddy, call, player: loc.fix?.position, target })
   // The hole a score or note is about is the one you were on when you said it.
-  const [told, setTold] = useState<{ n: number; told: Told; hole: number }>()
-  const [saved, setSaved] = useState<{ text: string; undo?: () => void }>()
+  const [told, setTold] = useState<{ n: number; told: Told; hole: number; text: string; base?: HoleScore; or?: number }>()
+  const [saved, setSaved] = useState<Done>()
   const actions = useRef<ToldActions | null>(null)
   const count = useRef(0)
   const sheet = useRef<HTMLDivElement>(null)
@@ -55,22 +55,52 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
     }
   }, [])
 
+  /** Reads what was said. `last` settles which hole "my last hole" is, once you've picked. */
+  const read = (text: string, meant: { that: number; last: number }) =>
+    readTold(text, { bag: data.bag, par: (h) => (course.parsUnchecked ? undefined : view.holes[h ? h - 1 : view.idx]?.par), ...meant })
+
   const tell = (text: string): string | undefined => {
+    if (wantsUndo(text)) {
+      if (told) setTold(undefined)
+      else if (saved?.undo) takeBack(saved.undo)
+      else return 'There\u2019s nothing to take back here.'
+      return told ? 'Okay, not saved.' : 'Taken back.'
+    }
     const yes = told && yesNo(text)
     if (told && yes !== undefined) {
       if (yes && actions.current) return actions.current.save()
       setTold(undefined)
       return 'Okay, not saved.'
     }
-    const t = readTold(text, { bag: data.bag, par: (h) => (course.parsUnchecked ? undefined : view.holes[h ? h - 1 : view.idx]?.par) })
+    // A score card still waiting for your yes is the one you're adding to.
+    const open = told?.told.kind === 'score' ? told : undefined
+    const meant = holesMeant(round.scores, view.idx + 1, open?.hole ?? saved?.hole)
+    const t = read(text, meant)
     if (!t) return undefined
     // Lies and clubs only matter to the advice, which is off.
     if (caddy.rules && (t.kind === 'club' || t.kind === 'lie')) return undefined
-    setSaved(undefined)
-    const hole = t.kind === 'score' && t.hole && view.holes[t.hole - 1] ? t.hole : view.idx + 1
+    const more = open && t.kind === 'score' && !t.hole && t.score.strokes === undefined
+    const hole = t.kind === 'score' && t.hole && view.holes[t.hole - 1] ? t.hole : more ? open.hole : view.idx + 1
     if (t.kind === 'score' && t.hole && t.hole !== hole) t.check.push(`This round has no hole ${t.hole}, so this is for the hole you\u2019re on.`)
-    setTold({ n: ++count.current, told: t, hole })
+    setSaved(undefined)
+    setTold({
+      n: ++count.current,
+      told: t,
+      hole,
+      text,
+      ...(open?.hole === hole && t.kind === 'score' && actions.current?.draft ? { base: actions.current.draft } : {}),
+      ...(t.kind === 'score' && t.fixes === 'last' && meant.or ? { or: meant.or } : {}),
+    })
     return toldWords(t, hole)
+  }
+  /** The other hole you may have meant: read again, since "a par" depends on it. */
+  const otherHole = (hole: number) => {
+    const t = told && read(told.text, { that: hole, last: hole })
+    if (t) setTold({ n: ++count.current, told: t, hole, text: told.text, or: told.hole })
+  }
+  const takeBack = (undo: () => void) => {
+    undo()
+    setSaved({ text: 'Taken back.' })
   }
 
   return createPortal(
@@ -78,11 +108,11 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
       <div ref={sheet} className="log-sheet ask-sheet" role="dialog" aria-modal="true" aria-label="Ask or tell your caddy" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         <div className="grabber" aria-hidden="true" />
         <div className="log-head">
+          <button className="icon-btn close-btn" onClick={onClose} aria-label="Close"><CloseIcon size={16} /></button>
           <div className="stack">
             <h2 className="card-title">Your Caddy</h2>
             <span className="secondary small">Hole {view.idx + 1} · {live.name}</span>
           </div>
-          <button className="icon-btn close-btn" onClick={onClose} aria-label="Close"><CloseIcon size={16} /></button>
         </div>
         <AskPanel id={`${round.id}:${view.idx}`} ctx={ctx} live={live} onTell={tell}>
           {told && (
@@ -90,6 +120,9 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
               key={told.n}
               told={told.told}
               hole={told.hole}
+              base={told.base}
+              or={told.or}
+              onHole={otherHole}
               round={round}
               course={course}
               view={view}
@@ -102,16 +135,15 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
             />
           )}
           {saved && (saved.undo
-            ? <UndoCard text={saved.text} onUndo={() => { saved.undo!(); setSaved({ text: 'Taken back.' }) }} />
+            ? <UndoCard text={saved.text} onUndo={() => takeBack(saved.undo!)} />
             : <p className="footnote" role="status">{saved.text}</p>)}
         </AskPanel>
         {caddy.rules ? (
           <p className="footnote">Tournament Mode: I can take a score or a note, and tell you a distance. No clubs, aim or plays-like until the round is finished.</p>
         ) : <LearnMore short="Ask about the shot, or tell me what happened.">
-          Try &ldquo;I made a five with two putts and missed the fairway right&rdquo;, &ldquo;Use my 7 iron&rdquo;,
-          &ldquo;I&rsquo;m in the deep rough&rdquo; or &ldquo;Note: wind was swirling&rdquo;. You check it before anything is
-          saved. Your iPhone turns speech into words, which may use Apple&rsquo;s servers. iPhones only let the microphone
-          button listen about once every two minutes. In between, it opens your keyboard, and the microphone key there does the same job.
+          Try &ldquo;I made a five with two putts and missed the fairway right&rdquo;, &ldquo;Make that a six
+          instead&rdquo;, &ldquo;Change my last hole to a par&rdquo;, &ldquo;I chunked that 7 iron&rdquo;, &ldquo;Use my 7
+          iron&rdquo; or &ldquo;Note: wind was swirling&rdquo;. You check it before anything is saved, and &ldquo;Undo that&rdquo; takes it back.
         </LearnMore>}
       </div>
     </div>,

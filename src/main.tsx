@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
 import { startUpdates } from './platform/updates'
+import { checkPack } from './platform/voice/pack'
 import { StoreProvider } from './state/store'
 
 startUpdates()
+void checkPack()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

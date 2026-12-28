@@ -6,6 +6,9 @@ import { tap } from '../platform/haptics'
 import { listen, listeningRests, micFree } from '../platform/listen'
 import type { Listening, ListenTrouble } from '../platform/listen'
 import { readVoicePrefs, speak, stopSpeaking } from '../platform/speech'
+import { usePack } from '../platform/voice/pack'
+import { micFree as voiceDone, startVoice, warmVoice } from '../platform/voice/voice'
+import type { VoiceStage } from '../platform/voice/voice'
 import { recognizerClass } from '../platform/voiceNotes'
 import { localBrain, suggestedQuestions } from '../state/ask'
 import type { CaddyAnswer } from '../state/ask'
@@ -14,6 +17,9 @@ import type { CaddyContext } from '../state/caddyContext'
 import { useStore } from '../state/store'
 import { CloseIcon, MicIcon } from './icons'
 import { SpeakButton } from './Speak'
+import { VoiceMeter } from './VoiceMeter'
+import { VoiceSetup } from './VoiceSetup'
+import { phrasesFor, VOICE_TROUBLE } from './voiceWords'
 
 type Entry = CaddyAnswer & { id: number }
 /** A long answer shows this many lines until you ask for more. */
@@ -24,7 +30,7 @@ let kept: { id: string; chat: Entry[] } = { id: '', chat: [] }
 let nextId = 1
 
 const KEYBOARD = 'Tap the box and use the microphone key on your keyboard, or type it.'
-const KEYBOARD_NOW = 'Use the microphone key on your keyboard, then tap Send. iPhones only let my own microphone listen about once every two minutes.'
+const KEYBOARD_NOW = 'Use the microphone key on your keyboard, then tap Send. To talk as often as you like, set up Voice.'
 const TROUBLE: Record<ListenTrouble, string> = {
   denied: `The microphone is off for this app. ${KEYBOARD}`,
   unavailable: `Your iPhone isn\u2019t letting this app listen. ${KEYBOARD}`,
@@ -60,10 +66,19 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
   const last = useRef<HTMLDivElement>(null)
   const [text, setText] = useState('')
   const [heard, setHeard] = useState<string>()
-  const [ready, setReady] = useState(false)
+  const [stage, setStage] = useState<VoiceStage>('opening')
+  const [speaking, setSpeaking] = useState(false)
+  const pack = usePack()
+  /** Set Up Voice is showing, or was put off for now. */
+  const [offer, setOffer] = useState<'yes' | 'later'>()
+  const meter = useRef<((level: number) => void) | null>(null)
   const [trouble, setTrouble] = useState<string>()
   const ear = useRef<Listening | undefined>(undefined)
   useEffect(() => () => ear.current?.cancel(), [])
+  // Ready by the time you reach for the button.
+  useEffect(() => {
+    if (pack.state === 'ready') warmVoice()
+  }, [pack.state])
   // Earlier answers fold to two lines, and a long list shows its first few, until tapped open.
   const [open, setOpen] = useState<Set<number>>(() => new Set())
   const toggle = (n: number) => setOpen((o) => {
@@ -83,7 +98,13 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
     if (!question) return
     setText('')
     setTrouble(undefined)
-    const aloud = (t: string) => spoken && readVoicePrefs().answers && void micFree().then(() => speak(t))
+    const aloud = (t: string) => {
+      if (!spoken || !readVoicePrefs().answers) return
+      void Promise.all([micFree(), voiceDone()]).then(() => {
+        // You're already talking again.
+        if (!ear.current) setSpeaking(speak(t, { onEnd: () => setSpeaking(false) }))
+      })
+    }
     // Put the keyboard away so the answer isn't hidden behind it.
     input.current?.blur()
     const told = onTell?.(question)
@@ -106,38 +127,77 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
   }
   const out = (a: CaddyAnswer) => inStyle(persona, a.unsure ? 'unsure' : 'answer', [a.text, ...(a.lines ?? [])].join(' '), a.question)
 
+  const quiet = () => {
+    stopSpeaking()
+    setSpeaking(false)
+  }
+  const cancel = () => {
+    ear.current?.cancel()
+    ear.current = undefined
+    setHeard(undefined)
+  }
   const talk = () => {
     if (ear.current) return ear.current.stop()
-    if (listeningRests()) {
+    setTrouble(undefined)
+    if (pack.state === 'downloading' || ((pack.state === 'none' || pack.state === 'failed') && offer !== 'later')) {
+      setOffer('yes')
+      return
+    }
+    if (pack.state !== 'ready' && listeningRests()) {
       // Inside the tap, so the keyboard comes up.
       input.current?.focus()
       setTrouble(KEYBOARD_NOW)
       return
     }
-    setTrouble(undefined)
     // Listening while the phone is talking hears the phone, or nothing at all.
-    stopSpeaking()
+    quiet()
     setHeard('')
-    setReady(false)
-    tap(12)
+    setStage('opening')
+    setOffer((o) => (o === 'yes' ? undefined : o))
     const over = () => {
       ear.current = undefined
       setHeard(undefined)
     }
+    const done = (t: string) => {
+      over()
+      tap()
+      void send(t, true)
+    }
+    if (pack.state === 'ready') {
+      ear.current = startVoice({
+        feature: 'ask',
+        phrases: phrasesFor(data),
+        handsFree: true,
+        on: {
+          stage: (s) => {
+            if (s === 'listening') tap(12)
+            setStage(s)
+          },
+          level: (l) => meter.current?.(l),
+          words: setHeard,
+          done: (r) => done(r.text),
+          trouble: (why) => {
+            over()
+            if (why !== 'replaced') setTrouble(VOICE_TROUBLE[why])
+          },
+        },
+      })
+      return
+    }
     ear.current = listen({
-      ready: () => setReady(true),
-      words: setHeard,
-      done: (t) => {
-        over()
-        tap()
-        void send(t, true)
+      ready: () => {
+        tap(12)
+        setStage('listening')
       },
+      words: setHeard,
+      done,
       trouble: (why) => {
         over()
         setTrouble(TROUBLE[why])
       },
     })
   }
+  const canTalk = pack.state === 'ready' || pack.state === 'none' || pack.state === 'downloading' || pack.state === 'failed' || Boolean(recognizerClass())
 
   // The box stays put while the rest scrolls, so bring the reason out from behind it.
   const why = useRef<HTMLParagraphElement>(null)
@@ -183,8 +243,23 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
       })}
       {children}
       {trouble && <p ref={why} className="ask-trouble" role="alert">{trouble}</p>}
+      {offer === 'yes' && (
+        <VoiceSetup
+          onLater={() => setOffer('later')}
+          onKeyboard={() => {
+            setOffer('later')
+            input.current?.focus()
+          }}
+        />
+      )}
+      {speaking && (
+        <div className="group undo-row" role="status">
+          <span>Speaking</span>
+          <button type="button" className="btn-small" onClick={quiet}>Stop</button>
+        </div>
+      )}
       <form
-        className={listening ? 'ask-box listening' : 'ask-box'}
+        className={listening && stage === 'listening' ? 'ask-box listening' : 'ask-box'}
         onSubmit={(e) => {
           e.preventDefault()
           void send(text)
@@ -192,9 +267,15 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
       >
         {listening ? (
           <>
-            <span className="ask-heard" role="status">{heard || (ready ? 'Listening\u2026' : 'One moment\u2026')}</span>
-            <button type="button" className="ask-mic cancel" aria-label="Stop listening" onClick={() => { ear.current?.cancel(); ear.current = undefined; setHeard(undefined) }}><CloseIcon size={16} /></button>
-            <button type="button" className="btn-small" onClick={talk}>Done</button>
+            <button type="button" className="ask-mic cancel" aria-label="Cancel listening" onClick={cancel}><CloseIcon size={16} /></button>
+            <span className="ask-heard">
+              <span className="ask-stage" role="status">
+                {stage === 'listening' && pack.state === 'ready' && <VoiceMeter feed={meter} />}
+                {stage === 'opening' ? 'Opening the microphone\u2026' : stage === 'listening' ? 'Listening' : 'Working it out\u2026'}
+              </span>
+              {heard && <span className="ask-words">{heard}</span>}
+            </span>
+            <button type="button" className="btn-small" disabled={stage !== 'listening'} onClick={talk}>Done</button>
           </>
         ) : (
           <>
@@ -209,7 +290,7 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
                 onChange={(e) => setText(e.target.value)}
               />
             </label>
-            {recognizerClass() && <button type="button" className="ask-mic" aria-label="Talk to your caddy" onClick={talk}><MicIcon size={20} /></button>}
+            {canTalk && <button type="button" className="ask-mic" aria-label="Talk to your caddy" onClick={talk}><MicIcon size={20} /></button>}
             <button className="btn-small" type="submit" disabled={!text.trim()}>{live ? 'Send' : 'Ask'}</button>
           </>
         )}
