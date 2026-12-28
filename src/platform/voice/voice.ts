@@ -51,6 +51,10 @@ const NOTHING_MS = 8000
 const PAUSE_MS = 1300
 /** The words haven't changed for this long, even with noise around you. */
 const NOISY_PAUSE_MS = 3000
+/** You've stopped, though someone farther away hasn't. */
+const OTHERS_PAUSE_MS = 1600
+/** About 10 decibels: this far below you is someone else. */
+const FARTHER = 0.22
 const MOST_MS = 20_000
 /** Working out the words, counting the engine's first start. */
 const WORK_MS = 15_000
@@ -107,6 +111,10 @@ export function startVoice(ask: VoiceAsk): VoiceSession {
   let began = 0
   let floor = 1
   let loud = 0
+  /** The loudest voice so far, and when it was last heard. */
+  let you = 0
+  let youAt = 0
+  let before = 0
   let heardSomething = false
   let work: ReturnType<typeof setTimeout> | undefined
   let tick: ReturnType<typeof setInterval> | undefined
@@ -213,6 +221,8 @@ export function startVoice(ask: VoiceAsk): VoiceSession {
     const since = Math.max(changed, engine.ready() ? 0 : loud)
     const quiet = now - loud > 700
     if (since && ((quiet && now - since > PAUSE_MS) || now - since > NOISY_PAUSE_MS)) stop()
+    // Someone else can keep the words coming after you're done.
+    else if (since && now - youAt > OTHERS_PAUSE_MS) stop()
     else if (!since && now - began > NOTHING_MS) stop()
   }
 
@@ -234,7 +244,11 @@ export function startVoice(ask: VoiceAsk): VoiceSession {
         loud = now
         heardSomething = true
       }
-      ask.on.level?.(level)
+      // Two loud pieces in a row are a voice; one can be a click.
+      you = Math.max(you, Math.min(level, before))
+      if (level > you - FARTHER) youAt = now
+      before = level
+      ask.on.level?.(Math.min(1, level))
       task?.sound(samples)
     },
     problem: (why) => {
@@ -259,7 +273,7 @@ export function startVoice(ask: VoiceAsk): VoiceSession {
       }
     }
     voiceLog('task-start', engine.ready() ? 'engine ready' : 'engine loading')
-    task = engine.task({ rate: m.rate, phrases: ask.phrases }, {
+    task = engine.task({ rate: m.rate, phrases: ask.phrases, nearest: Boolean(ask.handsFree) }, {
       words: (t) => {
         if (over || !t || t === text) return
         if (!text) voiceLog('first-words')

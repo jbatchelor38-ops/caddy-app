@@ -47,12 +47,12 @@ function problemFrom(e: unknown): MicProblem {
   return 'no-mic'
 }
 
-/** How loud a piece of sound is, from 0 to 1, roughly the way it sounds. */
+/** How loud a piece of sound is, roughly the way it sounds: 1 is a loud voice close by, and it can go a little over. */
 export function loudness(s: Float32Array): number {
   let sum = 0
   for (let i = 0; i < s.length; i++) sum += s[i] * s[i]
   const db = 20 * Math.log10(Math.sqrt(sum / Math.max(1, s.length)) + 1e-9)
-  return Math.min(1, Math.max(0, (db + 60) / 45))
+  return Math.max(0, (db + 60) / 45)
 }
 
 /**

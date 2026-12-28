@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { RecognizerWorker } from '@lichess-org/vosk-browser/dist/vosk.worker.js'
 import type { VoskModule, VoskRecognizer } from '@lichess-org/vosk-browser/dist/vosk.worker.js'
+import { nearest } from './nearest'
 import type { FromEngine, ToEngine } from './engine'
 import { untar } from './untar'
 
@@ -68,6 +69,12 @@ let rec: VoskRecognizer | undefined
 let task = 0
 let parts: string[] = []
 let last = ''
+/** What was heard, to go over once more if someone else was talking too. */
+let kept: Float32Array[] | undefined
+let rate = 0
+let phrases = ''
+interface Timed { word: string; start: number; end: number }
+let timed: Timed[] = []
 let buf = 0
 let bufSize = 0
 
@@ -79,6 +86,51 @@ function drop() {
   rec = undefined
   parts = []
   last = ''
+  kept = undefined
+  timed = []
+}
+
+/** Gives sound to the engine. True at the end of a sentence. */
+function feed(r: VoskRecognizer, s: Float32Array): boolean {
+  const mod = vosk!.module
+  if (bufSize < s.length) {
+    if (buf) mod._free(buf)
+    bufSize = s.length
+    buf = mod._malloc(bufSize * 4)
+  }
+  // The engine wants 16-bit loudness, not -1 to 1.
+  const heap = mod.HEAPF32
+  for (let i = 0; i < s.length; i++) heap[buf / 4 + i] = s[i] * 32768
+  return r.AcceptWaveform(buf, s.length)
+}
+const timesIn = (json: string) => (JSON.parse(json) as { result?: Timed[] }).result ?? []
+
+/**
+ * The words again with only the closest voice, when some of the words came
+ * from someone farther away. Wind and other noise without words change nothing.
+ */
+function onlyYou(): string | undefined {
+  if (!kept?.length) return undefined
+  const all = new Float32Array(kept.reduce((n, s) => n + s.length, 0))
+  let at = 0
+  for (const s of kept) {
+    all.set(s, at)
+    at += s.length
+  }
+  const near = nearest(all, rate)
+  if (!near) return undefined
+  const yours = (w: Timed) => near.you.some(([a, b]) => (w.start + w.end) / 2 > a - 0.1 && (w.start + w.end) / 2 < b + 0.1)
+  const real = timed.filter((w) => w.word !== '[unk]')
+  if (real.every(yours) || !real.some(yours)) return undefined
+  const again = new (vosk!.module.Recognizer)(vosk!.model, rate, phrases)
+  try {
+    const said: string[] = []
+    for (let i = 0; i < near.sound.length; i += 4096) if (feed(again, near.sound.subarray(i, i + 4096))) said.push(words(again.Result(), 'text'))
+    said.push(words(again.FinalResult(), 'text'))
+    return said.filter(Boolean).join(' ') || undefined
+  } finally {
+    again.delete()
+  }
 }
 
 function work(m: ToEngine) {
@@ -86,21 +138,21 @@ function work(m: ToEngine) {
   if (m.do === 'start') {
     drop()
     task = m.task
-    rec = new mod.Recognizer(vosk!.model, m.rate, JSON.stringify(m.phrases))
+    rate = m.rate
+    phrases = JSON.stringify(m.phrases)
+    rec = new mod.Recognizer(vosk!.model, rate, phrases)
+    if (m.nearest) {
+      kept = []
+      rec.SetWords(true)
+    }
   } else if (m.do === 'sound') {
     if (!rec || m.task !== task) return
-    if (bufSize < m.samples.length) {
-      if (buf) mod._free(buf)
-      bufSize = m.samples.length
-      buf = mod._malloc(bufSize * 4)
-    }
-    // The engine wants 16-bit loudness, not -1 to 1.
-    const s = m.samples
-    for (let i = 0; i < s.length; i++) s[i] *= 32768
-    mod.HEAPF32.set(s, buf / 4)
+    kept?.push(m.samples)
     let now = ''
-    if (rec.AcceptWaveform(buf, s.length)) {
-      const t = words(rec.Result(), 'text')
+    if (feed(rec, m.samples)) {
+      const json = rec.Result()
+      if (kept) timed.push(...timesIn(json))
+      const t = words(json, 'text')
       if (t) parts.push(t)
     } else now = words(rec.PartialResult(), 'partial')
     const text = [...parts, now].filter(Boolean).join(' ')
@@ -110,11 +162,14 @@ function work(m: ToEngine) {
     }
   } else if (m.do === 'finish') {
     if (!rec || m.task !== task) return
-    const t = words(rec.FinalResult(), 'text')
+    const json = rec.FinalResult()
+    if (kept) timed.push(...timesIn(json))
+    const t = words(json, 'text')
     if (t) parts.push(t)
-    const text = parts.join(' ')
+    const you = onlyYou()
+    const text = you ?? parts.join(' ')
     drop()
-    say({ is: 'final', task: m.task, text })
+    say({ is: 'final', task: m.task, text, others: you !== undefined })
   } else if (m.do === 'drop' && m.task === task) drop()
 }
 

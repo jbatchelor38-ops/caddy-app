@@ -192,6 +192,8 @@ function scoreTold(t: string, par: number | undefined): Extract<Told, { kind: 's
   else if (/\bno putts\b|\bchipped in\b|\bchip in\b|\bholed out\b/.test(words)) score.putts = 0
 
   const said = new RegExp(`\\b${VERB} (?:a |an |me |myself )?(?:(?:double |triple |quadruple )?(?:bogey|birdie) )?(\\d{1,2})\\b${NOT_SCORE}`).exec(words) ?? (putts ? new RegExp(`^(?:a |an )?(\\d{1,2})\\b${NOT_SCORE}`).exec(words) : null)
+    // However it began: "I that a five with two putts".
+    ?? /\b(\d{1,2}) (?:with|and) \d{1,2} ?putts?\b/.exec(words)
   const named = NAMED.find(([re]) => re.test(words))
   const nameCounts = named && (new RegExp(`\\b${VERB} (?:a |an |my )?(?:easy |solid |tap in )?(?:${named[0].source})`).test(words) || new RegExp(`^(?:a |an |i )?(?:${named[0].source})`).test(words) || putts)
   if (/\bhole in one\b|\bmade an ace\b|\baced\b/.test(words)) Object.assign(score, { strokes: 1, putts: 0 })
