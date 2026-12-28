@@ -15,6 +15,7 @@ import type { holeView } from '../state/round'
 import { useStore } from '../state/store'
 import type { useCaddy } from '../state/useCaddy'
 import { displayYards } from './format'
+import { MicIcon } from './icons'
 import { ScoreEntry } from './ScoreEntry'
 
 export interface ToldActions {
@@ -32,28 +33,38 @@ export function toldWords(t: Told, hole: number): string {
   if (t.kind === 'note') return 'Save that note?'
   const s = t.score
   if (t.addPenalties) return `${t.addPenalties > 0 ? 'Add' : 'Take off'} ${Math.abs(t.addPenalties)} penalt${Math.abs(t.addPenalties) === 1 ? 'y' : 'ies'} on Hole ${hole}?`
-  const parts = [
+  return `Hole ${hole}: ${scoreWords(s)}. Save it?`
+}
+
+/** "a 5, 2 putts, 1 penalty" */
+function scoreWords(s: HoleScore): string {
+  return [
     s.strokes !== undefined ? `a ${s.strokes}` : '',
     s.putts !== undefined ? `${s.putts} putt${s.putts === 1 ? '' : 's'}` : '',
     s.fairway ? (s.fairway === 'hit' ? 'fairway hit' : `missed the fairway ${s.fairway}`) : '',
     s.green ? (s.green === 'hit' ? 'green in regulation' : `missed the green ${s.green}`) : '',
     s.penalties ? `${s.penalties} penalt${s.penalties === 1 ? 'y' : 'ies'}` : '',
-  ].filter(Boolean)
-  return `Hole ${hole}: ${parts.join(', ')}. Save it?`
+  ].filter(Boolean).join(', ')
 }
 
-const same = (a: HoleScore | undefined, b: HoleScore) => {
+export const sameScore = (a: HoleScore | undefined, b: HoleScore) => {
   const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b)]) as Set<keyof HoleScore>
   return [...keys].every((k) => a?.[k] === b[k])
 }
 
 /** The check before saving: change anything here, then keep it or don't. */
-export function ToldCard({ told, hole, base, or, onHole, round, course, view, caddy, actions, onDone }: {
+export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole, round, course, view, caddy, actions, onDone }: {
   told: Told
   /** Hole in the round, from 1. */
   hole: number
   /** What was already on the card before you added to it. */
   base?: HoleScore
+  /** The score as you left it on this card, if you closed it without answering. */
+  resume?: HoleScore
+  /** Called with the score on the card, so it can be picked up again. */
+  onDraft?: (score: HoleScore) => void
+  /** Starts listening, to change the card by voice. */
+  onTalk?: () => void
   /** The other hole you may have meant. */
   or?: number
   onHole: (hole: number) => void
@@ -68,7 +79,14 @@ export function ToldCard({ told, hole, base, or, onHole, round, course, view, ca
   const holeInfo = view.holes[hole - 1]
   const before = round.scores[hole - 1] ?? {}
   const [merged] = useState(() => (told.kind === 'score' ? mergeTold(base ?? before, told) : undefined))
-  const [draft, setDraft] = useState<HoleScore>(() => (merged ? tidyScore(merged.score, holeInfo, merged.score) : {}))
+  const [draft, setDraft] = useState<HoleScore>(() => resume ?? (merged ? tidyScore(merged.score, holeInfo, merged.score) : {}))
+  const keep = useRef(onDraft)
+  useEffect(() => {
+    keep.current = onDraft
+  })
+  useEffect(() => {
+    if (told.kind === 'score') keep.current?.(draft)
+  }, [told, draft])
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
     card.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
@@ -93,7 +111,7 @@ export function ToldCard({ told, hole, base, or, onHole, round, course, view, ca
     const put = (sc: HoleScore, only?: HoleScore) => update((d) => {
       const latest = d.rounds.find((r) => r.id === round.id)
       // Taking it back leaves a score you've changed since alone.
-      if (!latest || (only && !same(latest.scores[hole - 1], only))) return d
+      if (!latest || (only && !sameScore(latest.scores[hole - 1], only))) return d
       const scores = latest.scores.slice()
       scores[hole - 1] = sc
       return withRound(d, { ...latest, scores })
@@ -166,6 +184,8 @@ export function ToldCard({ told, hole, base, or, onHole, round, course, view, ca
         <div className="stack">
           <h3 className="card-title">Hole {hole}: Is This Right?</h3>
           <span className="secondary small">{nine?.name} {holeInfo.number} · Par {holeInfo.par}</span>
+          {/* Everything on the card in one line, since the penalties can be scrolled out of view. */}
+          {!sameScore({}, draft) && <strong className="told-sum">{scoreWords(draft).replace(/^a /, '')}</strong>}
         </div>
         {or !== undefined && (
           <div className="field-block">
@@ -183,8 +203,9 @@ export function ToldCard({ told, hole, base, or, onHole, round, course, view, ca
         ].map((c) => <p key={c} className="told-check">{c}</p>)}
         <ScoreEntry hole={holeInfo} score={draft} onChange={setDraft} />
         <div className="btn-row">
-          <button className="btn-filled" disabled={same(before, draft)} onClick={saveScore}>Save to Hole {hole}</button>
+          <button className="btn-filled" disabled={sameScore(before, draft)} onClick={saveScore}>Save to Hole {hole}</button>
           {no}
+          {onTalk && <button type="button" className="ask-mic told-mic" aria-label="Change it by voice" onClick={onTalk}><MicIcon size={20} /></button>}
         </div>
       </section>
     )

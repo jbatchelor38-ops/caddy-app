@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { inStyle, manner } from '../domain/persona'
 import { readTold } from '../domain/spoken'
 import { tap } from '../platform/haptics'
@@ -44,13 +44,15 @@ const TROUBLE: Record<ListenTrouble, string> = {
  * look at what you said, for scores, clubs, lies and notes, and says so when
  * it took it; `children` is where its card goes, under the answers.
  */
-export function AskPanel({ id, ctx, live, onTell, children }: {
+export function AskPanel({ id, ctx, live, onTell, talker, children }: {
   /** What the answers belong to: "home", or a hole of a round. */
   id: string
   ctx: CaddyContext
   live?: LiveHole
   /** Returns what to say back when it wasn't a question. */
   onTell?: (text: string) => string | undefined
+  /** Set to what the microphone button does, for a card with one of its own. */
+  talker?: RefObject<(() => void) | null>
   children?: ReactNode
 }) {
   const { data } = useStore()
@@ -197,6 +199,9 @@ export function AskPanel({ id, ctx, live, onTell, children }: {
       },
     })
   }
+  useEffect(() => {
+    if (talker) talker.current = talk
+  })
   const canTalk = pack.state === 'ready' || pack.state === 'none' || pack.state === 'downloading' || pack.state === 'failed' || Boolean(recognizerClass())
 
   // The box stays put while the rest scrolls, so bring the reason out from behind it.

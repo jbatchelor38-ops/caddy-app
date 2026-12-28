@@ -1561,7 +1561,16 @@ button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 1
 .ask-sheet .ask-answer, .told-card { scroll-margin-top: 5.6rem; }
 /* While there's something to check, its own buttons stay in reach instead of the box. */
 .ask-sheet:has(.told-card) .ask-box { position: static; }
-.told-card > .btn-row { position: sticky; bottom: 0; z-index: 2; background: var(--card); padding: 8px 0; margin-bottom: -8px; }
+/* They reach the bottom edge, so nothing on the card shows through under them. */
+.ask-sheet:has(.told-card) { padding-bottom: 0; }
+.ask-sheet:has(.told-card)::after { content: ''; flex: none; height: calc(8px + env(safe-area-inset-bottom)); }
+.told-card > .btn-row { position: sticky; bottom: 0; z-index: 2; background: var(--card); padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); margin-bottom: -8px; }
+.told-mic { background: var(--fill-light); }
+.told-sum { font-size: 1.0588rem; margin-top: 6px; }
+.told-sum::first-letter { text-transform: uppercase; }
+/* Talking over a card: what it hears takes the buttons' place at the bottom. */
+.ask-sheet:has(.told-card) .ask-box.listening { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 3; }
+.ask-sheet:has(.ask-box.listening) .told-card > .btn-row { position: static; }
 .ask-mic { flex: none; width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; color: var(--green-text); }
 .ask-mic.cancel { color: var(--secondary); }
 .ask-heard { flex: 1; min-width: 0; padding: 6px 0; line-height: 1.3; display: flex; flex-direction: column; gap: 2px; }

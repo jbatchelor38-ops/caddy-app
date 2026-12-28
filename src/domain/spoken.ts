@@ -64,6 +64,9 @@ export function plainWords(text: string): string {
     // "Four, one putt" and "add one penalty stroke", as the phone's own engine hears them.
     .replace(/^for (?=(?:1|one) putt\b)/, '4 ')
     .replace(/^(?:and|at|have) (?=(?:1|a|an|another|2) penalt(?:y|ies)\b)/, 'add ')
+    // "Six with two putts" and "oh, I meant", as it has misheard them.
+    .replace(/^(?:shanked|shank|sex|sick) (?=with \S+ putts?\b)/, '6 ')
+    .replace(/^do (?=i (?:meant|made)\b)/, 'oh ')
     .replace(/\bshould i (?:it|good|kit)\b/g, 'should i hit')
     .replace(/\bshould i used\b/g, 'should i use')
     .replace(/\s+/g, ' ')
@@ -144,11 +147,15 @@ const NAMED: [RegExp, number][] = [
 ]
 const VERB = '(?:made|make|got|had|shot|scored|score (?:is|was|of)|my score is|took|carded|put me down for|mark me down for|put down|mark down|give me|call it|thats|that was|it was)'
 
+/** How a correction starts: "oh, I meant to say", "no wait", "sorry". */
+const OOPS = '(?:(?:no|wait|sorry|oops|whoops|actually|my bad|i mean(?:t)?(?: to)?(?: say)?|i should have said|i said)\\s+)'
+/** "Oh" alone is only a filler: "oh, I made a six" is a new score. */
+const OH = '(?:oh\\s+)*'
 /** "Make that a six", "change it to a par", "no, it was a five": a fix to a score you already gave. */
-const FIX_THAT = /^(?:(?:no|wait|sorry|oops|actually|i mean|i meant)\s+)*(?:(?:make|change|set|switch|correct) (?:that|it|this|my score|the score|this hole)(?: one)?(?: to| into)?|(?:that|it) should (?:be|have been)|should (?:be|have been))\b/
-const FIX_WORD = /^(?:(?:no|wait|sorry|oops|actually|i mean|i meant)\s+)+(?=(?:it was|that was|i (?:got|had|made|took|actually)|an? |\d|par\b|bogey|double|triple|birdie|eagle))/
+const FIX_THAT = new RegExp(`^${OH}(?:${OOPS}${OH})*(?:(?:make|change|set|switch|correct) (?:that|it|this|my score|the score|this hole)(?: one)?(?: to| into)?|(?:that|it) should (?:be|have been)|should (?:be|have been))\\b`)
+const FIX_WORD = new RegExp(`^${OH}(?:${OOPS}${OH})+(?=(?:it was|that was|i (?:got|had|made|took|actually)|an? |\\d|par\\b|bogey|double|triple|birdie|eagle))`)
 const FIX_LAST = /\b(?:my|the) (?:last|previous) hole\b(?: score)?/
-const FIX_HOLE = /^(?:(?:no|wait|sorry|actually)\s+)*(?:make|change|set|switch|correct) (?:hole|number) \d{1,2}\b/
+const FIX_HOLE = /^(?:(?:no|oh|wait|sorry|actually)\s+)*(?:make|change|set|switch|correct) (?:hole|number) \d{1,2}\b/
 
 /** What a sentence is fixing, and the sentence as a plain score: "change my last hole to a par" is "i made a par". */
 function fixIn(t: string): { fixes?: 'that' | 'last'; words: string } {
