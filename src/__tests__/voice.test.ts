@@ -197,6 +197,24 @@ describe('listening', () => {
     }
     expect(openCount()).toBe(0)
   })
+  it('ends when you stop, even if someone farther away keeps talking', async () => {
+    const a = ask()
+    a.mic.open()
+    for (let i = 0; i < 6; i++) {
+      a.mic.sound(0.9)
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    tasks[0].on.words('a five')
+    let n = 0
+    while (!tasks[0].finished && n < 60) {
+      a.mic.sound(0.6)
+      if (n % 5 === 0) tasks[0].on.words(`a five ${n}`)
+      await vi.advanceTimersByTimeAsync(50)
+      n++
+    }
+    expect(n * 50).toBeGreaterThan(1300)
+    expect(n * 50).toBeLessThan(2000)
+  })
   it('lets the caddy talk only once the microphone is off', async () => {
     const a = ask()
     a.mic.open()

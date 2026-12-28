@@ -1,5 +1,7 @@
 declare module '@lichess-org/vosk-browser/dist/vosk.worker.js' {
   export interface VoskRecognizer {
+    /** Puts a time on every word in Result and FinalResult. */
+    SetWords(on: boolean): void
     AcceptWaveform(ptr: number, samples: number): boolean
     Result(): string
     PartialResult(): string

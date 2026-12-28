@@ -6,7 +6,7 @@
 export type VoiceEvent =
   | 'asked' | 'mic-open' | 'capturing' | 'mic-closed' | 'mic-error' | 'mic-muted' | 'mic-unmuted' | 'mic-ended'
   | 'context' | 'no-samples' | 'hidden'
-  | 'engine-load' | 'engine-ready' | 'engine-error' | 'engine-unload'
+  | 'engine-load' | 'engine-ready' | 'engine-error' | 'engine-unload' | 'others-left-out'
   | 'task-start' | 'first-words' | 'task-end'
   | 'done' | 'trouble' | 'canceled' | 'replaced' | 'speaking' | 'spoke' | 'pack' | 'web-start' | 'web-end'
 

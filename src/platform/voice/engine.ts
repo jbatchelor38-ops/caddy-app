@@ -3,14 +3,14 @@ import { engineUrl, PACK_CACHE, packLost, packUrl, removePack } from './pack'
 
 export type ToEngine =
   | { do: 'load'; cache: string; packUrl: string; engineUrl: string }
-  | { do: 'start'; task: number; rate: number; phrases: string[] }
+  | { do: 'start'; task: number; rate: number; phrases: string[]; nearest: boolean }
   | { do: 'sound'; task: number; samples: Float32Array }
   | { do: 'finish'; task: number }
   | { do: 'drop'; task: number }
 export type FromEngine =
   | { is: 'ready' }
   | { is: 'words'; task: number; text: string }
-  | { is: 'final'; task: number; text: string }
+  | { is: 'final'; task: number; text: string; /** Someone else was talking, and was left out. */ others: boolean }
   | { is: 'broken'; why: string }
 
 export interface EngineTask {
@@ -29,7 +29,8 @@ export interface SpeechEngine {
   /** Gets ready ahead of time. */
   warm(): void
   ready(): boolean
-  task(o: { rate: number; phrases: string[] }, on: OnEngine): EngineTask
+  /** `nearest`: leave out people talking farther away. */
+  task(o: { rate: number; phrases: string[]; nearest: boolean }, on: OnEngine): EngineTask
   /** Gives the memory back. */
   rest(): void
 }
@@ -86,6 +87,7 @@ function warm() {
       else {
         const t = open
         open = undefined
+        if (m.others) voiceLog('others-left-out')
         t.on.final(m.text)
       }
     }
@@ -97,11 +99,11 @@ function warm() {
 export const vosk: SpeechEngine = {
   warm,
   ready: () => loaded,
-  task({ rate, phrases }, on) {
+  task({ rate, phrases, nearest }, on) {
     warm()
     const id = ++count
     open = { id, on }
-    post({ do: 'start', task: id, rate, phrases })
+    post({ do: 'start', task: id, rate, phrases, nearest })
     return {
       sound: (samples) => post({ do: 'sound', task: id, samples }, [samples.buffer]),
       finish: () => post({ do: 'finish', task: id }),

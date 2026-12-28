@@ -103,6 +103,7 @@ describe('correcting yourself', () => {
   ])('%s', (t, score) => expect(read(t)).toEqual({ kind: 'score', hole: 4, fixes: 'that', score, check: [] }))
   it('knows how the phone mishears it', () => {
     expect(read('Shanked with two putts')).toEqual({ kind: 'score', score: { strokes: 6, putts: 2 }, check: [] })
+    expect(read('i that a five with two putts')).toEqual({ kind: 'score', score: { strokes: 5, putts: 2 }, check: [] })
     expect(read('do i meant to say a six')).toMatchObject({ hole: 4, fixes: 'that', score: { strokes: 6 } })
   })
   it('takes "oh" alone as a new score, for the hole you are on', () => expect(read('oh I made a six')).toEqual({ kind: 'score', score: { strokes: 6 }, check: [] }))
