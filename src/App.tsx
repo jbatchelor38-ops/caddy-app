@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { watchTheme } from './platform/theme'
 import { applyUpdate, onUpdateReady } from './platform/updates'
 import { LiveProvider } from './state/live'
-import { activeRound } from './state/round'
+import { activeRound, leftOver } from './state/round'
+import { OldRound } from './ui/OldRound'
 import { useStore } from './state/store'
 import { inTournament } from './domain/tournament'
 import { BagScreen } from './ui/BagScreen'
@@ -35,6 +36,8 @@ export default function App() {
   }
   // On the map, the tab bar shrinks to one button (the way iOS minimizes it) until you tap it.
   const [tabsOpen, setTabsOpen] = useState(false)
+  // A round from another day you chose to go on with. Asked again each time the app is opened.
+  const [resumed, setResumed] = useState<string>()
   const [updateReady, setUpdateReady] = useState(false)
   useEffect(() => onUpdateReady(setUpdateReady), [])
   const appearance = data.settings.appearance
@@ -48,7 +51,8 @@ export default function App() {
     setTab(t)
     setTabsOpen(false)
   }
-  const onMap = tab === 'hole' && inRound && !courses
+  const old = live && leftOver(live.round) && resumed !== live.round.id ? live : undefined
+  const onMap = tab === 'hole' && inRound && !old && !courses
   const saver = Boolean(data.settings.batterySaver)
   const weatherOn = (data.settings.useWind || data.settings.useTemperature) && !inTournament(live?.round)
   const photoTab = !courses && tab !== 'hole'
@@ -82,7 +86,8 @@ export default function App() {
             <CoursesScreen key={courseToOpen ?? ''} initialOpen={courseToOpen} initialCheck={checkCourse} onBack={() => setCourses(false)} />
           ) : (
             <>
-              {tab === 'hole' && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={openCourses} onCard={() => go('card')} onMenuClose={() => setTabsOpen(false)} />}
+              {tab === 'hole' && old && <OldRound round={old.round} course={old.course} onKeep={() => setResumed(old.round.id)} />}
+              {tab === 'hole' && !old && <HoleScreen onAskCaddy={() => go('caddy')} onCourses={openCourses} onCard={() => go('card')} onMenuClose={() => setTabsOpen(false)} />}
               {tab === 'caddy' && <CaddyScreen onCourses={() => openCourses()} />}
               {tab === 'card' && <ScorecardScreen onPlay={() => go('hole')} onCourses={() => openCourses()} />}
               {tab === 'bag' && <BagScreen />}

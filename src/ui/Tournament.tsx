@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { RULE_URL, STILL_ON, TURNED_OFF } from '../domain/tournament'
+import { RULE_URL, STILL_ON, switchTournament, tournamentStory, TURNED_OFF } from '../domain/tournament'
 import type { Course, Round } from '../domain/types'
 import { displayDistance, greenMiddle, trueMiddle } from '../geo/geo'
 import { withRound } from '../state/helpers'
 import { useLive } from '../state/live'
 import { lastFinished } from '../state/game'
+import { underWay } from '../state/round'
 import type { holeView } from '../state/round'
 import { useStore } from '../state/store'
 import { useCaddy } from '../state/useCaddy'
@@ -20,12 +21,17 @@ const LOCAL_RULES = 'Each competition sets its own rules, and some don\u2019t al
 
 /** What's off and what's on, for a referee or for you. */
 export function TournamentRules() {
+  const [why, setWhy] = useState(false)
+  const rows = (list: typeof TURNED_OFF) => (
+    <ul className="ask-lines">{list.map((p) => <li key={p.name}>{p.name}{why && <span className="secondary small rule-why">{p.why}</span>}</li>)}</ul>
+  )
   return (
     <div className="card rules-card">
       <h2 className="card-title">What&rsquo;s Off</h2>
-      <ul className="ask-lines">{TURNED_OFF.map((t) => <li key={t}>{t}</li>)}</ul>
+      {rows(TURNED_OFF)}
       <h2 className="card-title">What&rsquo;s On</h2>
-      <ul className="ask-lines">{STILL_ON.map((t) => <li key={t}>{t}</li>)}</ul>
+      {rows(STILL_ON)}
+      <button type="button" className="text-btn" aria-expanded={why} onClick={() => setWhy(!why)}>{why ? 'Hide Reasons' : 'Show Reasons'}</button>
       <p className="footnote flush">
         Based on <a href={RULE_URL} target="_blank" rel="noreferrer">Rule 4.3 of the Rules of Golf</a>. {LOCAL_RULES}
       </p>
@@ -48,19 +54,19 @@ export function TournamentSwitch({ on, onChange }: { on: boolean; onChange: (on:
 
 /** The switch, on the Card tab during a round. Turning it off brings the advice back, so that's checked first. */
 export function TournamentRow({ round }: { round: Round }) {
-  const { update } = useStore()
+  const { data, update } = useStore()
   const [asking, setAsking] = useState(false)
   const set = (on: boolean) => {
     setAsking(false)
     update((d) => {
       const r = d.rounds.find((x) => x.id === round.id)
-      return r ? withRound(d, { ...r, tournament: on || undefined }) : d
+      return r ? withRound(d, switchTournament(r, on, underWay(d, r))) : d
     })
   }
   if (asking) {
     return (
       <div className="group confirm" role="alert">
-        <p>Turn off Tournament Mode? The caddy&rsquo;s advice comes back right away. If you&rsquo;re still playing in a competition, using it is likely a penalty.</p>
+        <p>Turn off Tournament Mode? The caddy&rsquo;s advice comes back right away. If you&rsquo;re still playing in a competition, using it is likely a penalty. {underWay(data, round) ? 'Your scorecard will show the hole where you turned it off.' : ''}</p>
         <div className="btn-row">
           <button className="btn-filled" onClick={() => setAsking(false)}>Keep It On</button>
           <button className="btn-tinted" onClick={() => set(false)}>Turn Off</button>
@@ -79,6 +85,12 @@ export function TournamentRow({ round }: { round: Round }) {
       </label>
     </div>
   )
+}
+
+/** When the mode changed partway through, on the card for good. */
+export function TournamentStory({ round }: { round: Round }) {
+  const story = tournamentStory(round)
+  return story ? <p className="footnote">{story}</p> : null
 }
 
 /** The Caddy tab in Tournament Mode: measured distances, and what's off. */

@@ -1009,7 +1009,7 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 .hole-bar .hole-meta { padding: 0; line-height: 1.25; }
 .hole-dist { display: flex; flex-direction: column; align-items: flex-end; padding-right: 2px; flex: none; }
 .hole-dist b { font-family: var(--rounded); font-weight: 700; font-variant-numeric: tabular-nums; font-size: min(2.5882rem, 52px); line-height: 0.95; letter-spacing: -0.5px; }
-.hole-dist > span { font-family: var(--rounded); font-size: min(0.8235rem, 18px); font-weight: 600; color: var(--secondary); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.hole-dist > span { font-family: var(--rounded); font-size: min(0.9412rem, 20px); font-weight: 600; color: var(--label); font-variant-numeric: tabular-nums; margin-top: 2px; }
 .hole-dist.stale b { color: var(--placeholder); text-decoration: line-through; text-decoration-thickness: 2px; }
 .status { top: calc(92px + env(safe-area-inset-top)); }
 .advice-line { margin: -6px 0; }
@@ -1613,6 +1613,8 @@ button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 1
 .rules-card { display: flex; flex-direction: column; gap: 8px; }
 .rules-card > * { margin: 0; }
 .rules-card h2 + ul { margin-bottom: 6px; }
+.rule-why { display: block; }
+.rules-card > .text-btn { align-self: flex-start; }
 .about-card { display: flex; flex-direction: column; gap: 10px; }
 .about-card p { margin: 0; font-size: 0.9412rem; line-height: 1.4; }
 .hole-sub.rules-line { width: calc(100% - 12px); min-height: 44px; justify-content: center; font-size: 0.8235rem; color: var(--label); }

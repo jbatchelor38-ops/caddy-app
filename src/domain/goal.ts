@@ -23,6 +23,22 @@ export function goalChoices(holes: number, best?: number, handicapTarget?: numbe
   return goals.map((goal) => ({ key: goalKey(goal), goal }))
 }
 
+/** Fewer full rounds than this can't say what's realistic. */
+export const MIN_FOR_SUGGESTION = 3
+const SUGGEST_FROM = 10
+
+/**
+ * A goal a little better than you usually shoot: the next 5 under your
+ * average over your last ten full rounds. Nothing without enough rounds.
+ * `scores` runs oldest to newest.
+ */
+export function suggestGoal(scores: number[]): { goal: RoundGoal; average: number; rounds: number } | undefined {
+  const last = scores.slice(-SUGGEST_FROM)
+  if (last.length < MIN_FOR_SUGGESTION) return undefined
+  const average = last.reduce((a, v) => a + v, 0) / last.length
+  return { goal: { kind: 'break', target: (Math.ceil(average / 5) - 1) * 5 - 1 }, average: Math.round(average), rounds: last.length }
+}
+
 export const goalKey = (g: RoundGoal | undefined) => (g ? `${g.kind}:${g.target}` : '')
 
 export interface GoalProgress {

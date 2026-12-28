@@ -5,7 +5,8 @@ import { progressLabel, roundHoles, toParLabel, totals, upDownResult } from '../
 import type { Course, HoleScore, Round } from '../domain/types'
 import type { AppData } from '../state/data'
 import { withRound } from '../state/helpers'
-import { holeView } from '../state/round'
+import { holeView, underWay } from '../state/round'
+import { afterGap } from '../domain/tournament'
 import { parsAreReal } from '../state/courseLibrary'
 import { useStore } from '../state/store'
 import { ChevronLeft, ChevronRight, NoteIcon, PencilIcon, ShareIcon } from './icons'
@@ -27,7 +28,7 @@ import { RoundHistory } from './RoundHistory'
 import { ScoreEntry } from './ScoreEntry'
 import { FillInDetails } from './RoundDetails'
 import { UndoCard } from './UndoCard'
-import { TournamentRow } from './Tournament'
+import { TournamentRow, TournamentStory } from './Tournament'
 
 export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; onCourses?: () => void } = {}) {
   const { data, update } = useStore()
@@ -127,7 +128,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
         </div>
         <div className="head-row">
           <div className="chips">
-            {shown.tournament && <span className={isActive ? 'chip on' : 'chip'}>Tournament{isActive ? ' Mode' : ''}</span>}
+            {(isActive ? shown.tournament : shown.tournament || shown.tournamentLog) && <span className={isActive ? 'chip on' : 'chip'}>{isActive ? 'Tournament Mode' : shown.tournamentLog ? 'Part Tournament' : 'Tournament'}</span>}
             {isActive && shown.quiet ? (
               <span className="chip">Score hidden</span>
             ) : all.holesPlayed ? (
@@ -158,6 +159,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
       <div className="col">
       {isActive && course && <GoalRows round={shown} course={course} />}
       {isActive && <TournamentRow round={shown} />}
+      <TournamentStory round={shown} />
 
       {!isActive && shown.goal && reached?.holesLeft === 0 && <p className="footnote">Your goal was {goalName(shown.goal)}. {goalLine(reached)}</p>}
 
@@ -268,7 +270,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
                     putBack: (d) =>
                       d.rounds.some((r) => r.id === shown.id)
                         ? d
-                        : { ...d, rounds: [shown, ...d.rounds], log: [...d.log, ...notes], activeRoundId: d.activeRoundId ?? (wasActive ? shown.id : undefined) },
+                        : { ...d, rounds: [wasActive ? afterGap(shown, underWay(data, shown)) : shown, ...d.rounds], log: [...d.log, ...notes], activeRoundId: d.activeRoundId ?? (wasActive ? shown.id : undefined) },
                   })
                   setViewId(undefined)
                   setConfirmDelete(undefined)

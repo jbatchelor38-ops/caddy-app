@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { goalAdvice, goalKey, goalLine, goalName, goalProgress } from '../domain/goal'
+import { allowed, inTournament } from '../domain/tournament'
 import type { Course, Hole, Round, RoundGoal } from '../domain/types'
-import { goalsFor } from '../state/goals'
+import { goalsFor, suggestedGoal } from '../state/goals'
 import { withRound } from '../state/helpers'
 import { useStore } from '../state/store'
 
@@ -19,11 +20,15 @@ export function GoalPicker({ course, nineOrder, tee, goal, onChange }: {
   const order = nineOrder.join(',')
   const choices = useMemo(() => goalsFor(data, course, { nineOrder: order.split(',').map(Number), tee }), [data, course, order, tee])
   const holes = nineOrder.length * 9
+  const suggested = useMemo(() => suggestedGoal(data, holes), [data, holes])
   const [text, setText] = useState(goal?.kind === 'custom' ? `${goal.target}` : '')
   const custom = goal?.kind === 'custom'
   // A goal kept from another day may not be one of today's choices.
-  const extra = goal && !custom && !choices.some((c) => c.key === goalKey(goal)) ? [{ key: goalKey(goal), goal }] : []
-  const all = [...extra, ...choices]
+  const idea = suggested && { key: goalKey(suggested.goal), goal: suggested.goal }
+  const extra = goal && !custom && goalKey(goal) !== idea?.key && !choices.some((c) => c.key === goalKey(goal)) ? [{ key: goalKey(goal), goal }] : []
+  const others = [...extra, ...choices.filter((c) => c.key !== idea?.key)]
+  const all = idea ? [idea, ...others] : others
+  const options = others.map((c) => <option key={c.key} value={c.key}>{goalName(c.goal)}</option>)
   const least = holes, most = holes * 12
   const valid = (n: number) => Number.isInteger(n) && n >= least && n <= most
   return (
@@ -43,8 +48,22 @@ export function GoalPicker({ course, nineOrder, tee, goal, onChange }: {
           }}
         >
           <option value="">No Goal</option>
-          {all.map((c) => <option key={c.key} value={c.key}>{goalName(c.goal)}</option>)}
-          <option value={CUSTOM}>My Own Target</option>
+          {idea ? (
+            <>
+              <optgroup label={`Suggested: you average ${suggested.average}`}>
+                <option value={idea.key}>{goalName(idea.goal)}</option>
+              </optgroup>
+              <optgroup label="Other Goals">
+                {options}
+                <option value={CUSTOM}>My Own Target</option>
+              </optgroup>
+            </>
+          ) : (
+            <>
+              {options}
+              <option value={CUSTOM}>My Own Target</option>
+            </>
+          )}
         </select>
       </label>
       {custom && (
@@ -75,7 +94,7 @@ export function GoalCard({ round, holes }: { round: Round; holes: Hole[] }) {
   if (!round.goal || !p) return null
   const quiet = (on: boolean) => update((d) => ({ ...d, rounds: d.rounds.map((r) => (r.id === round.id ? { ...r, quiet: on || undefined } : r)) }))
   // How to play the rest of the round is advice; where you stand isn't.
-  const tip = round.tournament ? undefined : goalAdvice(p)
+  const tip = allowed('today', inTournament(round)) ? goalAdvice(p) : undefined
   return (
     <div className="card goal-card">
       <div className="goal-head">

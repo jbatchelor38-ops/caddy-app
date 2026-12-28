@@ -420,7 +420,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
     d.rounds = placed
       .slice(0, MAX_ROUNDS)
       .map((r) => {
-        const { group, original, editedAt, card, goal, quiet, tournament, pins, ...rest } = r
+        const { group, original, editedAt, card, goal, quiet, tournament, tournamentLog, pins, ...rest } = r
         const out: Round = {
           ...rest,
           current: typeof r.current === 'number' ? r.current : 0,
@@ -436,6 +436,8 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
         if (aim) out.goal = aim
         if (quiet === true) out.quiet = true
         if (tournament === true) out.tournament = true
+        const switches = Array.isArray(tournamentLog) ? tournamentLog.slice(0, 60).filter((x) => x && Number.isInteger(x.hole) && x.hole >= 1 && x.hole <= out.scores.length && typeof x.on === 'boolean') : []
+        if (switches.length) out.tournamentLog = switches.map(({ hole, on }) => ({ hole, on }))
         const flags = cleanPins(pins)
         if (flags) out.pins = flags
         const kept = cleanCard(card)

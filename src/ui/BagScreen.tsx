@@ -13,8 +13,8 @@ import { StatsScreen } from './StatsScreen'
 import { clubsToWatch } from '../domain/profile'
 import { displayYards } from './format'
 import { useWide } from './useWide'
-import { activeRound } from '../state/round'
-import { inTournament } from '../domain/tournament'
+import { beforeToday } from '../state/round'
+import { tournamentOn } from '../domain/tournament'
 
 /** Fewer good shots than this and a club's tracked average isn't shown. */
 const MIN_FOR_AVERAGE = 3
@@ -30,9 +30,8 @@ const pct = (y: number) => `${(Math.min(Math.max(y, AXIS_MIN), AXIS_MAX) - AXIS_
 export function BagScreen() {
   const store = useStore()
   // Tournament Mode: past rounds only. Working with today's shots, or turning a distance into a club, isn't allowed.
-  const playing = activeRound(store.data)?.round
-  const rules = inTournament(playing)
-  const before = useMemo(() => (rules && playing ? { ...store.data, shots: store.data.shots.filter((s) => s.roundId !== playing.id) } : store.data), [store.data, rules, playing])
+  const rules = tournamentOn(store.data)
+  const before = useMemo(() => (rules ? beforeToday(store.data) : store.data), [store.data, rules])
   const value = useMemo(() => ({ ...store, data: before }), [store, before])
   return <StoreContext.Provider value={value}><Bag rules={rules} /></StoreContext.Provider>
 }
