@@ -13,9 +13,14 @@ import { CloseIcon } from './icons'
 import { LearnMore } from './LearnMore'
 import { liveHole } from './liveHole'
 import { shotCall } from './shotCall'
-import { ToldCard, toldWords } from './ToldCard'
+import { sameScore, ToldCard, toldWords } from './ToldCard'
 import type { Done, ToldActions } from './ToldCard'
 import { UndoCard } from './UndoCard'
+
+interface Card { n: number; told: Told; hole: number; text: string; base?: HoleScore; or?: number }
+// A score you haven't saved or turned down yet, kept while the app is open.
+// Closing the sheet isn't a no, and a correction needs the rest of the score.
+let waiting: { at: string; card: Card; draft: HoleScore; was: HoleScore } | undefined
 
 /**
  * Ask or tell the caddy during a round, over whichever tab you're on.
@@ -35,10 +40,18 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
   const call = shotCall({ data, view, course, round, caddy, target, hasFix: Boolean(loc.fix), quality: loc.quality })
   const live = liveHole({ data, round, course, view, caddy, call, player: loc.fix?.position, target })
   // The hole a score or note is about is the one you were on when you said it.
-  const [told, setTold] = useState<{ n: number; told: Told; hole: number; text: string; base?: HoleScore; or?: number }>()
+  const at = `${round.id}:${view.idx}`
+  // Only on the same hole, and only if its score hasn't been changed another way since.
+  const [resumed] = useState(() => (waiting?.at === at && sameScore(round.scores[waiting.card.hole - 1], waiting.was) ? waiting : undefined))
+  const [told, setToldState] = useState<Card | undefined>(resumed?.card)
+  const setTold = (card: Card | undefined) => {
+    waiting = undefined
+    setToldState(card)
+  }
   const [saved, setSaved] = useState<Done>()
   const actions = useRef<ToldActions | null>(null)
-  const count = useRef(0)
+  const talk = useRef<(() => void) | null>(null)
+  const count = useRef(resumed?.card.n ?? 0)
   const sheet = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   useEffect(() => {
@@ -114,14 +127,19 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
             <span className="secondary small">Hole {view.idx + 1} · {live.name}</span>
           </div>
         </div>
-        <AskPanel id={`${round.id}:${view.idx}`} ctx={ctx} live={live} onTell={tell}>
+        <AskPanel id={`${round.id}:${view.idx}`} ctx={ctx} live={live} onTell={tell} talker={talk}>
           {told && (
             <ToldCard
               key={told.n}
               told={told.told}
               hole={told.hole}
               base={told.base}
+              resume={told.n === resumed?.card.n ? resumed.draft : undefined}
+              onDraft={(draft) => {
+                waiting = { at, card: told, draft, was: round.scores[told.hole - 1] ?? {} }
+              }}
               or={told.or}
+              onTalk={() => talk.current?.()}
               onHole={otherHole}
               round={round}
               course={course}

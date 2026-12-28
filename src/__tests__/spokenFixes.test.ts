@@ -88,4 +88,22 @@ describe('adding to what is on the card', () => {
   })
   it('keeps the rest of the hole when the score changes', () => expect(mergeTold({ strokes: 5, putts: 2, fairway: 'left' }, say('make that a six')).score).toEqual({ strokes: 6, putts: 2, fairway: 'left' }))
   it('drops putts that no longer fit', () => expect(mergeTold({ strokes: 5, putts: 3 }, say('make that a three')).score).toEqual({ strokes: 3 }))
+  it('keeps putts and penalties when you meant a different score', () => {
+    const first = mergeTold({}, say('a 5 with 2 putts and 1 penalty')).score
+    expect(mergeTold(first, say('Oh, I meant to say a 6.')).score).toEqual({ strokes: 6, putts: 2, penalties: 1 })
+  })
+})
+
+describe('correcting yourself', () => {
+  it.each([
+    ['Oh, I meant to say a 6.', { strokes: 6 }], ['i meant to say six', { strokes: 6 }], ['oh i meant a six', { strokes: 6 }],
+    ['oh sorry I meant six', { strokes: 6 }], ['no I said a six', { strokes: 6 }], ['oh, make that a six', { strokes: 6 }],
+    ['I meant to say a bogey', { strokes: 5 }], ['I meant to say three putts', { putts: 3 }], ['I should have said a six', { strokes: 6 }],
+    ['oh I meant to say a six with three putts', { strokes: 6, putts: 3 }],
+  ])('%s', (t, score) => expect(read(t)).toEqual({ kind: 'score', hole: 4, fixes: 'that', score, check: [] }))
+  it('knows how the phone mishears it', () => {
+    expect(read('Shanked with two putts')).toEqual({ kind: 'score', score: { strokes: 6, putts: 2 }, check: [] })
+    expect(read('do i meant to say a six')).toMatchObject({ hole: 4, fixes: 'that', score: { strokes: 6 } })
+  })
+  it('takes "oh" alone as a new score, for the hole you are on', () => expect(read('oh I made a six')).toEqual({ kind: 'score', score: { strokes: 6 }, check: [] }))
 })
