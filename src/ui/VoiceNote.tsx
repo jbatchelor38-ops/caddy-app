@@ -5,11 +5,15 @@ import type { LogEntry, LogKind } from '../domain/caddyLog'
 import type { Course, Round, Shot } from '../domain/types'
 import { tap } from '../platform/haptics'
 import { MAX_SECONDS, saveRecording, startRecording } from '../platform/voiceNotes'
-import type { Recording } from '../platform/voiceNotes'
+import { packState, usePack } from '../platform/voice/pack'
+import { startVoice } from '../platform/voice/voice'
+import type { VoiceSession } from '../platform/voice/voice'
 import { newId } from '../state/helpers'
 import { addLogEntry, holeLog, whereInRound } from '../state/log'
 import { useStore } from '../state/store'
 import { CloseIcon, MicIcon } from './icons'
+import { VoiceMeter } from './VoiceMeter'
+import { phrasesFor, VOICE_TROUBLE } from './voiceWords'
 
 type Stage = 'starting' | 'listening' | 'saving' | 'saved' | 'failed'
 
@@ -40,9 +44,12 @@ export function VoiceNoteSheet({ round, course, hole, par, onTee, shot, club, on
   const [trouble, setTrouble] = useState<string>()
   const [heard, setHeard] = useState<string>()
   const [seconds, setSeconds] = useState(0)
-  const rec = useRef<Recording | undefined>(undefined)
+  /** Stops, and hands what there is to `keep`. */
+  const rec = useRef<{ stop(): void; cancel(): void } | undefined>(undefined)
+  const keep = useRef<(r: { audio?: Blob; text: string }) => Promise<void>>(async () => undefined)
+  const meter = useRef<((level: number) => void) | null>(null)
+  const pack = usePack()
   const sheet = useRef<HTMLDivElement>(null)
-  const done = useRef<() => void>(() => undefined)
   const close = useRef(onClose)
   useEffect(() => {
     close.current = onClose
@@ -57,25 +64,74 @@ export function VoiceNoteSheet({ round, course, hole, par, onTee, shot, club, on
   const about = `${KIND_NAMES[kind]}${clubName ? `, ${clubName}` : ''}`
 
   // Start listening as soon as the sheet opens: one tap to a note.
-  useEffect(() => {
+  const phrases = useRef(data)
+  const begin = () => {
+    rec.current?.cancel()
+    setTrouble(undefined)
+    setWords('')
+    setSeconds(0)
+    setStage('starting')
+    if (packState() === 'ready') {
+      const s: VoiceSession = startVoice({
+        feature: 'note',
+        phrases: phrasesFor(phrases.current),
+        record: true,
+        mostMs: MAX_SECONDS * 1000,
+        on: {
+          stage: (st) => {
+            if (st === 'listening') tap(12)
+            setStage(st === 'opening' ? 'starting' : st === 'listening' ? 'listening' : 'saving')
+          },
+          level: (l) => meter.current?.(l),
+          words: setWords,
+          done: (r) => {
+            rec.current = undefined
+            void keep.current(r)
+          },
+          trouble: (why) => {
+            rec.current = undefined
+            if (why === 'replaced') return
+            setTrouble(why)
+            setStage('failed')
+          },
+        },
+      })
+      rec.current = s
+      return
+    }
+    // No speech pack yet: the phone's own recording and web speech.
     let live = true
-    const prev = document.activeElement as HTMLElement | null
-    sheet.current?.focus()
+    rec.current = { stop: () => undefined, cancel: () => { live = false } }
     startRecording(
       (t) => live && setWords(t),
       (why) => live && setTrouble(why),
     )
       .then((r) => {
         if (!live) return r.cancel()
-        rec.current = r
+        rec.current = {
+          stop: () => {
+            rec.current = undefined
+            setStage('saving')
+            void r.stop().then((x) => keep.current(x))
+          },
+          cancel: () => {
+            live = false
+            r.cancel()
+          },
+        }
         tap(12)
         setStage('listening')
       })
       .catch(() => live && setStage('failed'))
+  }
+  const start = useRef(begin)
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    sheet.current?.focus()
+    start.current()
     const key = (e: KeyboardEvent) => e.key === 'Escape' && close.current()
     window.addEventListener('keydown', key)
     return () => {
-      live = false
       rec.current?.cancel()
       rec.current = undefined
       window.removeEventListener('keydown', key)
@@ -89,15 +145,10 @@ export function VoiceNoteSheet({ round, course, hole, par, onTee, shot, club, on
     return () => clearInterval(t)
   }, [stage])
   useEffect(() => {
-    if (stage === 'listening' && seconds >= MAX_SECONDS) done.current()
+    if (stage === 'listening' && seconds >= MAX_SECONDS) rec.current?.stop()
   }, [seconds, stage])
 
-  const finish = async () => {
-    const r = rec.current
-    if (!r || stage !== 'listening') return
-    rec.current = undefined
-    setStage('saving')
-    const { audio, text } = await r.stop()
+  const finish = async ({ audio, text }: { audio?: Blob; text: string }) => {
     const said = text.trim()
     if (!audio && !said) {
       setTrouble('nothing')
@@ -128,12 +179,13 @@ export function VoiceNoteSheet({ round, course, hole, par, onTee, shot, club, on
     setTimeout(() => close.current(), 1400)
   }
   useEffect(() => {
-    done.current = finish
+    keep.current = finish
   })
 
   const failText =
-    trouble === 'nothing' ? "Didn't catch anything. Try again a little closer to the phone."
-    : trouble === 'mic-denied' ? 'The microphone is off for this app. Turn it on in Settings › Safari › Microphone, or type the note.'
+    trouble && trouble in VOICE_TROUBLE ? VOICE_TROUBLE[trouble as keyof typeof VOICE_TROUBLE]
+    : trouble === 'nothing' ? "Didn't catch anything. Try again a little closer to the phone."
+    : trouble === 'mic-denied' ? 'The microphone is off for this app. Check Settings, Apps, Safari, Microphone, or type the note.'
     : "This phone can't record a note here. You can type it instead."
 
   return createPortal(
@@ -149,20 +201,22 @@ export function VoiceNoteSheet({ round, course, hole, par, onTee, shot, club, on
       >
         <div className="grabber" aria-hidden="true" />
         <div className="log-head">
+          <button className="icon-btn close-btn" onClick={onClose} aria-label="Cancel"><CloseIcon size={16} /></button>
           <div className="stack">
             <h2 className="card-title">Voice Note</h2>
             <span className="secondary small">Hole {hole} · {about}</span>
           </div>
-          <button className="icon-btn close-btn" onClick={onClose} aria-label="Cancel"><CloseIcon size={16} /></button>
         </div>
 
         {stage === 'failed' ? (
           <p className="voice-msg" role="alert">{failText}</p>
         ) : (
           <div className="voice-live" aria-live="polite">
-            <span className={stage === 'listening' ? 'voice-dot on' : 'voice-dot'} aria-hidden="true"><MicIcon size={28} /></span>
+            {stage === 'listening' && pack.state === 'ready'
+              ? <VoiceMeter feed={meter} size="large" />
+              : <span className={stage === 'listening' ? 'voice-dot on' : 'voice-dot'} aria-hidden="true"><MicIcon size={28} /></span>}
             <span className="voice-state">
-              {stage === 'starting' ? 'Getting the mic…'
+              {stage === 'starting' ? 'Opening the microphone…'
                 : stage === 'listening' ? `Listening · 0:${String(seconds).padStart(2, '0')}`
                 : stage === 'saving' ? 'Saving…'
                 : 'Saved'}
@@ -177,19 +231,19 @@ export function VoiceNoteSheet({ round, course, hole, par, onTee, shot, club, on
         <div className="btn-row">
           {stage === 'failed' ? (
             <>
-              <button className="btn-filled" onClick={onType}>Type a Note</button>
-              <button className="btn-tinted" onClick={onClose}>Cancel</button>
+              <button className="btn-filled" onClick={() => start.current()}>Try Again</button>
+              <button className="btn-tinted" onClick={onType}>Type a Note</button>
             </>
           ) : (
             <>
-              <button className="btn-filled" disabled={stage !== 'listening'} onClick={() => void done.current()}>Done</button>
+              <button className="btn-filled" disabled={stage !== 'listening'} onClick={() => rec.current?.stop()}>Done</button>
               <button className="btn-tinted" disabled={stage === 'saving' || stage === 'saved'} onClick={onType}>Type Instead</button>
             </>
           )}
         </div>
         <p className="footnote">
           The recording stays on this phone. The caddy reads the words for habits like &ldquo;pulled&rdquo; or
-          &ldquo;chunked&rdquo;; your iPhone&rsquo;s speech recognition turns them into text.
+          &ldquo;chunked&rdquo;. {pack.state === 'ready' ? 'This phone turns them into text by itself.' : 'Your phone\u2019s speech recognition turns them into text. Set up Voice in Settings to do it without signal.'}
         </p>
       </div>
     </div>,

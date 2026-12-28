@@ -127,11 +127,11 @@ export function CaddyLogSheet({ round, course, hole, par, defaults = {}, onClose
       >
         <div className="grabber" aria-hidden="true" />
         <div className="log-head">
+          <button className="icon-btn close-btn" onClick={onClose} aria-label="Close"><CloseIcon size={16} /></button>
           <div className="stack">
             <h2 className="card-title">Caddy Log</h2>
             <span className="secondary small">Hole {hole} · Par {par}{onHole.length ? ` · ${onHole.length} note${onHole.length === 1 ? '' : 's'}` : ''}</span>
           </div>
-          <button className="icon-btn close-btn" onClick={onClose} aria-label="Close"><CloseIcon size={16} /></button>
         </div>
 
         {last.length > 0 && (

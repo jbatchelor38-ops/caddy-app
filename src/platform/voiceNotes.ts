@@ -34,6 +34,8 @@ export interface Recognizer {
   onerror: ((e: { error: string }) => void) | null
   onend: (() => void) | null
   onspeechstart?: (() => void) | null
+  /** The phone is really capturing sound now. */
+  onaudiostart?: (() => void) | null
   start(): void
   stop(): void
   abort(): void

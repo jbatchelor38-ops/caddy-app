@@ -11,11 +11,21 @@ import type { BallLie, Club, HoleScore, Stance } from './types'
  */
 
 export type Told =
-  | { kind: 'score'; hole?: number; score: HoleScore; /** Things you said that need a look. */ check: string[] }
+  | {
+    kind: 'score'
+    hole?: number
+    score: HoleScore
+    /** Things you said that need a look. */
+    check: string[]
+    /** Penalties to add to what's there (or take off), rather than set. */
+    addPenalties?: number
+    /** Changes a score you gave before: the one just said, or your last hole. */
+    fixes?: 'that' | 'last'
+  }
   | { kind: 'club'; club: Club }
   /** More than one when you didn't say which: "I'm in the rough". */
   | { kind: 'lie'; lies: BallLie[]; stance?: Stance }
-  | { kind: 'note'; note: string; tags: LogTag[]; yards?: number; mishit: boolean }
+  | { kind: 'note'; note: string; tags: LogTag[]; yards?: number; mishit: boolean; /** A punch, a chip, a half swing: on purpose, but not a full distance. */ part?: boolean }
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
 const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
@@ -51,6 +61,11 @@ export function plainWords(text: string): string {
     .replace(/\b(?:to|too) (?=putts\b)/g, '2 ')
     .replace(/\bfor (?=putt(?:s|ed)\b)/g, '4 ')
     .replace(/\bwon (?=putt)/g, '1 ')
+    // "Four, one putt" and "add one penalty stroke", as the phone's own engine hears them.
+    .replace(/^for (?=(?:1|one) putt\b)/, '4 ')
+    .replace(/^(?:and|at|have) (?=(?:1|a|an|another|2) penalt(?:y|ies)\b)/, 'add ')
+    .replace(/\bshould i (?:it|good|kit)\b/g, 'should i hit')
+    .replace(/\bshould i used\b/g, 'should i use')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -129,6 +144,33 @@ const NAMED: [RegExp, number][] = [
 ]
 const VERB = '(?:made|make|got|had|shot|scored|score (?:is|was|of)|my score is|took|carded|put me down for|mark me down for|put down|mark down|give me|call it|thats|that was|it was)'
 
+/** "Make that a six", "change it to a par", "no, it was a five": a fix to a score you already gave. */
+const FIX_THAT = /^(?:(?:no|wait|sorry|oops|actually|i mean|i meant)\s+)*(?:(?:make|change|set|switch|correct) (?:that|it|this|my score|the score|this hole)(?: one)?(?: to| into)?|(?:that|it) should (?:be|have been)|should (?:be|have been))\b/
+const FIX_WORD = /^(?:(?:no|wait|sorry|oops|actually|i mean|i meant)\s+)+(?=(?:it was|that was|i (?:got|had|made|took|actually)|an? |\d|par\b|bogey|double|triple|birdie|eagle))/
+const FIX_LAST = /\b(?:my|the) (?:last|previous) hole\b(?: score)?/
+const FIX_HOLE = /^(?:(?:no|wait|sorry|actually)\s+)*(?:make|change|set|switch|correct) (?:hole|number) \d{1,2}\b/
+
+/** What a sentence is fixing, and the sentence as a plain score: "change my last hole to a par" is "i made a par". */
+function fixIn(t: string): { fixes?: 'that' | 'last'; words: string } {
+  const made = (rest: string) => `i made ${rest.replace(/^\s*(?:to|into|was|is|as|should be|should have been|be)?\s*/, '').replace(/^(?:it |that )?(?:was|is|i got|i had|i made|i took|i actually got|i actually had)\s+/, '').replace(/\b(?:instead|please|not an? .*)$/, '').trim()}`
+  const last = FIX_LAST.exec(t)
+  if (last && !/\bhow\b/.test(t)) return { fixes: 'last', words: made(t.slice(last.index + last[0].length) || t.slice(0, last.index).replace(/^(?:i )?(?:made|got|had|took)\s+/, '').replace(/\b(?:on|for)\s*$/, '')) }
+  const that = FIX_THAT.exec(t) ?? FIX_WORD.exec(t)
+  if (that) return { fixes: 'that', words: made(t.slice(that[0].length)) }
+  const hole = FIX_HOLE.exec(t)
+  // The hole's number stays in, so the usual reading finds it.
+  if (hole) return { words: `${/(?:hole|number) \d{1,2}$/.exec(hole[0])![0].replace(/^/, 'on ')} ${made(t.slice(hole[0].length))}` }
+  return { words: t }
+}
+
+/** "Add one penalty stroke", "take off a penalty", or just "one penalty stroke". */
+function penaltyChange(t: string): number | undefined {
+  const m = /^(?:(?:please|also|oh)\s+)*(?:(add|plus|and|with|another|put on|give me|take off|take away|remove|minus|subtract)\s+)?(?:(\d{1,2}|a|an|one|another)\s+)?(?:more\s+)?(?:penalt(?:y|ies)(?: strokes?| shots?)?|stroke penalty)(?: (?:to|on|for|from) (?:that|this|it|my score|that hole|this hole|that one))?$/.exec(t)
+  if (!m || (!m[1] && !m[2])) return undefined
+  const n = Math.min(10, /^\d/.test(m[2] ?? '') ? Number(m[2]) : 1)
+  return /^(?:take|remove|minus|subtract)/.test(m[1] ?? '') ? -n : n
+}
+
 function scoreTold(t: string, par: number | undefined): Extract<Told, { kind: 'score' }> | undefined {
   const score: HoleScore = {}
   const check: string[] = []
@@ -184,8 +226,21 @@ function scoreTold(t: string, par: number | undefined): Extract<Told, { kind: 's
   return { kind: 'score', ...(hole ? { hole } : {}), score, check }
 }
 
+const SHOT = '(?:drive|shot|swing|chip|pitch|putt|approach|lay ?up|punch(?: out| shot)?|stinger|flop|bump and run|knock ?down|recovery|iron|wood|hybrid|wedge|driver|one)'
+/** "That was a good drive", "great shot", "it was a punch shot". */
+const SHOT_TALK = new RegExp(`^(?:(?:that|this|it) (?:was|is) |thats |i (?:just )?(?:hit|had) |hit |my )?(?:(?:a|an|my|the|just|really|pretty|very|so|such) )*(?:(?:good|great|nice|solid|perfect|pure|decent|beautiful|bad|poor|terrible|awful|ugly|horrible|lucky|unlucky|low|high|little|clean) )*(?:\\d{1,2} |tee |sand |bunker |pitching |gap |lob |recovery |approach |practice )?${SHOT}(?: (?:was|felt|is) (?:good|great|nice|solid|perfect|pure|bad|terrible|awful|poor|decent))?$`)
+/** Swings that were never meant to be full ones, so their distance says nothing about the club. */
+const PART = /\b(?:punch(?:ed)?|knock ?down|stinger|recovery|half swing|(?:three|3) quarters?|bump and run|flop|chip(?:ped)?|pitched|choked? down|laid up|lay ?up)\b/
+
 /** Reads a statement. Nothing for a question, or for words it can't place. */
-export function readTold(text: string, p: { bag: Club[]; par?: (hole: number | undefined) => number | undefined }): Told | undefined {
+export function readTold(text: string, p: {
+  bag: Club[]
+  /** Par of a hole of the round; of the one you're on when no hole was named. */
+  par?: (hole: number | undefined) => number | undefined
+  /** Which hole "that" and "my last hole" mean right now. */
+  that?: number
+  last?: number
+}): Told | undefined {
   const t = plainWords(text)
     .replace(/^(?:hey |ok |okay )?(?:caddy|caddie) /, '')
     .replace(/^(?:please )?(?:can|could|will) you (?:please )?(?=(?:put|mark|give|save|enter|add|log|note|record|use|select|switch)\b)/, '')
@@ -196,13 +251,20 @@ export function readTold(text: string, p: { bag: Club[]; par?: (hole: number | u
   const noteOf = (): Told => {
     const read = readSpoken(asNote ? asNote[1] : text)
     const own = asNote ? text.trim().replace(/^.*?\b(?:note|log)\b(?:\s+(?:this|it|that))*[\s:,.-]*/i, '') : text.trim()
-    return { kind: 'note', note: own.replace(/^./, (c) => c.toUpperCase()), tags: read.tags, ...(read.yards !== undefined ? { yards: read.yards } : {}), mishit: isMishit(read) }
+    return { kind: 'note', note: own.replace(/^./, (c) => c.toUpperCase()), tags: read.tags, ...(read.yards !== undefined ? { yards: read.yards } : {}), mishit: isMishit(read), ...(PART.test(t) && !isMishit(read) ? { part: true } : {}) }
   }
   if (asNote) return noteOf()
 
-  const holeAt = /\bhole (\d{1,2})\b/.exec(t)
-  const score = scoreTold(t, p.par?.(holeAt ? Number(holeAt[1]) : undefined))
-  if (score && (score.score.strokes !== undefined || score.score.putts !== undefined)) return score
+  const pens = penaltyChange(t)
+  if (pens !== undefined) return { kind: 'score', score: {}, check: [], addPenalties: pens, ...(p.that ? { hole: p.that } : {}) }
+  const fix = fixIn(t)
+  const holeAt = /\bhole (\d{1,2})\b/.exec(fix.words)
+  const about = holeAt ? Number(holeAt[1]) : fix.fixes === 'last' ? p.last : fix.fixes ? p.that : undefined
+  const score = scoreTold(fix.words, p.par?.(about))
+  if (score && fix.fixes && !score.hole && about) score.hole = about
+  if (score && fix.fixes) {
+    if (Object.keys(score.score).length) return { ...score, fixes: fix.fixes }
+  } else if (score && (score.score.strokes !== undefined || score.score.putts !== undefined)) return score
 
   const moved = /\b(?:went|hit|pulled|pushed|sliced|hooked|flew|landed|rolled|into|chunked|topped|thinned|shanked|duffed|bladed|missed)\b/.test(t)
   const lies = liesIn(t)
@@ -219,7 +281,7 @@ export function readTold(text: string, p: { bag: Club[]; par?: (hole: number | u
   if (score) return score
   // A habit is something to ask about, not a note on one shot.
   if (/\b(?:keep|always|usually|never|often)\b/.test(t)) return undefined
-  if (read.tags.some((x) => x !== 'good') || (moved && (club || read.tags.length))) return noteOf()
+  if (read.tags.some((x) => x !== 'good') || (moved && (club || read.tags.length)) || SHOT_TALK.test(t)) return noteOf()
   return undefined
 }
 
@@ -229,4 +291,45 @@ export function yesNo(text: string): boolean | undefined {
   if (/^(?:yes|yeah|yep|yup|correct|right|thats right|save|save it|save that|ok|okay|sounds good|do it|confirm)(?: please)?$/.test(t)) return true
   if (/^(?:no|nope|cancel|dont save|never mind|nevermind|wrong|thats wrong|stop)$/.test(t)) return false
   return undefined
+}
+
+/** "Undo that", "take it back". */
+export const wantsUndo = (text: string): boolean =>
+  /^(?:undo(?: (?:that|it|this|the last one|(?:that |the |my )?last (?:one|score|note)))?|take (?:that|it) back|scratch that|delete (?:that|the last one))(?: please)?$/.test(plainWords(text))
+
+/**
+ * Which holes "that" and "my last hole" mean, counting from 1. `or` is set
+ * when it could fairly be either, so the card can ask.
+ */
+export function holesMeant(scores: HoleScore[], current: number, justSaved?: number): { that: number; last: number; or?: number } {
+  const done = (h: number) => h >= 1 && scores[h - 1]?.strokes !== undefined
+  let before = current - 1
+  while (before >= 1 && !done(before)) before--
+  const that = justSaved ?? (done(current) || !before ? current : before)
+  // Scored the hole you're standing on: "my last hole" may be that one.
+  if (done(current)) return before ? { that, last: current, or: before } : { that, last: current }
+  return { that, last: before || current }
+}
+
+/** What the card should say once this is added to it. Strokes follow a penalty, since it is one. */
+export function mergeTold(before: HoleScore, t: Extract<Told, { kind: 'score' }>): { score: HoleScore; check: string[] } {
+  const score = { ...before, ...t.score }
+  const check: string[] = []
+  if (t.addPenalties) {
+    const was = before.penalties ?? 0
+    const now = Math.min(10, Math.max(0, was + t.addPenalties))
+    const by = now - was
+    if (now) score.penalties = now
+    else delete score.penalties
+    if (!by) check.push('There\u2019s no penalty on this hole to take off.')
+    else if (before.strokes !== undefined) {
+      score.strokes = Math.max(1, before.strokes + by)
+      check.push(`That makes your ${before.strokes} a ${score.strokes}. If the ${before.strokes} already counted it, change the score back.`)
+    }
+  }
+  if (score.strokes !== undefined && score.putts !== undefined && score.putts >= score.strokes && t.score.putts === undefined) {
+    delete score.putts
+    check.push('The old putts don\u2019t fit this score, so they\u2019re left out.')
+  }
+  return { score, check }
 }

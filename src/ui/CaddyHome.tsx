@@ -41,7 +41,7 @@ export function CaddyHome() {
 
       <h2 className="group-label">Ask your caddy</h2>
       <AskPanel id="home" ctx={ctx} />
-      <p className="footnote">Answers come from your own rounds, shots and bag, worked out on this phone. If you talk instead of type, your iPhone turns it into words, which may use Apple&rsquo;s servers.</p>
+      <p className="footnote">Answers come from your own rounds, shots and bag, worked out on this phone. Once you set up Voice, talking works on this phone too, without signal.</p>
 
       {log.notes > 0 && (
         <>

@@ -15,7 +15,7 @@ import { Backup } from './Backup'
 import { LearnMore } from './LearnMore'
 import { CourseEditor } from './CourseEditor'
 import { Import18 } from './MyGame'
-import { VoiceSettings } from './VoiceSettings'
+import { TalkSettings, VoiceSettings } from './VoiceSettings'
 import { ChevronDown, ChevronLeft, ChevronRight, StarIcon } from './icons'
 
 /** Distances to pick from for the shot you like into a green. */
@@ -271,6 +271,7 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
       </div>
       <p className="footnote">A short word after a bad hole, a pattern like three-putts, or a good run. Only After Trouble keeps the ones for two bad holes in a row, a blow-up and repeated penalties.</p>
 
+      <TalkSettings />
       <VoiceSettings />
 
       <Import18 />

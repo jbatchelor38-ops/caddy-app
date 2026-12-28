@@ -248,6 +248,18 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     ro.observe(barEl.current)
     return () => ro.disconnect()
   }, [])
+  // The menu button (in App) sits just above the bottom panel, whatever that is showing.
+  const sheetEl = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!sheetEl.current || typeof ResizeObserver === 'undefined') return
+    const app = sheetEl.current.closest<HTMLElement>('.app')
+    const ro = new ResizeObserver(() => app?.style.setProperty('--sheet-h', `${sheetEl.current?.offsetHeight ?? 70}px`))
+    ro.observe(sheetEl.current)
+    return () => {
+      ro.disconnect()
+      app?.style.removeProperty('--sheet-h')
+    }
+  }, [])
   const [mapMoved, setMapMoved] = useState(false)
   const [refit, setRefit] = useState(0)
   const [closeIn, setCloseIn] = useState(false)
@@ -612,7 +624,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           ><PencilIcon /></button>
         </div>}
 
-        <div className="sheet glass">
+        <div ref={sheetEl} className="sheet glass">
           {denied && !practice && !course.unplaced ? (
             <>
               <p><b>Location is off for this app.</b> Yardages need it.</p>
