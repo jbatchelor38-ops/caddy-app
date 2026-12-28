@@ -14,7 +14,7 @@ import { unitShort } from './format'
  * One-tap shot tracking. Tap At My Ball when you get to your ball and set
  * up: the shot you walked after ends here, and the next one starts here
  * with the caddy's club (change it if you hit another). The mic beside it
- * records a voice note for the Caddy Log.
+ * talks to the caddy: a score, a question or a note.
  */
 export function useShotTracker(props: {
   round: Round
@@ -35,7 +35,7 @@ export function useShotTracker(props: {
   ball?: BallSpot
   /** Tournament Mode: no club is offered, so picking yours is what starts the shot. */
   pickClub?: boolean
-  onVoice: () => void
+  onTalk: () => void
   /** Shown first in the row (the score). */
   lead?: ReactNode
 }): { status: ReactNode; row: ReactNode } {
@@ -54,7 +54,7 @@ export function useShotTracker(props: {
   const clubs = data.bag.filter((c) => c.enabled)
   const u = unitShort(units)
 
-  // Nothing left to track by the green: just the voice note.
+  // Nothing left to track by the green: just the caddy.
   const showBall = !props.farAway && !(nearGreen && !pending)
   const label = props.onTee && firstOnHole ? 'Tee Off' : 'At My Ball'
 
@@ -151,10 +151,10 @@ export function useShotTracker(props: {
       )}
       <button
         className={showBall ? 'mic-btn' : 'btn-tinted mic-wide'}
-        onClick={props.onVoice}
-        aria-label={showBall ? 'Voice note for the Caddy Log' : undefined}
+        onClick={props.onTalk}
+        aria-label={showBall ? 'Talk to your caddy: a score, a question or a note' : undefined}
       >
-        <MicIcon size={22} />{!showBall && ' Voice Note'}
+        <MicIcon size={22} />{!showBall && ' Talk to Caddy'}
       </button>
     </div>
   )

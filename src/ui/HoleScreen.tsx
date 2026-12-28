@@ -16,7 +16,7 @@ import { useStore } from '../state/store'
 import { mappedHoleCount } from '../state/maps'
 import { courseSections, usualCourse } from '../state/courseLibrary'
 import { planWords, unitShort } from './format'
-import { ChevronLeft, ChevronRight, CloseIcon, FlagIcon, MicIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
+import { ChevronLeft, ChevronRight, CloseIcon, FlagIcon, NoteIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
 import { newPlayer } from '../state/log'
@@ -42,6 +42,7 @@ import { needsSetup } from '../state/setup'
 import { OfflineRow } from './OfflineRow'
 import { Setup } from './Setup'
 import { TournamentRules, TournamentSwitch } from './Tournament'
+import { usualNines, usualTee } from '../state/plan'
 
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
 type TapMode = 'target' | 'pin' | 'practice' | 'hazard' | EditPoint
@@ -51,6 +52,8 @@ const screenAwake = createScreenAwake()
 /** Zooms to the green inside this many yards, and back out past the second one, so it doesn't flap at the line. */
 const ZOOM_IN_YARDS = 60
 const ZOOM_OUT_YARDS = 80
+/** This far past the tee the map frames the rest of the hole, and again each time you've moved this much. */
+const AHEAD_YARDS = 60
 
 export function HoleScreen({ onAskCaddy, onCourses, onCard, onMenuClose }: {
   onAskCaddy: () => void
@@ -73,13 +76,13 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   const { data, update } = useStore()
   const [courseId, setCourseId] = useState(() => usualCourse(data)?.id ?? '')
   const course = data.courses.find((c) => c.id === courseId)
-  // Start with the length of the last round played.
+  // Start with what you played last: here if you've been, else anywhere.
   const [picked, setLength] = useState<9 | 18>()
-  const length = picked ?? (course?.nines.length === 1 || data.rounds[0]?.nineOrder.length === 1 ? 9 : 18)
-  const [order, setOrder] = useState('0,1')
+  const length = picked ?? ((course && usualNines(data, course)?.length === 2) ? 18 : course?.nines.length === 1 || data.rounds[0]?.nineOrder.length === 1 ? 9 : 18)
+  const [pickedOrder, setOrder] = useState<string>()
   const [pickedTee, setTee] = useState('')
   // A tee picked for one course may not exist on the next one.
-  const tee = course?.tees.includes(pickedTee) ? pickedTee : (course?.tees[1] ?? course?.tees[0] ?? '')
+  const tee = course?.tees.includes(pickedTee) ? pickedTee : (course ? usualTee(data, course) : '')
   const [goal, setGoal] = useState<RoundGoal>()
   const [players, setPlayers] = useState<string[]>([])
   const [tournament, setTournament] = useState(false)
@@ -96,7 +99,16 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   const has18 = orders.some((o) => o.group === 18)
   const holesCount = has18 ? length : 9
   const shown = orders.filter((o) => o.group === holesCount)
-  const orderValue = shown.some((o) => o.v === order) ? order : (shown[0]?.v ?? '0')
+  const usual = usualNines(data, course, holesCount / 9)?.join(',')
+  const orderValue = [pickedOrder, usual].find((v) => shown.some((o) => o.v === v)) ?? shown[0]?.v ?? '0'
+  // Another course starts from what you played there, not from what you picked for this one.
+  const changeCourse = (id: string) => {
+    setCourseId(id)
+    setLength(undefined)
+    setOrder(undefined)
+    setTee('')
+    setGoal(undefined)
+  }
 
   const start = () => {
     const nineOrder = orderValue.split(',').map(Number)
@@ -145,7 +157,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
       <div className="group">
         <label className="row-item">
           <span>Course</span>
-          <select value={courseId} onChange={(e) => { setCourseId(e.target.value); setGoal(undefined) }}>
+          <select value={courseId} onChange={(e) => changeCourse(e.target.value)}>
             {([['Favorites', sections.favorites], ['Recently Played', sections.recent], ['Other Courses', sections.others], ['Played Before', sections.before]] as const).map(([name, list]) =>
               list.length ? (
                 <optgroup key={name} label={name}>
@@ -263,6 +275,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const [mapMoved, setMapMoved] = useState(false)
   const [refit, setRefit] = useState(0)
   const [closeIn, setCloseIn] = useState(false)
+  const [aheadFrom, setAheadFrom] = useState<number>()
   const [stayed, setStayed] = useState<number>()
 
   // A target belongs to one hole: drop it when the hole changes.
@@ -273,6 +286,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     setUndo(undefined)
     setDraft(undefined)
     setCloseIn(false)
+    setAheadFrom(undefined)
     if (mode === 'pin') setMode('target')
   }
 
@@ -296,6 +310,11 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const nearGreenNow = toMiddle !== undefined && toMiddle < (tracking ? 12 : 40)
   const score = useScoreOpen(round, idx, nearGreenNow)
   const near = data.settings.zoomGreen && trusted && !farAway && toMiddle !== undefined && toMiddle < (closeIn ? ZOOM_OUT_YARDS : ZOOM_IN_YARDS)
+  // Down the hole, the tee behind you is wasted screen: frame what's left, again after every 60 yards or so.
+  const past = player && hole.tee ? yardsBetween(player, hole.tee) : 0
+  const ahead = data.settings.zoomGreen && trusted && !farAway && !near && toMiddle !== undefined && past > AHEAD_YARDS
+  const nextFrame = !ahead ? undefined : aheadFrom === undefined || Math.abs(toMiddle - aheadFrom) >= AHEAD_YARDS ? Math.round(toMiddle) : aheadFrom
+  if (nextFrame !== aheadFrom && (trusted || !data.settings.zoomGreen)) setAheadFrom(nextFrame)
   if (near !== closeIn && (trusted || !data.settings.zoomGreen)) setCloseIn(near)
   const scoreChip = <ScoreChip round={round} holes={holes} idx={idx} open={score.open} onToggle={score.toggle} strokesOnly={course.parsUnchecked} />
   const tracker = useShotTracker({
@@ -312,7 +331,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     farAway: Boolean(farAway),
     ball: { lie: ball.lie, stance: ball.stance, error: fix ? fix.accuracy / 0.9144 : undefined, advised: advice?.club?.name, weather },
     pickClub: rules,
-    onVoice: () => setVoiceOpen(true),
+    onTalk: () => setAsking(true),
     lead: scoreChip,
   })
 
@@ -450,7 +469,8 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           target={greenView ? undefined : target}
           pin={editing ? undefined : greenView ? greenRead?.pin : pin}
           onPin={setPin}
-          focus={greenView ? 'green' : !editing && closeIn ? 'approach' : 'hole'}
+          focus={greenView ? 'green' : editing ? 'hole' : closeIn ? 'approach' : aheadFrom !== undefined ? 'ahead' : 'hole'}
+          aheadFrom={editing ? undefined : aheadFrom}
           refit={refit}
           layout={bare ? 'bare' : split ? 'split' : 'full'}
           onMoved={setMapMoved}
@@ -597,11 +617,11 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           <button
             className="glass circle"
             onClick={() => {
-              setAsking(true)
+              setVoiceOpen(true)
               onMenuClose?.()
             }}
-            aria-label="Ask or tell your caddy"
-          ><MicIcon /></button>
+            aria-label="Voice note for the Caddy Log"
+          ><NoteIcon size={22} /></button>
           <button
             className={mode === 'practice' ? 'glass circle on' : 'glass circle'}
             onClick={() => {
@@ -711,7 +731,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
               )}
             </>
           )}
-          {asking && <AskSheet round={round} course={course} view={view} caddy={caddy} onClose={() => setAsking(false)} />}
+          {asking && <AskSheet round={round} course={course} view={view} caddy={caddy} listenNow onClose={() => setAsking(false)} />}
           {voiceOpen && (
             <VoiceNoteSheet
               round={round}

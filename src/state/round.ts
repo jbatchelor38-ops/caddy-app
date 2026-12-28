@@ -5,6 +5,7 @@ import type { Steadier } from '../domain/profile'
 import { playsLike } from '../domain/playsLike'
 import type { PlaysLike, Weather } from '../domain/playsLike'
 import { roundHoles } from '../domain/scoring'
+import { allowed, tournamentOn } from '../domain/tournament'
 import type { BallLie, Club, Course, LngLat, Round } from '../domain/types'
 import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import type { AppData } from './data'
@@ -59,6 +60,26 @@ export function reachYards(bag: Club[]): number | undefined {
   return pool.length ? Math.max(...pool.map((c) => c.carry)) + REACH_MARGIN_YARDS : undefined
 }
 
+/** What Tournament Mode may show on the Game tab: everything from before the round being played. */
+export function beforeToday(d: AppData): AppData {
+  const id = d.activeRoundId
+  return { ...d, rounds: d.rounds.filter((r) => r.id !== id), shots: d.shots.filter((s) => s.roundId !== id), log: d.log.filter((e) => e.roundId !== id) }
+}
+
+/** A round nobody plays straight through: started this long ago, it was probably left open by mistake. */
+const LEFT_OVER_MS = 12 * 60 * 60 * 1000
+export const leftOver = (r: Round, now = Date.now()): boolean => !r.finishedAt && now - r.startedAt > LEFT_OVER_MS
+
+/** Finishes a round and keeps it. */
+export const finishRound = (d: AppData, id: string, now = Date.now()): AppData => ({
+  ...d,
+  rounds: d.rounds.map((r) => (r.id === id ? { ...r, finishedAt: now } : r)),
+  activeRoundId: d.activeRoundId === id ? undefined : d.activeRoundId,
+})
+
+/** Whether anything has been scored or tracked in the round yet. */
+export const underWay = (d: AppData, r: Round): boolean => r.current > 0 || r.scores.some((s) => s.strokes !== undefined) || d.shots.some((s) => s.roundId === r.id)
+
 /** What wind and air do to a club when the target is out of reach (a drive, a lay-up). */
 export interface ClubInWind {
   club: Club
@@ -88,7 +109,10 @@ export function caddyAdvice(
   const aim = target ?? middle
   const yards = player && target ? yardsBetween(player, target) : toMiddle
   const s = d.settings
-  const use = { wind: s.useWind, elevation: s.useElevation, temperature: s.useTemperature }
+  // The gate for Tournament Mode. Everything the caddy says about a shot starts from this pick, so it's closed here.
+  const rules = tournamentOn(d)
+  const weatherOk = allowed('weather', rules)
+  const use = { wind: s.useWind && weatherOk, elevation: s.useElevation && allowed('slope', rules), temperature: s.useTemperature && weatherOk }
   const lie = playedLie(cond.lie, yards)
   // Only the clubs that suit the lie.
   const bag = clubsHere(d.bag, lie, onTee)
@@ -106,7 +130,7 @@ export function caddyAdvice(
   }
   const pickYards = pl ? pl.playsLike : yards
   let advice =
-    quality === 'good' && !farAway && pickYards !== undefined
+    allowed('clubPick', rules) && quality === 'good' && !farAway && pickYards !== undefined
       ? (lieAdvice(d.bag, lie, yards!) ?? suggestClub(bag, pickYards / factor, { onTee: onTee && !target }))
       : undefined
 
@@ -137,9 +161,9 @@ export function caddyAdvice(
   }
 
   const missing = {
-    wind: Boolean(pl && s.useWind && pl.wind === undefined),
-    temperature: Boolean(pl && s.useTemperature && pl.temperature === undefined),
-    elevation: Boolean(pl && s.useElevation && pl.elevation === undefined),
+    wind: Boolean(pl && use.wind && pl.wind === undefined),
+    temperature: Boolean(pl && use.temperature && pl.temperature === undefined),
+    elevation: Boolean(pl && use.elevation && pl.elevation === undefined),
   }
   return { advice, yards, playsLike: pl, clubInWind, clubUp, clubUpReason, missing, toTarget: Boolean(target), farAway, onTee, inReach, lie, steadier }
 }

@@ -5,7 +5,9 @@ import { useEffect, useRef } from 'react'
 import type { GreenPoints, Hazard, LngLat, Settings } from '../domain/types'
 import { frameView } from '../geo/frame'
 import type { Padding } from '../geo/frame'
-import { bearingBetween, greenMiddle, offset } from '../geo/geo'
+import { bearingBetween, greenMiddle, offset, yardsBetween } from '../geo/geo'
+import { maxGreenZoom, tournamentOn } from '../domain/tournament'
+import { useStore } from '../state/store'
 
 // MapLibre 6 loads its worker from a separate file; point it at the bundled copy.
 maplibregl.setWorkerUrl(workerUrl)
@@ -22,6 +24,8 @@ const IMAGERY = {
     attribution: 'Imagery: USGS The National Map',
   },
 } as const
+
+const MAX_ZOOM = 20
 
 export type MarkerKind = 'tee' | 'fairway' | 'front' | 'middle' | 'back' | 'player' | 'target' | 'aim' | 'pin'
 
@@ -54,8 +58,10 @@ export interface MapViewProps {
   /** The pin you placed. It can be dragged while the map is on the green. */
   pin?: LngLat
   onPin?: (p: LngLat) => void
-  /** What to frame: the whole hole, the shot into the green, or the green itself. */
-  focus?: 'hole' | 'approach' | 'green'
+  /** What to frame: the whole hole, what's left of it from you, the shot into the green, or the green itself. */
+  focus?: 'hole' | 'ahead' | 'approach' | 'green'
+  /** For `ahead`: yards left when it was last framed. A new number frames it again. */
+  aheadFrom?: number
   /** A new number frames the hole again after you've moved the map. */
   refit?: number
   /** `split`: the hole is framed in the left half, with its details in cards over the right half. `bare`: only the hole. */
@@ -82,13 +88,13 @@ export function MapView(props: MapViewProps) {
   const trailMarkers = useRef(new Map<string, maplibregl.Marker>())
   // Kept across small reframes, so moving the map by hand stays moved until you ask for more.
   const moved = useRef<{ key: string; by: boolean }>({ key: '', by: false })
-  const spots = useRef({ player: props.player, pin: props.pin, trail: props.trail })
+  const spots = useRef({ player: props.player, target: props.target, aim: props.aim, pin: props.pin, trail: props.trail })
   useEffect(() => {
     onTap.current = props.onTap
     onPin.current = props.onPin
     onMoved.current = props.onMoved
     onTrail.current = props.onTrail
-    spots.current = { player: props.player, pin: props.pin, trail: props.trail }
+    spots.current = { player: props.player, target: props.target, aim: props.aim, pin: props.pin, trail: props.trail }
   })
 
   useEffect(() => {
@@ -177,7 +183,7 @@ export function MapView(props: MapViewProps) {
       },
       center: props.courseCenter,
       zoom: 15,
-      maxZoom: 20,
+      maxZoom: MAX_ZOOM,
       attributionControl: { compact: true },
       pitchWithRotate: false,
     })
@@ -213,6 +219,14 @@ export function MapView(props: MapViewProps) {
     else m.once('load', apply)
   }, [props.imagery])
 
+  // Tournament Mode keeps every picture of a green small, in a replay too. Set before the framing below, which it limits.
+  const { data } = useStore()
+  const small = tournamentOn(data)
+  const lat = Math.round(props.courseCenter[1] * 100) / 100
+  useEffect(() => {
+    map.current?.setMaxZoom(small ? Math.min(MAX_ZOOM, maxGreenZoom(lat)) : MAX_ZOOM)
+  }, [small, lat, props.imagery])
+
   // Frame the hole: tee at the bottom, green at the top.
   const middle = greenMiddle(props.green)
   const focus = props.focus ?? 'hole'
@@ -226,8 +240,11 @@ export function MapView(props: MapViewProps) {
       if (view) m.easeTo({ ...view, bearing, offset: [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2], duration: 600 })
     }
     const frame = () => {
-      const { player, pin, trail } = spots.current
-      if (focus !== 'hole' && middle) {
+      const { player, target, aim, pin, trail } = spots.current
+      if (focus === 'ahead' && middle && player) {
+        // The spot you're aiming at, or the corner of a dogleg, may be off the straight line.
+        fit([player, target ?? aim, props.fairway && yardsBetween(props.fairway, middle) < yardsBetween(player, middle) ? props.fairway : undefined, middle, props.green.front, props.green.back], bearingBetween(player, middle), 18.8)
+      } else if (focus !== 'hole' && middle) {
         // Close in: the green with room around it, and you when you're playing to it.
         const from = props.tee ?? player
         const near = focus === 'green' ? [0, 90, 180, 270].map((b) => offset(middle, 20, b)) : [player]
@@ -293,7 +310,7 @@ export function MapView(props: MapViewProps) {
     }
     // Only reframe when the hole changes, gets its first positions, or the focus does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.holeKey, props.imagery, Boolean(props.tee && middle), focus, props.refit, props.layout])
+  }, [props.holeKey, props.imagery, Boolean(props.tee && middle), focus, props.refit, props.layout, props.aheadFrom, focus === 'ahead' && Boolean(props.aim)])
 
   // Markers.
   useEffect(() => {

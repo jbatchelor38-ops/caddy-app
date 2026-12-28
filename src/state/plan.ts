@@ -32,6 +32,13 @@ export function usualTee(d: AppData, course: Course): string {
   return last?.tee && course.tees.includes(last.tee) ? last.tee : (course.tees[1] ?? course.tees[0] ?? '')
 }
 
+/** The nines you played here last: this many of them, or however many that was. */
+export function usualNines(d: AppData, course: Course, count?: number): number[] | undefined {
+  return d.rounds
+    .filter((r) => r.courseId === course.id && r.nineOrder.length > 0 && r.nineOrder.every((n) => course.nines[n]) && (count === undefined || r.nineOrder.length === count))
+    .sort((a, b) => b.startedAt - a.startedAt)[0]?.nineOrder
+}
+
 /** A hole-by-hole plan for these nines and tees, from everything saved on the phone. */
 export function planForCourse(
   d: AppData,

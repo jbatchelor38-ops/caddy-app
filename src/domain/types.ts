@@ -110,6 +110,8 @@ export interface Round {
   quiet?: boolean
   /** Played in Tournament Mode: distances and scoring only while it's going. */
   tournament?: boolean
+  /** Each time Tournament Mode was switched once the round was under way, by hole from 1. */
+  tournamentLog?: { hole: number; on: boolean }[]
   /** Where you put the pin in Green View, by hole index from 0. Only for that day. */
   pins?: Record<number, LngLat>
   /** The round as it was finished, kept from the first correction so it can always be put back. */

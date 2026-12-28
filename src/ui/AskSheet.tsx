@@ -27,11 +27,13 @@ let waiting: { at: string; card: Card; draft: HoleScore; was: HoleScore } | unde
  * Questions get answers; scores, clubs, lies and notes get a card to check
  * first. Nothing is saved until you say so.
  */
-export function AskSheet({ round, course, view, caddy, onClose }: {
+export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
   round: Round
   course: Course
   view: ReturnType<typeof holeView>
   caddy: ReturnType<typeof useCaddy>
+  /** Start listening as it opens. */
+  listenNow?: boolean
   onClose: () => void
 }) {
   const { data } = useStore()
@@ -127,7 +129,7 @@ export function AskSheet({ round, course, view, caddy, onClose }: {
             <span className="secondary small">Hole {view.idx + 1} · {live.name}</span>
           </div>
         </div>
-        <AskPanel id={`${round.id}:${view.idx}`} ctx={ctx} live={live} onTell={tell} talker={talk}>
+        <AskPanel id={`${round.id}:${view.idx}`} ctx={ctx} live={live} onTell={tell} talker={talk} listenNow={listenNow && !resumed}>
           {told && (
             <ToldCard
               key={told.n}

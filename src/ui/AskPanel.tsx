@@ -44,7 +44,7 @@ const TROUBLE: Record<ListenTrouble, string> = {
  * look at what you said, for scores, clubs, lies and notes, and says so when
  * it took it; `children` is where its card goes, under the answers.
  */
-export function AskPanel({ id, ctx, live, onTell, talker, children }: {
+export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }: {
   /** What the answers belong to: "home", or a hole of a round. */
   id: string
   ctx: CaddyContext
@@ -53,6 +53,8 @@ export function AskPanel({ id, ctx, live, onTell, talker, children }: {
   onTell?: (text: string) => string | undefined
   /** Set to what the microphone button does, for a card with one of its own. */
   talker?: RefObject<(() => void) | null>
+  /** Opened by a microphone button, so it's listening as soon as it's open. */
+  listenNow?: boolean
   children?: ReactNode
 }) {
   const { data } = useStore()
@@ -76,7 +78,10 @@ export function AskPanel({ id, ctx, live, onTell, talker, children }: {
   const meter = useRef<((level: number) => void) | null>(null)
   const [trouble, setTrouble] = useState<string>()
   const ear = useRef<Listening | undefined>(undefined)
-  useEffect(() => () => ear.current?.cancel(), [])
+  useEffect(() => () => {
+    ear.current?.cancel()
+    ear.current = undefined
+  }, [])
   // Ready by the time you reach for the button.
   useEffect(() => {
     if (pack.state === 'ready') warmVoice()
@@ -202,6 +207,18 @@ export function AskPanel({ id, ctx, live, onTell, talker, children }: {
   useEffect(() => {
     if (talker) talker.current = talk
   })
+  // Only once voice is on the phone: nobody asked for a download or the keyboard yet.
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!listenNow || opened.current || pack.state === 'checking') return
+    opened.current = true
+    if (pack.state === 'ready') talk()
+    // Once, when it's known whether voice is ready.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pack.state])
+  useEffect(() => () => {
+    opened.current = false
+  }, [])
   const canTalk = pack.state === 'ready' || pack.state === 'none' || pack.state === 'downloading' || pack.state === 'failed' || Boolean(recognizerClass())
 
   // The box stays put while the rest scrolls, so bring the reason out from behind it.
