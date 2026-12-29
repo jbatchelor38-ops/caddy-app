@@ -4,7 +4,7 @@ import { describeWind } from '../domain/playsLike'
 import type { PlaysLike } from '../domain/playsLike'
 import type { Course, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, greenSpot, trueMiddle, yardsBetween } from '../geo/geo'
-import { justLogged, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
+import { justLogged, realAim, shotStart, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
 import { useOnline } from '../platform/network'
 import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
@@ -234,25 +234,19 @@ text={inStyle(persona, 'call', `${chosen?.name ?? advice.label}. ${showPl ? `Pla
           logged={justLogged(data, round, idx + 1, player, yardsBetween)}
           onLog={() => {
             if (!round) return
-            // Only record an aim the shot was really played at: a spot you
-            // tapped, or the green when this club can reach it. A drive or
-            // lay-up "aimed at the green" would read as a huge miss.
-            const aimAt = target ?? middle
-            const aimYards = aimAt ? yardsBetween(player, aimAt) : undefined
-            const realAim = aimAt && aimYards !== undefined && (target || Math.abs(aimYards - chosen.carry) <= chosen.carry * 0.15)
-            update((d) =>
-              logShot(d, round, {
+            update((d) => {
+              const start = shotStart(d, round, idx + 1, player, hole, onTee, loc.fix ? loc.fix.accuracy / 0.9144 : undefined)
+              return logShot(d, round, {
                 club: chosen,
-                from: player,
-                ...(realAim ? { aim: aimAt, aimYards, playsLike: pl?.playsLike } : {}),
+                ...start,
+                ...realAim({ from: start.from, phone: player, club: chosen, target, middle, playsLike: pl?.playsLike }, yardsBetween),
                 hole: idx + 1,
                 lie: ball.lie,
                 stance: ball.stance,
-                error: loc.fix ? loc.fix.accuracy / 0.9144 : undefined,
                 advised: advice?.club?.name,
                 weather,
-              }, yardsBetween),
-            )
+              }, yardsBetween)
+            })
           }}
           onUndo={(id) => update((d) => undoShot(d, id))}
           pending={Boolean(pendingShot(data, round, idx + 1))}

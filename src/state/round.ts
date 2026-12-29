@@ -1,3 +1,4 @@
+import { atTee } from '../domain/tee'
 import { suggestClub } from '../domain/bag'
 import type { ClubAdvice } from '../domain/bag'
 import { clubsHere, playedLie, punchClub, sandClub } from '../domain/lie'
@@ -105,7 +106,7 @@ export function caddyAdvice(
   const toMiddle = player && middle ? yardsBetween(player, middle) : undefined
   const farAway = toMiddle !== undefined && toMiddle > FAR_AWAY_YARDS
   // You can say you're on the tee when it's mapped somewhere else, or say you're not.
-  const onTee = cond.lie ? cond.lie === 'tee' : Boolean(player && view.hole.tee && yardsBetween(player, view.hole.tee) < 30)
+  const onTee = cond.lie ? cond.lie === 'tee' : atTee(view.hole, player)
   const aim = target ?? middle
   const yards = player && target ? yardsBetween(player, target) : toMiddle
   const s = d.settings
