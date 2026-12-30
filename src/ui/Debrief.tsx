@@ -5,9 +5,16 @@ import { toParLabel } from '../domain/scoring'
 import type { Course, Round } from '../domain/types'
 import { useStore } from '../state/store'
 import { roundDebrief } from '../state/plan'
+import { ChevronRight } from './icons'
 
 /** The caddy's look back at a finished round. */
-export function Debrief({ round, course }: { round: Round; course: Course | undefined }) {
+export function Debrief({ round, course, shots = 0, onShots }: {
+  round: Round
+  course: Course | undefined
+  /** How many shots were tracked, and a way to them. */
+  shots?: number
+  onShots?: () => void
+}) {
   const { data } = useStore()
   const d = useMemo(() => roundDebrief(data, round, course), [data, round, course])
 
@@ -70,6 +77,14 @@ export function Debrief({ round, course }: { round: Round; course: Course | unde
         <>
           <h2 className="group-label">Your shots and notes</h2>
           <ul className="group debrief-list">{d.shots.map((w) => <li key={w}>{w}</li>)}</ul>
+          {shots > 0 && onShots && (
+            <div className="group">
+              <button className="row-item link" onClick={onShots}>
+                <span>{shots === 1 ? 'See Your Tracked Shot' : `See All ${shots} Tracked Shots`}</span>
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
         </>
       )}
 

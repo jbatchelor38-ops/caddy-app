@@ -4,6 +4,7 @@ import { adviceTaken, replayRound, shotConditions, shotResult } from '../domain/
 import type { ReplayShot } from '../domain/replay'
 import { roundHoles, toParLabel } from '../domain/scoring'
 import type { Course, Round } from '../domain/types'
+import { pendingShot } from '../state/game'
 import { roundLog } from '../state/log'
 import { roundShots } from '../state/plan'
 import { useStore } from '../state/store'
@@ -13,8 +14,8 @@ import { MapView } from './MapView'
 import { scrollToTop } from './RoundEditor'
 import { SafeBoundary } from './SafeBoundary'
 
-/** A finished round, hole by hole: the shots you tracked, on the map and in a list. */
-export function ReplayScreen({ round, course, onBack }: { round: Round; course: Course | undefined; onBack: () => void }) {
+/** A round, hole by hole: the shots you tracked, on the map and in a list. */
+export function ReplayScreen({ round, course, live, onBack }: { round: Round; /** Still being played. */ live?: boolean; course: Course | undefined; onBack: () => void }) {
   const { data } = useStore()
   const units = data.settings.units
   const fmt = (y: number) => displayYards(y, units)
@@ -22,10 +23,11 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
     () => replayRound({ holes: roundHoles(round, course), scores: round.scores, shots: roundShots(data, round.id), log: roundLog(data, round.id) }),
     [data, round, course],
   )
-  const [idx, setIdx] = useState(() => Math.max(0, holes.findIndex((h) => h.shots.length)))
+  const [idx, setIdx] = useState(() => Math.max(0, live ? (holes[round.current]?.shots.length ? round.current : holes.findLastIndex((h) => h.shots.length)) : holes.findIndex((h) => h.shots.length)))
   const [picked, setPicked] = useState<string>()
   useEffect(() => { scrollToTop() }, [])
   const h = holes[idx]
+  const going = live ? pendingShot(data, round, idx + 1)?.id : undefined
   const trail = useMemo(
     () => h?.shots.map((s) => ({ id: s.shot.id, n: s.n, from: s.shot.from, to: s.shot.to, on: s.shot.id === picked })),
     [h, picked],
@@ -44,7 +46,7 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
     yards ? fmt(yards) : '',
   ].filter(Boolean).join(' \u00b7 ')
   const card = [
-    score.strokes ? `Score ${score.strokes} (${toParLabel(score.strokes, hole.par)})` : 'No score',
+    live && round.quiet ? '' : score.strokes ? `Score ${score.strokes} (${toParLabel(score.strokes, hole.par)})` : 'No score',
     score.putts !== undefined ? `${score.putts} ${score.putts === 1 ? 'putt' : 'putts'}` : '',
     score.penalties ? `${score.penalties} ${score.penalties === 1 ? 'penalty' : 'penalties'}` : '',
   ].filter(Boolean).join(' \u00b7 ')
@@ -54,7 +56,7 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
       <header className="page-head">
         <div className="nav-row"><button className="text-btn" onClick={onBack}><ChevronLeft size={22} /> Scorecard</button></div>
         <div className="stack">
-          <h1 className="large-title">Round Replay</h1>
+          <h1 className="large-title">Tracked Shots</h1>
           <span className="secondary">{round.courseName}, {new Date(round.startedAt).toLocaleDateString()}</span>
         </div>
       </header>
@@ -94,7 +96,7 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
               {h.shots.map((s) => (
                 <li key={s.shot.id}>
                   {s.gapBefore && <p className="replay-gap">A shot before this one wasn&rsquo;t tracked.</p>}
-                  <ShotRow s={s} on={s.shot.id === picked} onPick={() => toggle(s.shot.id)} fmt={fmt} />
+                  <ShotRow s={s} going={live && s.shot.id === going} on={s.shot.id === picked} onPick={() => toggle(s.shot.id)} fmt={fmt} />
                 </li>
               ))}
             </ol>
@@ -117,8 +119,8 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
   )
 }
 
-function ShotRow({ s, on, onPick, fmt }: { s: ReplayShot; on: boolean; onPick: () => void; fmt: (y: number) => string }) {
-  const result = shotResult(s, fmt)
+function ShotRow({ s, going, on, onPick, fmt }: { s: ReplayShot; /** Hit, and not walked to yet. */ going?: boolean; on: boolean; onPick: () => void; fmt: (y: number) => string }) {
+  const result = going ? 'Tap At My Ball when you reach it' : shotResult(s, fmt)
   const advice = adviceTaken(s.shot)
   const about = shotConditions(s.shot, fmt)
   const more = [

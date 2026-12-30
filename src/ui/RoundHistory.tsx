@@ -3,6 +3,7 @@ import { roundHoles, toParLabel, totals } from '../domain/scoring'
 import type { Course, PastRound, Round } from '../domain/types'
 import { parsAreReal } from '../state/courseLibrary'
 import { asRound, keptTwice, pastPutts, toFillIn } from '../state/imported'
+import { roundShots } from '../state/plan'
 import { pastToPar } from '../state/stats'
 import { useStore } from '../state/store'
 import { signedPar as toPar } from './format'
@@ -17,7 +18,7 @@ type Entry =
 const RECENT = 3
 
 /** "34 putts · 7/14 fairways · 5/18 greens", with only what was really kept. */
-function quickStats(e: Entry, courseOf: (r: Round) => Course | undefined): string {
+function quickStats(e: Entry, courseOf: (r: Round) => Course | undefined, shots: number): string {
   const bits: (string | false | undefined)[] = []
   if (e.kind === 'past') {
     const putts = pastPutts(e.past)
@@ -29,7 +30,7 @@ function quickStats(e: Entry, courseOf: (r: Round) => Course | undefined): strin
     const played = e.round.scores.filter((s) => s.strokes !== undefined)
     // Putts on half the holes would read as a great day on the greens.
     const all = played.length > 0 && played.every((s) => s.putts !== undefined)
-    bits.push(all && `${t.putts} putts`, t.fairwayChances > 0 && `${t.fairwaysHit}/${t.fairwayChances} fairways`, t.girChances > 0 && parsAreReal(e.round, c) && `${t.greensInReg}/${t.girChances} greens`)
+    bits.push(all && `${t.putts} putts`, t.fairwayChances > 0 && `${t.fairwaysHit}/${t.fairwayChances} fairways`, t.girChances > 0 && parsAreReal(e.round, c) && `${t.greensInReg}/${t.girChances} greens`, shots > 0 && `${shots} tracked ${shots === 1 ? 'shot' : 'shots'}`)
   }
   return bits.filter(Boolean).join(' · ')
 }
@@ -82,7 +83,7 @@ export function RoundHistory({ onOpenApp, onOpenPast, onFillIn }: { onOpenApp: (
   }
 
   const row = (e: Entry, look?: boolean) => {
-    const line = look ? quickStats(e, courseOf) : undefined
+    const line = look ? quickStats(e, courseOf, e.kind === 'app' ? roundShots(data, e.id).length : 0) : undefined
     const stats = line && <span className="secondary small">{line}</span>
     if (e.kind === 'app') {
       const r = e.round
