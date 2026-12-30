@@ -72,8 +72,12 @@ export interface Course {
 }
 
 export type FairwayResult = 'hit' | 'left' | 'right' | 'short' | 'long'
-/** Approach into the green: on it in regulation, or missed short or long. */
-export type GreenResult = 'hit' | 'short' | 'long'
+/**
+ * Approach into the green: on it in regulation, missed short or long, or
+ * already too many shots in to have a chance at it. No chance is a missed
+ * green, but says nothing about which way you miss.
+ */
+export type GreenResult = 'hit' | 'short' | 'long' | 'noChance'
 
 export interface HoleScore {
   strokes?: number
