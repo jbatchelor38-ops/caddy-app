@@ -59,7 +59,7 @@ export interface Course {
   tees: string[]
   note?: string
   updatedAt: number
-  /** Added from the courses in your 18Birdies rounds, or by you. */
+  /** Added from the courses in your imported rounds ('18birdies', whichever file they came from), or by you. */
   source?: '18birdies' | 'added'
   /** One of your favorites: listed first. */
   favorite?: boolean
@@ -278,7 +278,8 @@ export interface MissCounts {
 export interface PastRound {
   /** e.g. "18birdies:<their id>", so importing the same file twice adds nothing. */
   id: string
-  source: '18birdies'
+  /** 'file' for any other .json file. Its rounds can be a total with no holes (every hole null). */
+  source: '18birdies' | 'file'
   at: number
   courseName: string
   /** Strokes per hole; null where none was entered. */

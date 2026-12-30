@@ -50,8 +50,8 @@ stored only on the phone (IndexedDB), and your
 live position is never saved. The one exception is shot logging: when you tap
 Log This Shot or Ball's Here, the spot you hit from, where the ball finished
 and where you aimed are kept on the phone (and in backups you save), so the
-caddy can learn your distances and misses. Rounds imported from 18Birdies keep
-only scores, round stats, course names and tracked shot positions; nothing
+caddy can learn your distances and misses. Rounds imported from 18Birdies, or from
+any other .json file with golf rounds in it, keep only scores, round stats, course names and tracked shot positions; nothing
 else in that file is read, and the file never leaves the phone. The app fetches satellite photos from Esri or USGS
 (which see the map area you're viewing, not your GPS fix), and contacts
 OpenStreetMap's servers only when you ask: finding a course's holes, a course

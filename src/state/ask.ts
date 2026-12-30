@@ -19,7 +19,7 @@ import { followUp } from './followUp'
 import { caddyContext, practiceInput } from './caddyContext'
 import type { CaddyContext } from './caddyContext'
 import type { AppData } from './data'
-import { countedHistory, pastPutts } from './imported'
+import { countedHistory, pastPutts, sourceName } from './imported'
 import { challengeFor } from './practice'
 import { courseAverages, pastToPar } from './stats'
 import { planForCourse, roundDebrief, usualTee } from './plan'
@@ -456,7 +456,7 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
         if (fw.pct !== undefined) lines.push(`You hit ${Math.round(fw.pct)}% of fairways${fw.side ? `, and miss ${fw.side} more` : ''}.`)
         lines.push('Hit driver where the landing area is wide. Where water or out of bounds is in reach, or the fairway pinches, the game plan picks the club that stays short of it. A ball in play beats 20 extra yards.')
       }
-      if (!f) return reply(`Not enough tracked to judge your ${name} yet. Enter putts, fairways and greens on the card, or import your 18Birdies rounds.`, lines.length ? lines : undefined)
+      if (!f) return reply(`Not enough tracked to judge your ${name} yet. Enter putts, fairways and greens on the card, or import your past rounds.`, lines.length ? lines : undefined)
       return reply(
         `${f.why}`,
         [...lines, ...(f.strokes !== undefined && f.strokes > 0 ? [`About ${f.strokes} strokes a round against a typical ${plan.goal} handicap.`] : []), ...f.drills.slice(0, 2).map((dr) => `${dr.name}: ${dr.how}`)],
@@ -571,14 +571,14 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
     case 'misses': {
       const found = insights(ctx.fairways, ctx.greens, ctx.clubs)
       if (!found.length) {
-        return reply('No clear pattern yet. Mark fairways and greens on the card, or import your 18Birdies rounds, and I\u2019ll find it.')
+        return reply('No clear pattern yet. Mark fairways and greens on the card, or import your past rounds, and I\u2019ll find it.')
       }
       return reply(`From your last ${ctx.recentRounds} rounds:`, found.map((i) => `${i.title}. ${i.detail}`), ['What should I practice?'])
     }
     case 'handicap': {
-      if (ctx.index === undefined) return reply('Three scores are needed for a handicap. Finish rounds on rated tees, or import your 18Birdies rounds.')
+      if (ctx.index === undefined) return reply('Three scores are needed for a handicap. Finish rounds on rated tees, or import your past rounds.')
       const t = tracking(d)
-      const lines = [t.handicap.index !== undefined ? 'Worked out the World Handicap System way from your scores. An estimate, not an official index.' : 'This is the newest handicap from your 18Birdies rounds.']
+      const lines = [t.handicap.index !== undefined ? 'Worked out the World Handicap System way from your scores. An estimate, not an official index.' : 'This is the newest handicap in your imported rounds.']
       if (t.nextCourseHandicap) lines.push(`On ${t.nextCourseHandicap.where} you get ${t.nextCourseHandicap.strokes} strokes.`)
       return reply(`About ${ctx.index.toFixed(1)}.`, lines, ['What\u2019s my weakest area?'])
     }
@@ -606,7 +606,7 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
         ].filter(Boolean)
       const over = pastToPar(d, h)
         return reply(
-          `${h.strokes}${over !== undefined ? ` (${over > 0 ? '+' : ''}${over})` : ''} at ${h.courseName}, ${new Date(h.at).toLocaleDateString()}, from 18Birdies.`,
+          `${h.strokes}${over !== undefined ? ` (${over > 0 ? '+' : ''}${over})` : ''} at ${h.courseName}, ${new Date(h.at).toLocaleDateString()}, from ${sourceName(h)}.`,
           parts.length ? [parts.join(', ') + '.', 'Finish a round in this app for the full debrief: where the strokes went and what to practice.'] : undefined,
           ['What should I practice?'],
         )
@@ -664,7 +664,7 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
       ])
     case 'target': {
       const course = homeCourse(d)
-      if (!course || ctx.index === undefined) return reply('I need a handicap and a course for that. Import your 18Birdies rounds or finish three rounds here.')
+      if (!course || ctx.index === undefined) return reply('I need a handicap and a course for that. Import your past rounds or finish three rounds here.')
       const order = course.nines.length >= 2 ? [0, 1] : [0]
       const tee = usualTee(d, course)
       const rating = roundRating(course, { nineOrder: order, tee })

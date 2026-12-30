@@ -92,7 +92,7 @@ interface Played {
 export function playedCourseNames(history: PastRound[]): Played[] {
   const byKey = new Map<string, Played>()
   for (const r of history) {
-    if (r.source !== '18birdies' || !r.courseName || r.courseName === 'Unknown course') continue
+    if (!r.courseName || r.courseName === 'Unknown course') continue
     const key = courseKey(r.courseName)
     if (!key) continue
     const { name, closed } = cleanCourseName(r.courseName)

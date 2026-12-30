@@ -10,7 +10,8 @@ import { BrandLine } from './BrandLine'
 import { AddCourse } from './AddCourse'
 import { Backup, quietNudge } from './Backup'
 import { displayYards, inUnits, unitShort } from './format'
-import { CarrySuggestions, Import18 } from './MyGame'
+import { ImportRounds } from './ImportRounds'
+import { CarrySuggestions } from './MyGame'
 import { AppearanceRow, BigNumberRow, CaddyRows, CoachTipsRow, SchemePick, UnitsRow } from './Personalize'
 import { PhotoSetting } from './PhotoSetting'
 import { SpeakButton } from './Speak'
@@ -242,16 +243,18 @@ function Rounds() {
       <Head title="Your Past Rounds" words="Optional, and a head start for your caddy" />
       {imported === 0 && (
         <div className="card about-card">
-          <p>Used 18Birdies? Bring your rounds along, and your caddy starts out knowing your scores, your usual misses and the shots you tracked.</p>
+          <p>Used another golf app? Bring your rounds along, and your caddy starts out knowing your scores.</p>
+          <p><b>From 18Birdies</b>, which also brings your tracked shots:</p>
           <ol className="setup-how">
             <li>Go to <a href="https://18birdies.com/download-account-data" target="_blank" rel="noreferrer">18birdies.com/download-account-data</a>, sign in and tap Request My Data.</li>
             <li>Save the file, called 18Birdies_archive.json.</li>
             <li>Choose it here.</li>
           </ol>
-          <p className="secondary small">The file is read on this phone. Only your rounds and shots are kept, not your account, friends or chats.</p>
+          <p><b>From any other app:</b> look for Export or Download My Data in its settings, and choose the .json file it gives you. You see the rounds it finds before they&rsquo;re saved.</p>
+          <p className="secondary small">The file is read on this phone. Only your golf is kept, not your account, friends or chats.</p>
         </div>
       )}
-      <Import18 explained />
+      <ImportRounds explained />
       {better && (
         <>
           <h2 className="group-label">Your Shots Say</h2>
@@ -260,7 +263,7 @@ function Rounds() {
       )}
       <p className="footnote">
         {imported === 0
-          ? 'No file yet, or used another app? Go on without it. The import is always in Courses & Settings, and 18Birdies is the only app it reads for now.'
+          ? 'No file yet? Go on without it. The import is always in Courses & Settings.'
           : 'You can add newer rounds any time in Courses & Settings.'}
       </p>
     </>

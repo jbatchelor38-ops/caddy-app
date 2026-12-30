@@ -98,7 +98,7 @@ function DetailsForm({ past, draft, setDraft }: { past: PastRound; draft: Detail
       </div>
       {theirs !== undefined && par !== undefined && theirs !== par && (
         <p className="footnote" role="status">
-          18Birdies had this round at par {theirs}, and these nines add up to {par}. Check the nines, or the pars on the course page.
+          {past.source === 'file' ? 'Your file' : '18Birdies'} had this round at par {theirs}, and these nines add up to {par}. Check the nines, or the pars on the course page.
         </p>
       )}
     </>

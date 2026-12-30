@@ -17,7 +17,7 @@ import { AppearanceRow, BigNumberRow, CaddyRows, CoachTipsRow, SchemePick, Units
 import { PhotoSetting } from './PhotoSetting'
 import { TourOverlay } from './Tour'
 import { CourseEditor } from './CourseEditor'
-import { Import18 } from './MyGame'
+import { ImportRounds } from './ImportRounds'
 import { TalkSettings, VoiceSettings } from './VoiceSettings'
 import { ChevronDown, ChevronLeft, ChevronRight, StarIcon } from './icons'
 
@@ -127,7 +127,7 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
                 }}
               />
               <p className="footnote">
-                The other courses in your 18Birdies rounds. Open one to find it on the map, then map its greens like Star Hill
+                The other courses in your imported rounds. Open one to find it on the map, then map its greens like Star Hill
                 to play it with the caddy.
               </p>
             </>
@@ -249,7 +249,7 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
       <TalkSettings />
       <VoiceSettings />
 
-      <Import18 />
+      <ImportRounds />
 
       <span className="group-label">Backup</span>
       <p className="footnote">

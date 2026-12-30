@@ -115,3 +115,8 @@
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .welcome-bar { background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+.import-ask { margin: 0; padding: 12px 16px; }
+/* Clear of the tab bar when it scrolls into view. */
+.import-found { scroll-margin-bottom: 110px; }
+.welcome .import-found { scroll-margin-bottom: 12px; }
