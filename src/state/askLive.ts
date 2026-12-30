@@ -43,6 +43,26 @@ export interface LiveHole {
   clubs: { name: string; carry: number }[]
   lie?: BallLie
   ifLie: (lie: BallLie) => { play?: string; cost?: string }
+  /** The same shot with a club of your choice, or laying up. Nothing when there's no plan to be had here. */
+  tryClub?: (name: string) => Tried | undefined
+  layUp?: (leave?: number) => Tried | undefined
+}
+
+/** How a club you asked about would do on this shot, from the same math as the caddy's own call. */
+export interface Tried {
+  club: string
+  approach: boolean
+  /** What it carries today, and how far the green is. */
+  carries: number
+  toGreen: number
+  leaves?: number
+  risk: Risk
+  reasons: string[]
+  /** It would end in water or out of bounds. */
+  finds: boolean
+  aim: string
+  /** Not a club for this lie. */
+  unsuited?: boolean
 }
 
 export type LiveIntent =
@@ -53,6 +73,11 @@ export type LiveIntent =
   | { kind: 'hazard'; hazard?: HazardKind }
   | { kind: 'yardage'; to?: 'front' | 'middle' | 'back' | 'pin' | 'target' }
   | { kind: 'standing' }
+  /** "What about my 6 iron?" Without a club it's the one the caddy called. */
+  | { kind: 'withClub'; clubId?: string; focus?: Focus }
+  /** `leave`: yards you'd like to have left. */
+  | { kind: 'layUp'; leave?: number; focus?: Focus }
+type Focus = 'aim' | 'leaves' | 'risk'
 
 type Fmt = (yards: number) => string
 type Reply = (text: string, lines?: string[], follow?: string[]) => CaddyAnswer
@@ -87,7 +112,7 @@ export function answerTournament(intent: { kind: string }, at: LiveHole, fmt: Fm
   return reply(TOURNAMENT_ANSWER, TOURNAMENT_LINES, TOURNAMENT_QUESTIONS.slice(0, 2))
 }
 
-export function answerLive(intent: LiveIntent, live: LiveHole, fmt: Fmt, reply: Reply): CaddyAnswer {
+export function answerLive(intent: LiveIntent, live: LiveHole, fmt: Fmt, reply: Reply, club?: string): CaddyAnswer {
   if (intent.kind === 'standing') return standing(live, reply)
   if (intent.kind === 'lie') return whatIf(intent, live, reply)
   if (live.blocked) return reply(live.blocked, undefined, ['What club for 150?', 'How have I played this hole before?'])
@@ -103,6 +128,8 @@ export function answerLive(intent: LiveIntent, live: LiveHole, fmt: Fmt, reply: 
       )
     }
     case 'goForIt': return goForIt(live, fmt, reply)
+    case 'withClub': return withClub(club ?? live.call?.club, intent.focus, live, fmt, reply)
+    case 'layUp': return layingUp(intent, live, fmt, reply)
     case 'safest': return safest(live, fmt, reply)
     case 'hazard': return hazards(intent.hazard, live, fmt, reply)
     case 'yardage': {
@@ -157,6 +184,82 @@ function goForIt(live: LiveHole, fmt: Fmt, reply: Reply): CaddyAnswer {
     live.onTee ? `Not off this tee. It\u2019s ${dist} to the green, so get one in play first.` : `No, the green is out of reach. It\u2019s ${dist} from here${live.lie && live.lie !== 'fairway' && live.lie !== 'tee' ? ` ${fromLie(live.lie)}` : ''}.`,
     live.call ? [`I\u2019d ${live.call.play}${rec?.leaves !== undefined ? `, leaving about ${fmt(rec.leaves)}` : ''}.`] : undefined,
     ['What should I hit?'],
+  )
+}
+
+const riskLine = (t: Pick<Tried, 'risk' | 'reasons'>) => `${cap(RISK[t.risk])}${t.reasons.length ? `: ${t.reasons.slice(0, 2).join('; ')}` : ', with no mapped trouble in reach'}.`
+/** What it leaves, or how it fits the distance. */
+function reaches(t: Tried, fmt: Fmt): string {
+  if (!t.approach) return t.leaves !== undefined ? `Your ${t.club} leaves about ${fmt(t.leaves)}.` : `Your ${t.club} carries about ${fmt(t.carries)} here.`
+  const past = Math.round(t.carries - t.toGreen)
+  return `Your ${t.club} carries about ${fmt(t.carries)} here, ${Math.abs(past) < 3 ? 'right at the middle' : `${fmt(Math.abs(past))} ${past > 0 ? 'past' : 'short of'} the middle`}.`
+}
+function focused(t: Tried, focus: Focus, fmt: Fmt, reply: Reply): CaddyAnswer {
+  if (focus === 'risk') return reply(riskLine(t), [reaches(t, fmt), t.aim])
+  if (focus === 'aim') return reply(t.aim, [riskLine(t)])
+  return reply(t.approach ? `That one\u2019s at the green. ${reaches(t, fmt)}` : reaches(t, fmt), [riskLine(t)])
+}
+
+/** "What about my 6 iron?": the same shot, planned with that club. */
+function withClub(name: string | undefined, focus: Focus | undefined, live: LiveHole, fmt: Fmt, reply: Reply): CaddyAnswer {
+  const call = live.call
+  const mine = call ? `I\u2019d ${call.play}.` : ''
+  const t = name ? live.tryClub?.(name) : undefined
+  if (!t) {
+    // By the green, in the trees, or at your own target there's no plan to compare, only the call.
+    if (!name || name === call?.club || focus) return call ? reply(`${cap(call.play)}.`, sentences(call.why)) : reply('I don\u2019t have a pick for this spot yet.')
+    const carry = live.clubs.find((c) => c.name === name)?.carry
+    const to = live.target ? live.to.target : live.to.middle
+    return reply(
+      carry === undefined ? `I wouldn\u2019t hit your ${name} here.` : `Your ${name} carries about ${fmt(carry)}${to !== undefined ? `, and it\u2019s ${fmt(to)} to ${live.target ? 'your target' : 'the green'}` : ''}.`,
+      mine ? [mine] : undefined,
+      ['What should I hit?'],
+    )
+  }
+  if (focus) return focused(t, focus, fmt, reply)
+  const rec = live.options.find((o) => o.kind === 'recommended')
+  const past = t.carries - t.toGreen
+  const says = t.club === (rec?.club ?? call?.club) ? 'That\u2019s my call too.'
+    : t.finds || t.unsuited || t.risk === 'high' ? 'I wouldn\u2019t.'
+    : t.approach && past > 12 ? 'It goes long.'
+    : t.approach && past < -12 ? 'It comes up short.'
+    : 'You could.'
+  return reply(
+    `${says} ${reaches(t, fmt)}`,
+    [
+      ...(t.unsuited ? [`It isn\u2019t a club for this shot${live.lie ? ` ${fromLie(live.lie)}` : ' off the ground'}.`] : []),
+      riskLine(t),
+      t.aim,
+      ...(rec && rec.club !== t.club ? [`My call is still your ${rec.club}, ${RISK[rec.risk]}.`] : []),
+    ],
+    ['What should I hit?', 'What\u2019s my safest option?'],
+  )
+}
+
+/** "What if I lay up?" */
+function layingUp(intent: Extract<LiveIntent, { kind: 'layUp' }>, live: LiveHole, fmt: Fmt, reply: Reply): CaddyAnswer {
+  if (live.call?.putt) return reply('You\u2019re already there. Get it close and make your putt.')
+  if (live.onTee && live.par === 3) return reply('Not on a par 3. Aim for the safe side of the green and take your par.', undefined, ['What should I hit?', 'What\u2019s my safest option?'])
+  if (live.target) return reply('You\u2019ve tapped your own target, so I\u2019m only looking at that. Tap Clear Target and ask me again.', undefined, ['What should I hit?'])
+  const t = live.layUp?.(intent.leave)
+  if (!t) return reply(`There\u2019s no lay-up that makes sense from here${live.call ? `. I\u2019d ${live.call.play}` : ''}.`, undefined, ['What\u2019s my safest option?'])
+  if (intent.focus) return focused(t, intent.focus, fmt, reply)
+  const rec = live.options.find((o) => o.kind === 'recommended')
+  const RANK: Record<Risk, number> = { low: 0, some: 1, high: 2 }
+  const mine = !rec ? [] : rec.club === t.club && !rec.approach ? ['That\u2019s my call too.'] : [`My call is still your ${rec.club}, ${RISK[rec.risk]}.`]
+  // Laying up isn't always the safer one, and that comes first when it isn't.
+  const worse = Boolean(rec && RANK[t.risk] > RANK[rec.risk])
+  const off = intent.leave !== undefined && t.leaves !== undefined && Math.abs(t.leaves - intent.leave) > 12
+  return reply(
+    `Lay up with your ${t.club}${t.leaves !== undefined ? `, leaving about ${fmt(t.leaves)}` : ''}.`,
+    [
+      ...(worse ? mine : []),
+      ...(off ? [`That\u2019s the closest a full swing gets to leaving ${fmt(intent.leave!)}.`] : []),
+      riskLine(t),
+      t.aim,
+      ...(worse ? [] : mine),
+    ],
+    ['Should I go for the green?', 'What should I hit?'],
   )
 }
 

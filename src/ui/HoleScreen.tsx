@@ -3,6 +3,7 @@ import type { Course, GreenPoints, Hazard, HazardKind, Hole, HoleScore, LngLat, 
 import { HAZARD_NAMES } from '../domain/strategy'
 import { displayDistance, greenMiddle, greenSpot, yardsBetween } from '../geo/geo'
 import { useOnline } from '../platform/network'
+import { primeSpeech } from '../platform/speech'
 import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { MAX_HAZARDS } from '../state/data'
@@ -332,7 +333,10 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     farAway: Boolean(farAway),
     ball: { lie: ball.lie, stance: ball.stance, error: fix ? fix.accuracy / 0.9144 : undefined, advised: advice?.club?.name, weather },
     pickClub: rules,
-    onTalk: () => setAsking(true),
+    onTalk: () => {
+      primeSpeech()
+      setAsking(true)
+    },
     lead: scoreChip,
   })
 

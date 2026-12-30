@@ -51,11 +51,18 @@ export function VoiceSettings() {
           </div>
         </div>
         <label className="row-item">
+          <span className="stack"><span>Keep the conversation going</span><span className="secondary small">Answers out loud, then listens for your next question.</span></span>
+          <span className="switch">
+            <input type="checkbox" checked={!prefs.oneAtATime} onChange={(e) => change({ oneAtATime: e.target.checked ? undefined : true }, false)} />
+          </span>
+        </label>
+        {/* A conversation is always out loud, so there's nothing to choose. */}
+        {prefs.oneAtATime && <label className="row-item">
           <span>Answer aloud when I talk</span>
           <span className="switch">
             <input type="checkbox" checked={Boolean(prefs.answers)} onChange={(e) => change({ answers: e.target.checked || undefined }, false)} />
           </span>
-        </label>
+        </label>}
         <div className="row-item">
           <span>Hear a sample</span>
           <span style={{ display: 'flex', gap: 20 }}>
