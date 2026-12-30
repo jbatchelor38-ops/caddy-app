@@ -32,6 +32,8 @@ export interface VoiceAsk {
   /** Ends by itself when you stop talking. Off for a note, which ends with Done. */
   handsFree?: boolean
   mostMs?: number
+  /** Extra waiting after a pause, going by what's been said so far. */
+  moreMs?: (words: string) => number
   on: {
     stage: (s: VoiceStage) => void
     /** How loud it is now, 0 to 1, many times a second. */
@@ -220,9 +222,11 @@ export function startVoice(ask: VoiceAsk): VoiceSession {
     // Until the engine has started there are no words to go by, only how loud it is.
     const since = Math.max(changed, engine.ready() ? 0 : loud)
     const quiet = now - loud > 700
-    if (since && ((quiet && now - since > PAUSE_MS) || now - since > NOISY_PAUSE_MS)) stop()
+    // Telling a longer story, you stop to think.
+    const more = ask.moreMs?.(text) ?? 0
+    if (since && ((quiet && now - since > PAUSE_MS + more) || now - since > NOISY_PAUSE_MS + more)) stop()
     // Someone else can keep the words coming after you're done.
-    else if (since && now - youAt > OTHERS_PAUSE_MS) stop()
+    else if (since && now - youAt > OTHERS_PAUSE_MS + more) stop()
     else if (!since && now - began > NOTHING_MS) stop()
   }
 

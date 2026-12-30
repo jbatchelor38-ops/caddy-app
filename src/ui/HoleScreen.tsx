@@ -10,7 +10,7 @@ import { useLive } from '../state/live'
 import { BackupNudge, RestoreMapsCard } from './Backup'
 import { holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
-import { shotForNote } from '../state/game'
+import { aimPending, shotForNote } from '../state/game'
 import { makesNoDifference } from '../domain/playsLike'
 import { useStore } from '../state/store'
 import { mappedHoleCount } from '../state/maps'
@@ -429,12 +429,18 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   // First tap marks one end of the hazard, the second the other end.
   const hazardPoint = (p: LngLat) => (full ? undefined : draft ? addHazard(draft, p) : setDraft(p))
 
+  /** Your own target, kept with the shot too when you've already tapped At My Ball for it. */
+  const aimAt = (p: LngLat | undefined) => {
+    setTarget(p)
+    if (player && trusted) update((d) => aimPending(d, round, idx + 1, player, p, middle, yardsBetween))
+  }
+
   const onTap = (p: LngLat) => {
     if (mode === 'practice') {
       setPractice(p)
       setMode('target')
     } else if (mode === 'target') {
-      setTarget(p)
+      aimAt(p)
     } else if (mode === 'pin') {
       setPin(p)
     } else if (mode === 'hazard') {
@@ -605,7 +611,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
               </span>
             )}
             {target && !editing && !greenView && (
-              <button className="pill" onClick={() => setTarget(undefined)}>Clear target <CloseIcon size={12} /></button>
+              <button className="pill" onClick={() => aimAt(undefined)}>Clear target <CloseIcon size={12} /></button>
             )}
           </div>
           {gpsChip}

@@ -1565,6 +1565,13 @@ button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 1
 .ask-sheet:has(.told-card) { padding-bottom: 0; }
 .ask-sheet:has(.told-card)::after { content: ''; flex: none; height: calc(8px + env(safe-area-inset-bottom)); }
 .told-card > .btn-row { position: sticky; bottom: 0; z-index: 2; background: var(--card); padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); margin-bottom: -8px; }
+/* A note that's already saved: read it, then get on with it. */
+.saved-note { display: flex; flex-direction: column; gap: 10px; scroll-margin: 5.6rem 0 6rem; }
+.saved-note h3, .saved-note p { margin: 0; }
+.saved-note .body { overflow-wrap: anywhere; }
+.saved-note .btn-row { margin-top: 0; }
+ul.note-parts { list-style: none; margin: 0; padding: 0; }
+.note-parts li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 0.5px solid var(--separator); }
 .told-mic { background: var(--fill-light); }
 .told-sum { font-size: 1.0588rem; margin-top: 6px; }
 .told-sum::first-letter { text-transform: uppercase; }

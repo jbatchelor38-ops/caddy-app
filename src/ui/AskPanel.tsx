@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { inStyle, manner } from '../domain/persona'
-import { readTold } from '../domain/spoken'
+import { MAX_NOTE } from '../domain/caddyLog'
+import { shotStory } from '../domain/shotStory'
+import { isAsking, readTold } from '../domain/spoken'
 import { tap } from '../platform/haptics'
 import { listen, listeningRests, micFree } from '../platform/listen'
 import type { Listening, ListenTrouble } from '../platform/listen'
@@ -21,7 +23,7 @@ import { VoiceMeter } from './VoiceMeter'
 import { VoiceSetup } from './VoiceSetup'
 import { phrasesFor, VOICE_TROUBLE } from './voiceWords'
 
-type Entry = CaddyAnswer & { id: number }
+type Entry = CaddyAnswer & { id: number; /** Your own words, not a suggestion you tapped. */ own?: boolean }
 /** A long answer shows this many lines until you ask for more. */
 const LINES_SHOWN = 4
 // Kept while the app is open, so a look at another tab doesn't lose the answer.
@@ -44,13 +46,17 @@ const TROUBLE: Record<ListenTrouble, string> = {
  * look at what you said, for scores, clubs, lies and notes, and says so when
  * it took it; `children` is where its card goes, under the answers.
  */
-export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }: {
+export function AskPanel({ id, ctx, live, onTell, onNote, talker, asker, listenNow, children }: {
   /** What the answers belong to: "home", or a hole of a round. */
   id: string
   ctx: CaddyContext
   live?: LiveHole
   /** Returns what to say back when it wasn't a question. */
   onTell?: (text: string) => string | undefined
+  /** Keeps what you said as a note, when an answer wasn't what you wanted. */
+  onNote?: (text: string) => void
+  /** Set to what answers a question, for words first taken as a note. */
+  asker?: RefObject<((text: string) => void) | null>
   /** Set to what the microphone button does, for a card with one of its own. */
   talker?: RefObject<(() => void) | null>
   /** Opened by a microphone button, so it's listening as soon as it's open. */
@@ -100,7 +106,7 @@ export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }:
     asked.current = false
   }, [chat])
 
-  const send = async (words: string, spoken = false) => {
+  const send = async (words: string, { spoken = false, own = true, ask = false } = {}) => {
     const question = words.trim()
     if (!question) return
     setText('')
@@ -114,7 +120,7 @@ export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }:
     }
     // Put the keyboard away so the answer isn't hidden behind it.
     input.current?.blur()
-    const told = onTell?.(question)
+    const told = ask ? undefined : onTell?.(question)
     if (told !== undefined) {
       aloud(told)
       return
@@ -129,7 +135,7 @@ export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }:
     }
     asked.current = true
     // Keep the last few: it's a quick look-up, not a saved conversation.
-    setChat((c) => [...c, { ...a, id: nextId++ }].slice(-5))
+    setChat((c) => [...c, { ...a, own, id: nextId++ }].slice(-5))
     aloud(out(a))
   }
   const out = (a: CaddyAnswer) => inStyle(persona, a.unsure ? 'unsure' : 'answer', [a.text, ...(a.lines ?? [])].join(' '), a.question)
@@ -168,13 +174,16 @@ export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }:
     const done = (t: string) => {
       over()
       tap()
-      void send(t, true)
+      void send(t, { spoken: true })
     }
     if (pack.state === 'ready') {
       ear.current = startVoice({
         feature: 'ask',
         phrases: phrasesFor(data),
         handsFree: true,
+        // About a named shot, there may be another one coming.
+        mostMs: 45_000,
+        moreMs: (w) => (onTell && !isAsking(w) && shotStory(w).some((p) => p.named && p.kind !== 'putt') ? 1400 : 0),
         on: {
           stage: (s) => {
             if (s === 'listening') tap(12)
@@ -206,6 +215,7 @@ export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }:
   }
   useEffect(() => {
     if (talker) talker.current = talk
+    if (asker) asker.current = (t) => void send(t, { ask: true })
   })
   // Only once voice is on the phone: nobody asked for a download or the keyboard yet.
   const opened = useRef(false)
@@ -255,9 +265,20 @@ export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }:
               </button>
             )}
             {latestOne && !a.unsure && <SpeakButton text={out(a)} label="Read it out" />}
+            {latestOne && onNote && a.own && (a.unsure || !isAsking(a.question)) && (
+              <button
+                className="btn-tinted"
+                onClick={() => {
+                  setChat((c) => c.filter((x) => x.id !== a.id))
+                  onNote(a.question)
+                }}
+              >
+                Save as a Note
+              </button>
+            )}
             {latestOne && a.follow && a.follow.length > 0 && (
               <div className="chips">
-                {a.follow.map((f) => <button key={f} className="chip" onClick={() => void send(f)}>{f}</button>)}
+                {a.follow.map((f) => <button key={f} className="chip" onClick={() => void send(f, { own: false })}>{f}</button>)}
               </div>
             )}
           </div>
@@ -308,7 +329,7 @@ export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }:
                 placeholder={live ? 'Ask, or tell me' : 'Ask about your game'}
                 value={text}
                 enterKeyHint="send"
-                maxLength={200}
+                maxLength={MAX_NOTE}
                 onChange={(e) => setText(e.target.value)}
               />
             </label>
@@ -318,7 +339,7 @@ export function AskPanel({ id, ctx, live, onTell, talker, listenNow, children }:
         )}
       </form>
       <div className={chat.length ? 'chips scroller' : 'chips'}>
-        {suggestions.map((s) => <button key={s} className="chip" onClick={() => void send(s)}>{s}</button>)}
+        {suggestions.map((s) => <button key={s} className="chip" onClick={() => void send(s, { own: false })}>{s}</button>)}
       </div>
     </>
   )
