@@ -89,6 +89,14 @@ https://jbatchelor38-ops.github.io/caddy-app/ (Settings > Pages > Source must be
 - `src/data/` the Star Hill scorecard and the OpenStreetMap importer.
 - `src/ui/` screens.
 
+## Talking back and forth
+
+A question asked out loud starts a conversation: the answer is read out, then the app listens for a
+follow-up. `domain/conversation.ts` decides whose turn it is, and `state/followUp.ts` works out what
+"what if I lay up?" or "why?" means from the last answer. Every answer is worked out again by the same
+rules as any other question, so Tournament Mode's limits hold and no old number is repeated. Listening
+ends when you say so, go quiet, or aren't understood twice in a row.
+
 ## Tournament Mode
 
 `domain/tournament.ts` lists what a round marked `tournament` turns off (Rule 4.3a: club picks, lines

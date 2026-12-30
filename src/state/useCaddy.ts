@@ -6,11 +6,12 @@ import { elevationKey, elevations } from '../platform/elevation'
 import { useLive } from './live'
 import { clubStats, fairwayCounts, greenCounts, missDepth, missSide, realLateral, statsForClub } from '../domain/learning'
 import { aimSide, playsLike } from '../domain/playsLike'
-import { alongAcross, hazardsInPlay, planShot, troubleLong } from '../domain/strategy'
+import { HALF_WEDGE_YARDS } from '../domain/gameplan'
+import { alongAcross, hazardsInPlay, layupClub, planShot, troubleLong } from '../domain/strategy'
 import type { HazardRead } from '../domain/strategy'
 import { favoriteDistance } from '../domain/favorite'
 import { landingArea, landingRing } from '../domain/landing'
-import { shotOptions } from '../domain/options'
+import { shotOptions, shotRisk } from '../domain/options'
 import type { Look, ShotOption } from '../domain/options'
 import { clubsHere, lieDoubt } from '../domain/lie'
 import { countedHistory } from './imported'
@@ -244,6 +245,22 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   const chosenOption = options.find((o) => o.club.id === chosen?.id)
   // Going for the green only makes sense with a club that about gets there.
   const gets = (club: Club) => Boolean(ready && club.carry * factor + today(club, ready.middle, true).help >= yardsBetween(ready.player, ready.middle) - 30)
+  /** One club you asked about, judged the way the caddy's own options are. None in Tournament Mode, since there's no plan then. */
+  const judge = (club: Club, approach: boolean) => {
+    const l = rules ? undefined : look(club, approach)
+    if (!l || !ready) return undefined
+    const toGreen = yardsBetween(ready.player, ready.middle)
+    return { ...l, toGreen, risk: shotRisk(l, toGreen, fmt, lieDoubt(first.lie)), leaves: approach || !l.plan.exact ? undefined : l.plan.leaves, unsuited: !suited.some((c) => c.id === club.id) }
+  }
+  const tryClub = (club: Club) => judge(club, gets(club))
+  /** Laying up: the caddy's own lay-up when it has one, or the club that leaves what you asked for. */
+  const tryLayup = (leave?: number) => {
+    if (!ready) return undefined
+    const toGreen = yardsBetween(ready.player, ready.middle)
+    const own = leave === undefined ? options.find((o) => !o.approach && o.kind !== 'attack' && !(first.onTee && o.club.id === first.advice?.club?.id)) : undefined
+    const club = own?.club ?? layupClub(suited, leave === undefined && first.advice?.club ? first.advice.club : { id: '', name: '', carry: Infinity, enabled: true }, toGreen - (leave !== undefined ? leave - 10 : HALF_WEDGE_YARDS), toGreen, leave ?? favorite.yards)
+    return club && judge(club, false)
+  }
   const shown: Look | undefined = chosenOption ?? (chosen ? look(chosen, greenInReach && gets(chosen)) : undefined)
 
   // Where the club in hand will probably finish, for the map: at the plan's
@@ -269,7 +286,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     setBall(lie || stance ? { lie, stance, key: ballKey(round, view.idx), setAt: Date.now(), at: player } : undefined)
   }
 
-  return { ...result, rules, ball, setLie, lieCost, learned, hazards, options, option: chosenOption, shown, switched, favorite, landing, choices, chosen, picked: Boolean(mine), choose, plan: shown?.plan, ifLie, suited: rules ? [] : suited.filter((c) => c.enabled && c.carry > 0).map((c) => ({ name: c.name, carry: c.carry * factor })) }
+  return { ...result, rules, ball, setLie, lieCost, learned, hazards, options, option: chosenOption, shown, switched, favorite, landing, choices, chosen, picked: Boolean(mine), choose, plan: shown?.plan, ifLie, tryClub, tryLayup, suited: rules ? [] : suited.filter((c) => c.enabled && c.carry > 0).map((c) => ({ name: c.name, carry: c.carry * factor })) }
 }
 
 /** Looks up every tee and green on the round's holes, a few at a time, so they're ready offline. Returns how many heights are known. */

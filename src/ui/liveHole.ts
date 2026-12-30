@@ -2,12 +2,13 @@ import type { ClubAdvice } from '../domain/bag'
 import { describeWind } from '../domain/playsLike'
 import { hazardLabel } from '../domain/strategy'
 import type { BallLie, Course, LngLat, Round } from '../domain/types'
-import { trueMiddle, yardsBetween } from '../geo/geo'
-import type { LiveHole } from '../state/askLive'
+import { greenSpot, trueMiddle, yardsBetween } from '../geo/geo'
+import type { LiveHole, Tried } from '../state/askLive'
 import type { AppData } from '../state/data'
 import type { holeView } from '../state/round'
 import type { useCaddy } from '../state/useCaddy'
 import type { shotCall } from './shotCall'
+import { planSentence } from './format'
 
 /** "hit your 7 Iron", "lay up with your 5 Iron": words that finish "I'd ...". */
 export function playWords(a: ClubAdvice, lie?: BallLie, own?: string): string {
@@ -31,9 +32,21 @@ export function liveHole({ data, round, course, view, caddy, call, player, targe
   target: LngLat | undefined
 }): LiveHole {
   const { hole, idx, holes, nine } = view
-  const { advice, chosen, picked, options, hazards, playsLike, lie, onTee, suited, ifLie, rules } = caddy
+  const { advice, chosen, picked, options, hazards, playsLike, lie, onTee, suited, ifLie, tryClub, tryLayup, rules } = caddy
   const blocked = rules ? call.why || undefined : call.waiting ? call.why || 'Add your clubs and how far each one carries on the Game tab, and I can pick clubs for you.' : undefined
   const to = (p?: LngLat) => (player && p && !blocked ? yardsBetween(player, p) : undefined)
+  const tried = (t: ReturnType<typeof tryClub>): Tried | undefined => t && {
+    club: t.club.name,
+    approach: t.approach,
+    carries: t.carries,
+    toGreen: t.toGreen,
+    leaves: t.leaves !== undefined && t.leaves >= 20 ? t.leaves : undefined,
+    risk: t.risk.level,
+    reasons: t.risk.why,
+    finds: t.risk.finds,
+    aim: planSentence(t.plan, data.settings.units, greenSpot(hole.green)),
+    unsuited: t.unsuited,
+  }
   const own = picked ? chosen?.name : undefined
   return {
     hole: idx + 1,
@@ -62,5 +75,10 @@ export function liveHole({ data, round, course, view, caddy, call, player, targe
       const x = ifLie(l)
       return { play: x.advice && playWords(x.advice, l), cost: x.cost }
     },
+    tryClub: (name) => {
+      const c = blocked ? undefined : data.bag.find((b) => b.enabled && b.carry > 0 && b.name === name)
+      return c && tried(tryClub(c))
+    },
+    layUp: (leave) => (blocked ? undefined : tried(tryLayup(leave))),
   }
 }

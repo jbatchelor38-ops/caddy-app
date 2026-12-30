@@ -333,7 +333,7 @@ export function readTold(text: string, p: {
 export function yesNo(text: string): boolean | undefined {
   const t = plainWords(text)
   if (/^(?:yes|yeah|yep|yup|correct|right|thats right|save|save it|save that|ok|okay|sounds good|do it|confirm)(?: please)?$/.test(t)) return true
-  if (/^(?:no|nope|cancel|dont save|never mind|nevermind|wrong|thats wrong|stop)$/.test(t)) return false
+  if (/^(?:no|nope|no thanks|no thank you|dont save it|cancel|dont save|never mind|nevermind|wrong|thats wrong|stop)$/.test(t)) return false
   return undefined
 }
 

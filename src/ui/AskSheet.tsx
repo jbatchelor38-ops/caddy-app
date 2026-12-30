@@ -12,6 +12,7 @@ import type { SavedNote } from '../state/spokenNote'
 import { useStore } from '../state/store'
 import type { useCaddy } from '../state/useCaddy'
 import { AskPanel } from './AskPanel'
+import type { Reply } from './AskPanel'
 import { tap } from '../platform/haptics'
 import { CloseIcon } from './icons'
 import { LearnMore } from './LearnMore'
@@ -57,6 +58,8 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
   }
   const [saved, setSavedState] = useState<Done>()
   const [note, setNote] = useState<SavedNote>()
+  /** Sounded like a note, on a turn nobody tapped for: kept only on your yes. */
+  const [maybe, setMaybe] = useState<string>()
   // One thing to take back at a time: the last one.
   const setSaved = (s: Done | undefined) => {
     setNote(undefined)
@@ -65,6 +68,7 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
   const actions = useRef<ToldActions | null>(null)
   const talk = useRef<(() => void) | null>(null)
   const ask = useRef<((text: string) => void) | null>(null)
+  const hush = useRef<(() => void) | null>(null)
   const count = useRef(resumed?.card.n ?? 0)
   const sheet = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -95,6 +99,7 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
     const next = put(data).saved
     update((d) => put(d).data)
     setSaved(undefined)
+    setMaybe(undefined)
     setNote(next)
     tap()
     return 'Note saved.'
@@ -105,7 +110,22 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
     setSaved({ text: 'Note taken back.' })
   }
 
-  const tell = (text: string): string | undefined => {
+  const tell = (text: string, auto: boolean): Reply | undefined => {
+    if (maybe !== undefined && yesNo(text) !== undefined) {
+      if (yesNo(text)) return { say: keepNote(maybe), heard: 'finished' }
+      setMaybe(undefined)
+      return { say: 'Okay, not saved.', heard: 'finished' }
+    }
+    if (maybe !== undefined) setMaybe(undefined)
+    const kept = told?.told.kind
+    const yes = told && yesNo(text)
+    const say = tellCard(text, auto)
+    if (say === undefined) return undefined
+    if (/\?$|^Which one/.test(say)) return { say, heard: 'asked' }
+    // With the club or the lie set, the next question is usually about the shot.
+    return { say, heard: yes && kept !== 'score' ? 'answered' : 'finished' }
+  }
+  const tellCard = (text: string, auto: boolean): string | undefined => {
     if (wantsUndo(text)) {
       if (note) {
         dropNote()
@@ -127,7 +147,12 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
     const meant = holesMeant(round.scores, view.idx + 1, open?.hole ?? saved?.hole)
     const t = read(text, meant)
     if (!t) return undefined
-    if (t.kind === 'note') return keepNote(t.note)
+    if (t.kind === 'note') {
+      // Nobody tapped for this turn, so it may be someone else's story.
+      if (!auto || /^(?:(?:make|add|take) an? )?(?:note|log)\b/i.test(text)) return keepNote(t.note)
+      setMaybe(t.note)
+      return 'Want me to keep that as a note?'
+    }
     // Lies and clubs only matter to the advice, which is off.
     if (caddy.rules && (t.kind === 'club' || t.kind === 'lie')) return undefined
     const more = open && t.kind === 'score' && !t.hole && t.score.strokes === undefined
@@ -167,7 +192,7 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
             <span className="secondary small">Hole {view.idx + 1} · {live.name}</span>
           </div>
         </div>
-        <AskPanel id={`${round.id}:${view.idx}`} ctx={ctx} live={live} onTell={tell} onNote={keepNote} talker={talk} asker={ask} listenNow={listenNow && !resumed}>
+        <AskPanel id={`${round.id}:${view.idx}`} ctx={ctx} live={live} onTell={tell} onNote={keepNote} talker={talk} asker={ask} ender={hush} listenNow={listenNow && !resumed}>
           {told && (
             <ToldCard
               key={told.n}
@@ -191,10 +216,23 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
                 keepNote(told.text)
               }}
               onDone={(s) => {
+                hush.current?.()
                 setTold(undefined)
                 setSaved(s)
               }}
             />
+          )}
+          {maybe !== undefined && (
+            <section className="card saved-note" aria-label="Keep this as a note?">
+              <div className="stack">
+                <h3 className="card-title">Keep This as a Note?</h3>
+                <p className="body">&ldquo;{maybe}&rdquo;</p>
+              </div>
+              <div className="btn-row">
+                <button className="btn-filled" onClick={() => { hush.current?.(); keepNote(maybe) }}>Keep Note</button>
+                <button className="btn-tinted" onClick={() => { hush.current?.(); setMaybe(undefined) }}>Don&rsquo;t Keep</button>
+              </div>
+            </section>
           )}
           {note && (
             <SavedNoteCard
@@ -217,7 +255,7 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
         {caddy.rules ? (
           <p className="footnote">Tournament Mode: I can take a score or a note, and tell you a distance. No clubs, aim or plays-like until the round is finished.</p>
         ) : <LearnMore short="Ask about the shot, or tell me what happened.">
-          Try &ldquo;I made a five with two putts and missed the fairway right&rdquo;, &ldquo;Make that a six
+          Talk, and I&rsquo;ll listen for a follow-up after I answer, like &ldquo;What if I lay up?&rdquo;, &ldquo;What about my 6 iron?&rdquo; or &ldquo;Why?&rdquo;. Say &ldquo;That&rsquo;s all&rdquo; or just go quiet to finish. You can also tell me &ldquo;I made a five with two putts and missed the fairway right&rdquo;, &ldquo;Make that a six
           instead&rdquo;, &ldquo;Change my last hole to a par&rdquo;, &ldquo;I chunked that 7 iron&rdquo;, &ldquo;Sliced my drive and chunked my
           second shot&rdquo;, &ldquo;Use my 7
           iron&rdquo; or &ldquo;Note: wind was swirling&rdquo;. You check a score, club or lie before it&rsquo;s saved. A note saves as you say it, and &ldquo;Undo that&rdquo; takes back the last thing.
