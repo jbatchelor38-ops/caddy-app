@@ -97,6 +97,23 @@ follow-up. `domain/conversation.ts` decides whose turn it is, and `state/followU
 rules as any other question, so Tournament Mode's limits hold and no old number is repeated. Listening
 ends when you say so, go quiet, or aren't understood twice in a row.
 
+### The natural voice
+
+iPhones only share their older voices with web apps, so the caddy has its own:
+Supertonic 3, run on the phone with ONNX Runtime Web. It's a one-time 160 MB
+download in Courses & Settings, Caddy voice, kept in its own cache, and works
+without signal. There are ten voices to pick from.
+
+- `src/platform/natural/`: `pack.ts` (the download, each file checked),
+  `natural.worker.ts` (words to sound), `natural.ts` (plays each sentence as
+  soon as it's ready).
+- It speaks words, not digits: `src/domain/spokenNumbers.ts` turns 178 into
+  "one seventy-eight".
+- If it's slow, can't play, or closed the app last time, the iPhone's own voice
+  takes over, from the sentence it had reached.
+- The model is under the Open RAIL-M license, whose use restrictions pass on to
+  everyone who gets it: `public/voice/natural/NOTICE.txt`.
+
 ## Tournament Mode
 
 `domain/tournament.ts` lists what a round marked `tournament` turns off (Rule 4.3a: club picks, lines
