@@ -463,7 +463,7 @@ export function AskPanel({ id, ctx, live, onTell, onNote, talker, asker, ender, 
           </>
         )}
       </form>
-      <div className={chat.length ? 'chips scroller' : 'chips'}>
+      <div className={chat.length || !live ? 'chips scroller' : 'chips'}>
         {suggestions.map((s) => <button key={s} className="chip" onClick={() => pick(s)}>{s}</button>)}
       </div>
     </>

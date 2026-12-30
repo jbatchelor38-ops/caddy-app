@@ -690,6 +690,38 @@ h2.group-label { margin-top: 6px; margin-bottom: -4px; }
 .practice-min { font-size: 0.7647rem; font-weight: 700; color: var(--attack-text, var(--green-text)); background: var(--green-tint); border-radius: 12px; padding: 4px 10px; white-space: nowrap; }
 .practice-why { margin: 0; font-size: 0.8824rem; line-height: 1.4; }
 
+/* A round hole by hole: up is under par, down is over. The colors mean the same in every scheme. */
+.shape { display: block; }
+.shape-bars { display: flex; gap: 2px; height: 104px; }
+.shape-hole { position: relative; flex: 1; min-width: 0; }
+.shape-hole.turn { margin-left: 8px; }
+.shape-hole i { position: absolute; left: 50%; top: 32px; width: min(14px, 78%); transform: translateX(-50%); height: calc(var(--n) * 13px); border-radius: 3px; background: var(--mark); }
+.shape-hole i.under { top: auto; bottom: calc(100% - 28px); height: min(26px, calc(var(--n) * 13px)); }
+.shape-hole i.par { top: 27px; height: 6px; width: 6px; border-radius: 3px; }
+.shape-hole i.none { display: none; }
+.shape small { position: absolute; inset: auto 0 0; text-align: center; font-size: 0.6471rem; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.shape .under { --mark: var(--good-text); }
+.shape .par { --mark: var(--label); }
+.shape .bogey { --mark: var(--fair); }
+.shape .double { --mark: #ff8f2e; }
+.shape .more { --mark: #ff5a4d; }
+.shape-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 0.7647rem; color: var(--secondary); }
+.shape-key span { display: inline-flex; align-items: center; gap: 4px; }
+.shape-key b { color: var(--label); }
+.shape-key i { width: 9px; height: 9px; border-radius: 3px; background: var(--mark); }
+.shape-key i.par { border-radius: 5px; }
+.shape.small { margin-top: 6px; width: min(100%, 250px); }
+.shape.small .shape-bars { height: 26px; gap: 1px; }
+.shape.small .shape-hole.turn { margin-left: 5px; }
+.shape.small .shape-hole i { top: 10px; height: calc(var(--n) * 4px); width: min(8px, 80%); border-radius: 2px; }
+.shape.small .shape-hole i.under { top: auto; bottom: 18px; height: min(8px, calc(var(--n) * 4px)); }
+.shape.small .shape-hole i.par { top: 7px; height: 4px; width: 4px; }
+.round-hero { padding-bottom: 12px; }
+.round-hero .shape { padding: 8px 14px 0; }
+.stats.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.recent-rounds .stack { flex: 1; }
+.fold-body { padding: 4px 16px 14px; display: flex; flex-direction: column; gap: 10px; }
+
 /* Round debrief */
 .debrief-head { display: flex; align-items: center; gap: 14px; padding: 14px 16px 4px; }
 .debrief-head b { font-family: var(--rounded); font-size: min(2.8235rem, 65px); font-weight: 700; line-height: 1; }

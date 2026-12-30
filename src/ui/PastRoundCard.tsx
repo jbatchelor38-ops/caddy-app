@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { PastRound } from '../domain/types'
+import { roundShape } from '../domain/roundShape'
+import { roundHoles } from '../domain/scoring'
 import { parsAreReal } from '../state/courseLibrary'
 import type { AppData } from '../state/data'
 import { asRound, keptTwice, pastPutts, setSeparate, sourceName, totalOnly } from '../state/imported'
@@ -10,6 +12,7 @@ import { signedPar } from './format'
 import { ChevronLeft, ChevronRight } from './icons'
 import { LearnMore } from './LearnMore'
 import { DetailsEditor, StrokesCard } from './RoundDetails'
+import { RoundShape } from './RoundShape'
 import { UndoCard } from './UndoCard'
 
 /** The hole-by-hole card for a round imported from a file. */
@@ -57,6 +60,7 @@ export function PastRoundCard({ past, onBack }: { past: PastRound; onBack: () =>
         </div>
       )}
 
+      {round && parsAreReal(round, course) && !totalOnly(past) && <div className="group round-hero"><RoundShape shape={roundShape(roundHoles(round, course), round.scores)} /></div>}
       {round && parsAreReal(round, course) ? <Card round={round} course={course} putts={false} /> : totalOnly(past) ? null : <StrokesCard past={past} />}
 
       <div className="group stats four">
