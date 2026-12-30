@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Course, GreenPoints, Hazard, HazardKind, Hole, HoleScore, LngLat, Round, RoundGoal } from '../domain/types'
+import { holeAtSunset, holesBeforeSunset, sunsetAt } from '../domain/daylight'
 import { HAZARD_NAMES } from '../domain/strategy'
 import { displayDistance, greenMiddle, greenSpot, yardsBetween } from '../geo/geo'
 import { useOnline } from '../platform/network'
@@ -37,7 +38,7 @@ import { LiePill } from './LiePicker'
 import { GreenPanel } from './GreenPanel'
 import { ConditionsPill, SidePanel } from './SidePanel'
 import { clampPin, readGreen } from '../domain/green'
-import { atNextTee, scoreHint } from '../domain/quickScore'
+import { atNextTee, otherTee, scoreHint } from '../domain/quickScore'
 import { bearingBetween, trueMiddle } from '../geo/geo'
 import { pendingShot } from '../state/game'
 import { inTournament } from '../domain/tournament'
@@ -59,6 +60,9 @@ const ZOOM_OUT_YARDS = 80
 const AHEAD_YARDS = 60
 
 interface Scored { roundId: string; idx: number; before: HoleScore; after: HoleScore }
+const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+/** Rounds whose sunset warning was put away, while the app is open. */
+const sunsetSeen = new Set<string>()
 /** Long enough to notice a wrong tap on the way to the next tee. */
 const SCORED_MS = 12_000
 
@@ -90,6 +94,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
   const [goal, setGoal] = useState<RoundGoal>()
   const [players, setPlayers] = useState<string[]>([])
   const [tournament, setTournament] = useState(false)
+  const now = useNow()
   const sections = useMemo(() => courseSections(data), [data])
 
   const orders = useMemo(() => {
@@ -113,6 +118,9 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
     setTee('')
     setGoal(undefined)
   }
+
+  const sunset = course.unplaced ? undefined : sunsetAt(course.center, now)
+  const fit = sunset && holesBeforeSunset(sunset, now, holesCount)
 
   const start = () => {
     const nineOrder = orderValue.split(',').map(Number)
@@ -142,6 +150,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
           <BrandLine />
           <h1 className="large-title">New Round</h1>
           <span className="secondary">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
+          {sunset && sunset > now && <span className="secondary small">Sunset {clock(sunset)}{fit ? `, time for about ${fit} hole${fit === 1 ? '' : 's'}` : ''}</span>}
         </div>
         {has18 && (
           <div className="segmented compact head-seg" role="group" aria-label="Number of holes">
@@ -288,6 +297,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const [aheadFrom, setAheadFrom] = useState<number>()
   const [stayed, setStayed] = useState<number>()
   // The hole a quick score just finished, shown with an Undo for a few seconds.
+  const [, setSunsetPut] = useState(0)
   const [scored, setScored] = useState<Scored>()
   useEffect(() => {
     if (!scored) return
@@ -331,6 +341,10 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const chipLeft = Boolean(pendingShot(data, round, idx + 1)?.partial)
   const holeDone = round.scores[idx]?.strokes !== undefined || Boolean(hint) || chipLeft
   const nextTee = trusted && !fix?.simulated && (!tracking || chipLeft) && stayed !== idx && atNextTee(player, hole, holes[idx + 1], holeDone)
+  // Any other tee only when nothing is going on here: this hole isn't started, or it's done.
+  const untouched = !data.shots.some((s) => s.roundId === round.id && s.source === 'app' && s.hole === idx + 1)
+  const away = !nextTee && trusted && !fix?.simulated && !tracking && stayed !== idx && (untouched || holeDone) ? otherTee(player, holes, idx, round.scores) : undefined
+  const teeOf = nextTee ? idx + 1 : away
   const score = useScoreOpen(round, idx, nearGreenNow || nextTee)
   const near = data.settings.zoomGreen && trusted && !farAway && toMiddle !== undefined && toMiddle < (closeIn ? ZOOM_OUT_YARDS : ZOOM_IN_YARDS)
   // Down the hole, the tee behind you is wasted screen: frame what's left, again after every 60 yards or so.
@@ -406,6 +420,9 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     onMenuClose?.()
   }
   const now = useNow()
+  // Said once, on a tee: at this pace the light runs out first.
+  const sunset = course.unplaced ? undefined : sunsetAt(course.center, round.startedAt)
+  const dark = onTee && untouched && sunset && !sunsetSeen.has(round.id) ? holeAtSunset({ startedAt: round.startedAt, now, sunset, idx, holes: holes.length }) : undefined
   const conditions = {
     weather,
     off: !data.settings.useWind || rules,
@@ -647,10 +664,16 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
               <button className="text-btn strong" onClick={() => undoScored(justScored)}>Undo</button>
             </div>
           )}
-          {!editing && nextTee && (
+          {!editing && !greenView && dark && sunset && (
             <div className="track-pill glass" role="status">
-              <span>At Hole {idx + 2}’s tee?{round.scores[idx]?.strokes ? '' : ` Hole ${idx + 1} has no score.`}</span>
-              <button className="text-btn strong" onClick={() => go(idx + 1)}>Go to Hole {idx + 2}</button>
+              <span>Sunset is {clock(sunset)}. At your pace that’s about Hole {dark}.</span>
+              <button className="circle" aria-label="Dismiss" onClick={() => { sunsetSeen.add(round.id); setSunsetPut((n) => n + 1) }}><CloseIcon size={14} /></button>
+            </div>
+          )}
+          {!editing && teeOf !== undefined && (
+            <div className="track-pill glass" role="status">
+              <span>At Hole {teeOf + 1}’s tee?{!nextTee || round.scores[idx]?.strokes ? '' : ` Hole ${idx + 1} has no score.`}</span>
+              <button className="text-btn strong" onClick={() => go(teeOf)}>Go to Hole {teeOf + 1}</button>
               <button className="circle" aria-label={`Stay on Hole ${idx + 1}`} onClick={() => setStayed(idx)}><CloseIcon size={14} /></button>
             </div>
           )}

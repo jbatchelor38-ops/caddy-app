@@ -27,6 +27,10 @@ a scorecard, and your club distances.
   ball, and holes with no score are offered before you finish the round.
 - **Big Numbers**: the *150* button in the map's menu swaps the map for the yardage,
   as large as the screen allows.
+- **Penalties, tees and daylight**: *+ Penalty* beside the putts adds a stroke your
+  tracked shots can't show. Standing on another hole's tee offers to go there. New
+  Round shows sunset, and a round that looks like running out of light says so once
+  on the tee (an estimate from your pace, worked out on the phone).
 - **Caddy Log**: tap **Log** under the score on the map (or on the Caddy and
   Card tabs) to note what a shot really did next to what the caddy planned:
   one tap for Topped, Fat, Left, Short, Water and so on, plus how far it went

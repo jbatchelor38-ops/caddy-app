@@ -17,7 +17,7 @@ const nameOf = (strokes: number, par: number) => (strokes === 1 ? 'Ace' : stroke
  * the green was tracked, the putts are all it asks. Shows nothing once the
  * hole has both.
  */
-export function QuickScore({ hole, score, hint, onPick, where = '', aside }: {
+export function QuickScore({ hole, score, hint, onPick, where = '', aside, onPenalty }: {
   hole: Hole
   score: HoleScore
   hint?: ScoreHint
@@ -26,14 +26,34 @@ export function QuickScore({ hole, score, hint, onPick, where = '', aside }: {
   where?: string
   /** A small button at the end of the title line. */
   aside?: ReactNode
+  /** Adds a penalty stroke (or takes one off) while the tracked shots are being counted. */
+  onPenalty?: (by: 1 | -1) => void
 }) {
   const tapped = useRef(-DOUBLE_TAP_MS)
   const ask = quickAsk(score, hint)
   if (!ask) return null
+  // A drop isn't a tracked shot, so this is the moment to count it.
+  const counting = ask === 'putts' && score.strokes === undefined && Boolean(hint)
+  const pens = score.penalties ?? 0
+  const once = (act: () => void) => {
+    const at = performance.now()
+    if (at - tapped.current < DOUBLE_TAP_MS) return
+    tapped.current = at
+    tap()
+    act()
+  }
   const title = `${ask === 'score' ? 'Your score' : 'Putts'}${where ? ` ${where}` : ''}`
   return (
     <div className="quick" role="group" aria-label={title}>
-      <div className="quick-head"><span className="quick-title">{title}{ask === 'putts' && score.strokes === undefined && hint ? <span className="secondary"> · {hint.shots} tracked shot{hint.shots === 1 ? '' : 's'}</span> : null}</span>{aside}</div>
+      <div className="quick-head"><span className="quick-title">{title}{ask === 'putts' && score.strokes === undefined && hint ? <span className="secondary"> · {hint.shots}{pens ? '' : ' tracked'} shot{hint.shots === 1 ? '' : 's'}{pens ? ` + ${pens} penalt${pens === 1 ? 'y' : 'ies'}` : ''}</span> : null}</span>
+        {counting && onPenalty ? (
+          <span className="quick-pen">
+            {/* Always last, so it stays put between two taps. */}
+            {pens > 0 ? <button type="button" className="text-btn" aria-label="Take off a penalty" onClick={() => once(() => onPenalty(-1))}>Undo</button> : aside}
+            <button type="button" className="text-btn" aria-label="Add a penalty stroke" onClick={() => once(() => onPenalty(1))}>+ Penalty</button>
+          </span>
+        ) : aside}
+      </div>
       <div className="quick-row">
         {quickPicks(hole, score, hint).map((p) => {
           const under = ask === 'score' ? nameOf(p.strokes, hole.par) : score.strokes === undefined ? `for ${p.strokes}` : p.value === 0 ? 'Holed' : p.value === 1 ? 'putt' : 'putts'
