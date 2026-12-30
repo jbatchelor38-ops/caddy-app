@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { inStyle, manner } from '../domain/persona'
+import { MAX_NOTE } from '../domain/caddyLog'
+import { shotStory } from '../domain/shotStory'
 import { isAsking, readTold } from '../domain/spoken'
 import { tap } from '../platform/haptics'
 import { listen, listeningRests, micFree } from '../platform/listen'
@@ -179,6 +181,9 @@ export function AskPanel({ id, ctx, live, onTell, onNote, talker, asker, listenN
         feature: 'ask',
         phrases: phrasesFor(data),
         handsFree: true,
+        // About a named shot, there may be another one coming.
+        mostMs: 45_000,
+        moreMs: (w) => (onTell && !isAsking(w) && shotStory(w).some((p) => p.named && p.kind !== 'putt') ? 1400 : 0),
         on: {
           stage: (s) => {
             if (s === 'listening') tap(12)
@@ -324,7 +329,7 @@ export function AskPanel({ id, ctx, live, onTell, onNote, talker, asker, listenN
                 placeholder={live ? 'Ask, or tell me' : 'Ask about your game'}
                 value={text}
                 enterKeyHint="send"
-                maxLength={200}
+                maxLength={MAX_NOTE}
                 onChange={(e) => setText(e.target.value)}
               />
             </label>

@@ -3,8 +3,10 @@ import { MAX_NOTE } from '../domain/caddyLog'
 import type { SavedNote } from '../state/spokenNote'
 
 /** A note that's already saved, in the words it was heard in, with one tap to fix it, drop it, or ask it instead. */
-export function SavedNoteCard({ note, onEdit, onUndo, onAsk }: {
+export function SavedNoteCard({ note, stay, onEdit, onUndo, onAsk }: {
   note: SavedNote
+  /** A score is waiting for a yes above it, so that stays in view. */
+  stay?: boolean
   onEdit: (text: string) => void
   onUndo: () => void
   /** It was a question after all. */
@@ -13,7 +15,9 @@ export function SavedNoteCard({ note, onEdit, onUndo, onAsk }: {
   const [draft, setDraft] = useState<string>()
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
-    card.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    if (!stay) card.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    // Once, as it appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   if (draft !== undefined) {
     return (
@@ -32,9 +36,18 @@ export function SavedNoteCard({ note, onEdit, onUndo, onAsk }: {
       <div className="stack" role="status">
         <h3 className="card-title">Note Saved</h3>
         <p className="body">&ldquo;{note.words}&rdquo;</p>
-        <span className="secondary small">{note.about}</span>
-        {note.also && <span className="secondary small">{note.also}</span>}
+        <span className="secondary small">Hole {note.hole}{note.parts.length > 1 ? `, kept with ${note.parts.length} shots` : ''}</span>
       </div>
+      {/* Which shot each piece went to, so a mishit on the wrong one is easy to spot. */}
+      <ul className="note-parts">
+        {note.parts.map((p) => (
+          <li key={p.id}>
+            <b>{p.about}</b>
+            {p.heard && <span>{p.heard}</span>}
+            {p.also && <span className="secondary small">{p.also}</span>}
+          </li>
+        ))}
+      </ul>
       <div className="btn-row">
         <button className="btn-tinted" onClick={onUndo}>Undo</button>
         <button className="btn-tinted" onClick={() => setDraft(note.words)}>Edit</button>

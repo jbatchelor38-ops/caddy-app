@@ -70,8 +70,8 @@ export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole
   view: ReturnType<typeof holeView>
   caddy: ReturnType<typeof useCaddy>
   actions: RefObject<ToldActions | null>
-  /** It was a note all along. */
-  onNote: () => void
+  /** It was a note all along. Left out once the note is kept. */
+  onNote?: () => void
   onDone: (saved?: Done) => void
 }) {
   const { data, update } = useStore()
@@ -137,7 +137,7 @@ export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole
       actions.current = null
     }
   })
-  const asNote = <button className="text-btn" onClick={onNote}>Save as a Note Instead</button>
+  const asNote = onNote && <button className="text-btn" onClick={onNote}>Save as a Note Instead</button>
   const no = <button className="btn-tinted" onClick={() => finish()}>Don&rsquo;t Save</button>
 
   if (told.kind === 'score') {

@@ -2,6 +2,7 @@ import { isMishit, readSpoken } from './caddyLog'
 import type { LogTag } from './caddyLog'
 import { matchClub } from './learning'
 import { FIRST_PUTT_BUCKETS } from './strokesGained'
+import { shotStory } from './shotStory'
 import type { BallLie, Club, HoleScore, Stance } from './types'
 
 /**
@@ -300,7 +301,9 @@ export function readTold(text: string, p: {
   if (score && fix.fixes && !score.hole && about) score.hole = about
   if (score && fix.fixes) {
     if (Object.keys(score.score).length) return { ...score, fixes: fix.fixes }
-  } else if (score && (score.score.strokes !== undefined || score.score.putts !== undefined)) return score
+  } else if (score && (score.score.strokes !== undefined || score.score.putts !== undefined || score.score.penalties)) return score
+  // "Sliced my drive, then chunked my second": a round being told, whatever else is in it.
+  if (shotStory(text, p.bag).filter((x) => x.named).length > 1) return noteTold(text)
 
   const moved = /\b(?:went|hit|pulled|pushed|sliced|hooked|flew|landed|rolled|into|chunked|topped|thinned|shanked|duffed|bladed|missed|punched|hacked|blasted|splashed|smoked|left it|got out|came out|laid up)\b/.test(t)
   const lies = liesIn(t)

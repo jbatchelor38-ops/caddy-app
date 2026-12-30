@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { holesMeant, readTold, wantsUndo, yesNo } from '../domain/spoken'
+import { tellsShots } from '../domain/shotStory'
 import type { Course, HoleScore, Round } from '../domain/types'
 import { caddyContext } from '../state/caddyContext'
 import { useLive } from '../state/live'
@@ -86,10 +87,10 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
     readTold(text, { bag: data.bag, par: (h) => (course.parsUnchecked ? undefined : view.holes[h ? h - 1 : view.idx]?.par), ...meant })
 
   /** Saves it as said, in place of `old` when you're fixing one. A score card waiting for your yes stays put. */
-  const keepNote = (text: string, old?: SavedNote): string => {
+  const keepNote = (text: string, old?: SavedNote, scored = false): string => {
     const id = newId('log')
     const now = old?.at ?? Date.now()
-    const spot = { round, course, hole: old?.hole ?? view.idx + 1, par: view.holes[(old?.hole ?? view.idx + 1) - 1].par, onTee: caddy.onTee, club: caddy.chosen?.name }
+    const spot = { round, course, hole: old?.hole ?? view.idx + 1, par: view.holes[(old?.hole ?? view.idx + 1) - 1].par, onTee: caddy.onTee, club: caddy.chosen?.name, scored }
     const put = (d: typeof data) => saveSpokenNote(old ? undoSpokenNote(d, old) : d, text, spot, id, now)
     const next = put(data).saved
     update((d) => put(d).data)
@@ -141,6 +142,8 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
       ...(open?.hole === hole && t.kind === 'score' && actions.current?.draft ? { base: actions.current.draft } : {}),
       ...(t.kind === 'score' && t.fixes === 'last' && meant.or ? { or: meant.or } : {}),
     })
+    // "Chunked my second and made a six": the shots are kept, and the score waits for your yes.
+    if (t.kind === 'score' && !t.fixes && hole === view.idx + 1 && tellsShots(text, data.bag)) return `${keepNote(text, undefined, true)} ${toldWords(t, hole)}`
     return toldWords(t, hole)
   }
   /** The other hole you may have meant: read again, since "a par" depends on it. */
@@ -183,7 +186,7 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
               view={view}
               caddy={caddy}
               actions={actions}
-              onNote={() => {
+              onNote={note ? undefined : () => {
                 setTold(undefined)
                 keepNote(told.text)
               }}
@@ -197,6 +200,7 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
             <SavedNoteCard
               key={note.id}
               note={note}
+              stay={Boolean(told)}
               onEdit={(text) => keepNote(text, note)}
               onUndo={dropNote}
               onAsk={() => {
@@ -214,7 +218,8 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
           <p className="footnote">Tournament Mode: I can take a score or a note, and tell you a distance. No clubs, aim or plays-like until the round is finished.</p>
         ) : <LearnMore short="Ask about the shot, or tell me what happened.">
           Try &ldquo;I made a five with two putts and missed the fairway right&rdquo;, &ldquo;Make that a six
-          instead&rdquo;, &ldquo;Change my last hole to a par&rdquo;, &ldquo;I chunked that 7 iron&rdquo;, &ldquo;Use my 7
+          instead&rdquo;, &ldquo;Change my last hole to a par&rdquo;, &ldquo;I chunked that 7 iron&rdquo;, &ldquo;Sliced my drive and chunked my
+          second shot&rdquo;, &ldquo;Use my 7
           iron&rdquo; or &ldquo;Note: wind was swirling&rdquo;. You check a score, club or lie before it&rsquo;s saved. A note saves as you say it, and &ldquo;Undo that&rdquo; takes back the last thing.
         </LearnMore>}
       </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { onGreen } from '../domain/green'
-import type { Club, LngLat, Round } from '../domain/types'
+import type { Club, Course, LngLat, Round } from '../domain/types'
 import { yardsBetween } from '../geo/geo'
 import type { AppData } from '../state/data'
 import { defaults } from '../state/data'
@@ -73,7 +73,7 @@ describe('a spoken note saves itself', () => {
     const { data, saved } = saveSpokenNote(d, 'I chunked that driver', spot, 'n1', T + 62_000)
     expect(data.log[0]).toMatchObject({ id: 'n1', club: 'Driver', shotId: d.shots[0].id })
     expect(data.shots[0].excluded).toBe(true)
-    expect(saved.also).toContain('mishit')
+    expect(saved.parts[0].also).toContain('mishit')
     const back = undoSpokenNote(data, saved)
     expect(back.log).toEqual([])
     expect(back.shots).toEqual(d.shots)
@@ -90,5 +90,36 @@ describe('a spoken note saves itself', () => {
     const { data, saved } = saveSpokenNote(d, 'I chunked that chip', spot, 'n1', T + 122_000)
     expect(data.shots[1].partial).toBeUndefined()
     expect(undoSpokenNote(data, saved).shots[1]).toMatchObject({ id: chip.id, excluded: true, partial: true })
+  })
+
+  const two = press(driven, at(230), seven, T + 60_000)
+  const uses = (d: AppData) => d.shots.map((s) => (!s.excluded ? 'clean' : s.partial ? 'part' : 'mishit'))
+  const kept = (text: string, d = two, now = T + 120_000) => saveSpokenNote(d, text, spot, 'n1', now)
+  it.each([
+    ['sliced my drive into the trees then chunked my second shot', 'clean', 'mishit'],
+    ['I topped my tee shot but my second was great', 'mishit', 'clean'],
+    ['chunked my drive', 'mishit', 'clean'],
+    ['good drive and then I chunked it', 'clean', 'mishit'],
+    ['chunked both of them', 'mishit', 'mishit'],
+    ['my third shot was chunked', 'clean', 'clean'],
+  ])('%s', (text, a, b) => {
+    const { data, saved } = kept(text)
+    expect(uses(data)).toEqual([a, b])
+    expect(undoSpokenNote(data, saved).shots).toEqual(two.shots)
+    expect(undoSpokenNote(data, saved).log).toEqual([])
+  })
+  it('knows a shot you only just walked up to is not hit yet', () => {
+    expect(uses(kept('I chunked that one', two, T + 65_000).data)).toEqual(['mishit', 'clean'])
+  })
+  it('counts from the tee even when the drive was not tracked', () => {
+    const nine = { number: 1, par: 4, tee, green: hole.green }
+    const course = { id: 'c', name: 'C', nines: [{ name: 'N', holes: [nine] }] } as unknown as Course
+    const d = press(start, at(230), seven, T)
+    const { data } = saveSpokenNote(d, 'topped my drive and then hit a great second shot', { ...spot, course }, 'n1', T + 60_000)
+    expect(uses(data)).toEqual(['clean'])
+    expect(data.log.map((e) => [e.kind, e.shotId ?? null])).toEqual([['tee', null], ['approach', d.shots[0].id]])
+  })
+  it('leaves the shot alone when you name a club it was not', () => {
+    expect(uses(kept('chunked my second shot with the sand wedge').data)).toEqual(['clean', 'clean'])
   })
 })
