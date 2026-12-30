@@ -1,3 +1,5 @@
+import { chipClub, isPutter, withPutter } from '../domain/bag'
+import { canPutt } from '../domain/green'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BallLie, Club, Hole, LngLat, Stance } from '../domain/types'
 import { atTee } from '../domain/tee'
@@ -235,11 +237,15 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   // Three clubs to choose from: the caddy's pick, one shorter and one longer.
   // The one you choose is shared with the Hole tab's aim ring.
   const pickKey = `${data.activeRoundId ?? ''}:${view.idx}:${result.advice?.club?.id ?? ''}`
-  const clubs = data.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => a.carry - b.carry)
+  const clubs = data.bag.filter((c) => c.enabled && c.carry > 0 && !isPutter(c)).sort((a, b) => a.carry - b.carry)
   const pickIdx = result.advice?.club ? clubs.findIndex((c) => c.id === result.advice!.club!.id) : -1
   // Plus any club from the ways to play it, and one you asked for by name.
   const near = pickIdx >= 0 ? clubs.slice(Math.max(0, pickIdx - 1), pickIdx + 2) : []
-  const choices: Club[] = clubs.filter((c) => near.includes(c) || options.some((o) => o.club.id === c.id) || (pick?.key === pickKey && pick.clubId === c.id))
+  // By the green: a chip or the putter, whichever you like the look of.
+  const putt = kind === 'putt' || (kind === 'pitch' && Boolean(player && canPutt(view.hole.green, player, first.lie)))
+  const chip = kind === 'putt' ? chipClub(data.bag) : undefined
+  const swings = clubs.filter((c) => near.includes(c) || c === chip || options.some((o) => o.club.id === c.id) || (pick?.key === pickKey && pick.clubId === c.id))
+  const choices: Club[] = putt ? withPutter(swings, data.bag) : swings
   const mine = pick?.key === pickKey ? choices.find((c) => c.id === pick.clubId) : undefined
   const chosen = mine ?? result.advice?.club
   const chosenOption = options.find((o) => o.club.id === chosen?.id)

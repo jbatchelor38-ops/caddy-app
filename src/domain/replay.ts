@@ -1,3 +1,4 @@
+import { isPutter } from './bag'
 import { bearingBetween, trueMiddle, yardsBetween } from '../geo/geo'
 import type { LogEntry } from './caddyLog'
 import { fromLie } from './lie'
@@ -88,6 +89,7 @@ export function replayRound(p: { holes: Hole[]; scores: HoleScore[]; shots: Shot
 /** "Mishit", "4 right and 6 short of your aim". */
 export function shotResult(s: ReplayShot, fmt: (yards: number) => string): string | undefined {
   if (s.yards === undefined) return "Finish wasn't marked"
+  if (isPutter({ name: s.shot.clubName })) return undefined
   if (s.shot.partial) return 'Part swing'
   const bits: string[] = []
   if (s.shot.excluded) bits.push('Mishit')

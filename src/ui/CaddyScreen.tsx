@@ -1,3 +1,4 @@
+import { isPutter } from '../domain/bag'
 import { useState } from 'react'
 import { MIN_AIMED, MIN_SHOTS, realLateral } from '../domain/learning'
 import { describeWind } from '../domain/playsLike'
@@ -226,7 +227,7 @@ text={inStyle(persona, 'call', `${chosen?.name ?? advice.label}. ${showPl ? `Pla
               </button>
             ))}
           </div>
-          {chosen && pickYards !== undefined && !lieNote && (caddy.shown?.approach ?? true) && (
+          {chosen && !isPutter(chosen) && advice?.kind !== 'putt' && pickYards !== undefined && !lieNote && (caddy.shown?.approach ?? true) && (
             <p className="footnote">
               {chosen.name} carries {d(chosen.carry)}:{' '}
               {chosen.carry === pickYards

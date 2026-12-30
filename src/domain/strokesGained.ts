@@ -1,3 +1,4 @@
+import { offGreen } from './green'
 import type { FairwayResult, Hole, HoleScore, LngLat, Shot } from './types'
 
 /**
@@ -234,7 +235,9 @@ export function shotsOnHole(
   if (!fromTee) return {}
   const next = ordered[1]
   const afterTee = next ? next.from : first.to
-  const near = ordered.filter((s) => !/putt/i.test(s.clubName) && yards(s.from, green) <= SHORT_GAME_YARDS)
+  // The putter from the fringe is a short-game shot: it isn't one of the putts on your card.
+  const fromFringe = (s: Shot) => (offGreen(hole.green, s.from) ?? 0) > 0
+  const near = ordered.filter((s) => (!/putt/i.test(s.clubName) || fromFringe(s)) && yards(s.from, green) <= SHORT_GAME_YARDS)
   return {
     teeYards: yards(first.from, green),
     afterTeeYards: afterTee ? yards(afterTee, green) : undefined,
