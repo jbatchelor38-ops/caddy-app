@@ -262,6 +262,14 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     ro.observe(barEl.current)
     return () => ro.disconnect()
   }, [])
+  // Big Numbers starts under whatever the pills are saying.
+  const statusEl = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!statusEl.current || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => holeEl.current?.style.setProperty('--status-h', `${statusEl.current?.offsetHeight ?? 40}px`))
+    ro.observe(statusEl.current)
+    return () => ro.disconnect()
+  }, [])
   // The menu button (in App) sits just above the bottom panel, whatever that is showing.
   const sheetEl = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -630,7 +638,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           <SidePanel caddy={caddy} view={view} player={player} info={conditions} onCaddy={onAskCaddy} />
         )}
 
-        <div className="status">
+        <div className="status" ref={statusEl}>
           {!editing && mapped && !(denied && !practice) && <ConditionsPill info={conditions} gpsOnly={sidePanel} />}
           {!editing && !greenView && tracker.status}
           {!editing && !greenView && justScored && (

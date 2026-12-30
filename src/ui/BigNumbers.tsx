@@ -40,11 +40,13 @@ export function BigNumbers({ main, edges, stale, play, units }: {
   const spoken = main === undefined ? undefined : [`${main} ${units}`, ...edges.map((e) => `${e.letter === 'F' ? 'front' : e.letter === 'B' ? 'back' : 'middle'} ${e.yards ?? 'unknown'}`), stale ? 'GPS is weak' : '', play].filter(Boolean).join(', ')
   return (
     <div className={stale ? 'big-view stale' : 'big-view'} {...(spoken ? { role: 'img', 'aria-label': spoken } : {})}>
+      <div className="big-fit">
       <b className="big-main">{main ?? '–'}</b>
       {main === undefined ? <span className="big-note">Yardages show up when you’re on the hole and GPS finds you.</span> : (
         <div className="big-edges">{edges.map((e) => <span key={e.letter}><i>{e.letter}</i>{e.yards ?? '–'}</span>)}</div>
       )}
       {play && <span className="big-play">{play}</span>}
+      </div>
     </div>
   )
 }
