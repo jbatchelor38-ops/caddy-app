@@ -6,6 +6,7 @@ import { tap } from '../platform/haptics'
 import { atMyBall, firstOnHole as noShotYet, lastFinished, pendingShot, realAim, setShotClub, shotStart, tappedAt, TRACK_MIN_YARDS, undoBallPress } from '../state/game'
 import type { BallPress, BallSpot } from '../state/game'
 import { onGreen } from '../domain/green'
+import { caddyName, yourCaddy } from '../domain/persona'
 import { useNextShot } from '../state/nextShot'
 import { useStore } from '../state/store'
 import { BallIcon, MicIcon } from './icons'
@@ -160,9 +161,9 @@ export function useShotTracker(props: {
       <button
         className={showBall ? 'mic-btn' : 'btn-tinted mic-wide'}
         onClick={props.onTalk}
-        aria-label={showBall ? 'Talk to your caddy: a score, a question or a note' : undefined}
+        aria-label={showBall ? `Talk to ${yourCaddy(data.settings)}: a score, a question or a note` : undefined}
       >
-        <MicIcon size={22} />{!showBall && ' Talk to Caddy'}
+        <MicIcon size={22} />{!showBall && ` Talk to ${caddyName(data.settings)}`}
       </button>
     </div>
   )

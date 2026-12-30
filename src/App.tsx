@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { watchTheme } from './platform/theme'
+import { applyScheme, watchTheme } from './platform/theme'
 import { applyUpdate, onUpdateReady } from './platform/updates'
 import { LiveProvider } from './state/live'
 import { activeRound, leftOver } from './state/round'
@@ -42,6 +42,8 @@ export default function App() {
   useEffect(() => onUpdateReady(setUpdateReady), [])
   const appearance = data.settings.appearance
   useEffect(() => (ready ? watchTheme(appearance) : undefined), [ready, appearance])
+  const scheme = data.settings.scheme
+  useEffect(() => { if (ready) applyScheme(scheme) }, [ready, scheme])
   if (!ready) return <div className="page">Loading…</div>
 
   const live = activeRound(data)

@@ -1,3 +1,4 @@
+import type { SchemeId } from '../domain/scheme'
 import type { Appearance } from '../domain/types'
 
 /**
@@ -6,6 +7,7 @@ import type { Appearance } from '../domain/types'
  * lives with the other settings in IndexedDB.
  */
 export const THEME_KEY = 'caddy-appearance'
+export const SCHEME_KEY = 'caddy-scheme'
 const COLORS = { light: '#f2f2f7', dark: '#000000' }
 
 const darkQuery = () =>
@@ -33,4 +35,14 @@ export function watchTheme(appearance: Appearance): () => void {
   if (appearance !== 'auto' || !q) return () => {}
   q.addEventListener('change', update)
   return () => q.removeEventListener('change', update)
+}
+
+/** Use a color scheme (schemes.css), mirrored to localStorage for the first paint like the theme. */
+export function applyScheme(scheme: SchemeId = 'green'): void {
+  document.documentElement.dataset.scheme = scheme
+  try {
+    localStorage.setItem(SCHEME_KEY, scheme)
+  } catch {
+    // Same as above: it may just start in green for a moment.
+  }
 }

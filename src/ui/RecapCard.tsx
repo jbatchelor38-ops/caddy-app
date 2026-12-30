@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { buildRecap } from '../domain/recap'
 import type { Recap } from '../domain/recap'
+import { schemeFor } from '../domain/scheme'
+import type { Scheme } from '../domain/scheme'
 import { roundHoles } from '../domain/scoring'
 import type { Course, Round } from '../domain/types'
 import { yardsBetween } from '../geo/geo'
@@ -11,9 +13,6 @@ import { ChevronLeft, ChevronRight, ShareIcon } from './icons'
 
 const W = 1080
 const H = 1350
-const GREEN_DEEP = '#03301b'
-const GREEN = '#0b4a2b'
-const GOLD = '#e3b92a'
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif'
 const ROUNDED = '"SF Pro Rounded", ui-rounded, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif'
 
@@ -71,12 +70,12 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath()
 }
 
-/** One hole's dot: gold for birdie or better, white for par, a ring for bogey, two rings for worse. */
-function dot(ctx: CanvasRenderingContext2D, cx: number, cy: number, rad: number, d: string | null) {
+/** One hole's dot: the accent color for birdie or better, white for par, a ring for bogey, two rings for worse. */
+function dot(ctx: CanvasRenderingContext2D, cx: number, cy: number, rad: number, d: string | null, accent: string) {
   ctx.beginPath()
   ctx.arc(cx, cy, rad, 0, Math.PI * 2)
   if (d === 'eagle' || d === 'birdie') {
-    ctx.fillStyle = GOLD
+    ctx.fillStyle = accent
     ctx.fill()
   } else if (d === 'par') {
     ctx.fillStyle = '#ffffff'
@@ -99,15 +98,15 @@ function dot(ctx: CanvasRenderingContext2D, cx: number, cy: number, rad: number,
 }
 
 /** Draws the recap card: photo, score, a dot per hole, stats, best shot and the group. */
-async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string): Promise<void> {
+async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string, { main, accent, deep }: Scheme): Promise<void> {
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const [photo, icon] = await Promise.all([loadImage(`${base}tee-shot.webp`), loadImage(`${base}icon-192.png`)])
 
-  // Deep course green, with the sunset photo across the top.
-  ctx.fillStyle = GREEN_DEEP
+  // The color scheme's deep shade (green unless you changed it), with the sunset photo across the top.
+  ctx.fillStyle = deep
   ctx.fillRect(0, 0, W, H)
   const photoH = 500
   if (photo) {
@@ -122,9 +121,9 @@ async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string): Pro
     ctx.restore()
   }
   const fade = ctx.createLinearGradient(0, 120, 0, photoH)
-  fade.addColorStop(0, 'rgba(3,48,27,0.05)')
-  fade.addColorStop(0.55, 'rgba(3,48,27,0.55)')
-  fade.addColorStop(1, GREEN_DEEP)
+  fade.addColorStop(0, `${deep}0d`)
+  fade.addColorStop(0.55, `${deep}8c`)
+  fade.addColorStop(1, deep)
   ctx.fillStyle = fade
   ctx.fillRect(0, 0, W, photoH)
   const top = ctx.createLinearGradient(0, 0, 0, 200)
@@ -174,10 +173,10 @@ async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string): Pro
   const px = pad + sw + 36
   ctx.font = `800 64px ${ROUNDED}`
   const tw = ctx.measureText(r.toPar).width
-  ctx.fillStyle = GOLD
+  ctx.fillStyle = accent
   roundRect(ctx, px, y - 168, tw + 56, 96, 48)
   ctx.fill()
-  ctx.fillStyle = GREEN_DEEP
+  ctx.fillStyle = deep
   ctx.fillText(r.toPar, px + 28, y - 97)
   ctx.fillStyle = 'rgba(255,255,255,0.78)'
   ctx.font = `600 32px ${SANS}`
@@ -185,17 +184,17 @@ async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string): Pro
   const nines = r.nines.length > 1 ? r.nines.map((n) => `${n.name} ${n.strokes || '–'}`).join(' · ') : ''
   ctx.fillText(nines ? `${holesText} · ${nines}` : holesText, px, y - 22)
 
-  // A dot for each hole: gold for birdies, white for pars, rings for bogeys.
+  // A dot for each hole: the accent for birdies, white for pars, rings for bogeys.
   y += 64
   const n = r.dots.length
   const gap = (W - pad * 2) / Math.max(n, 9)
   const rad = Math.min(19, gap / 2 - 6)
-  r.dots.forEach((d, i) => dot(ctx, pad + gap * i + gap / 2, y, rad, d))
+  r.dots.forEach((d, i) => dot(ctx, pad + gap * i + gap / 2, y, rad, d, accent))
   // What the dots mean.
   ctx.font = `500 22px ${SANS}`
   let lx = pad + 10
   for (const [d, label] of [['birdie', 'Birdie or better'], ['par', 'Par'], ['bogey', 'Bogey'], ['double', 'Double+']] as const) {
-    dot(ctx, lx, y + 50, 10, d)
+    dot(ctx, lx, y + 50, 10, d, accent)
     ctx.fillStyle = 'rgba(255,255,255,0.65)'
     ctx.fillText(label, lx + 20, y + 58)
     lx += 20 + ctx.measureText(label).width + 40
@@ -214,7 +213,7 @@ async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string): Pro
     fit(ctx, t.value, tileW - 24, 60, 800, ROUNDED)
     const vw = ctx.measureText(t.value).width
     ctx.fillText(t.value, x + (tileW - vw) / 2, y + 78)
-    ctx.fillStyle = GOLD
+    ctx.fillStyle = accent
     ctx.font = `600 24px ${SANS}`
     const lw = ctx.measureText(t.label).width
     ctx.fillText(t.label, x + (tileW - lw) / 2, y + 116)
@@ -225,10 +224,10 @@ async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string): Pro
   const groupH = r.group.length ? 110 : 0
   const bestH = Math.min(260, H - y - 70 - groupH)
   if (r.best && bestH > 120) {
-    ctx.fillStyle = GREEN
+    ctx.fillStyle = main
     roundRect(ctx, pad, y, W - pad * 2, bestH, 32)
     ctx.fill()
-    ctx.fillStyle = GOLD
+    ctx.fillStyle = accent
     ctx.font = `700 24px ${SANS}`
     ctx.fillText('BEST SHOT', pad + 36, y + 50)
     ctx.fillStyle = '#ffffff'
@@ -245,7 +244,7 @@ async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string): Pro
 
   // Everyone else's score.
   if (r.group.length) {
-    ctx.fillStyle = GOLD
+    ctx.fillStyle = accent
     ctx.font = `700 24px ${SANS}`
     ctx.fillText('THE GROUP', pad, y + 24)
     const text = r.group.map((g) => `${g.name} ${g.strokes}${g.toPar ? ` (${g.toPar})` : ''}`).join('   ·   ')
@@ -263,6 +262,7 @@ async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string): Pro
 export function RecapCard({ round, course, shots = 0, onShots, onBack }: { round: Round; course: Course | undefined; /** How many shots were tracked, and a way to them. */ shots?: number; onShots?: () => void; onBack: () => void }) {
   const { data } = useStore()
   const units = data.settings.units
+  const scheme = schemeFor(data.settings.scheme)
   const recap = useMemo(() => {
     const holes = roundHoles(round, course)
     return buildRecap({
@@ -287,7 +287,7 @@ export function RecapCard({ round, course, shots = 0, onShots, onBack }: { round
     let gone = false
     let made: string | undefined
     const canvas = document.createElement('canvas')
-    void drawRecap(canvas, recap, import.meta.env.BASE_URL).then(() =>
+    void drawRecap(canvas, recap, import.meta.env.BASE_URL, scheme).then(() =>
       canvas.toBlob((b) => {
         if (gone || !b) return
         made = URL.createObjectURL(b)
@@ -299,7 +299,7 @@ export function RecapCard({ round, course, shots = 0, onShots, onBack }: { round
       gone = true
       if (made) URL.revokeObjectURL(made)
     }
-  }, [recap])
+  }, [recap, scheme])
 
   const day = new Date(round.startedAt)
   const fileName = `caddy-round-${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}.png`

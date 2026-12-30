@@ -1,9 +1,11 @@
 import { Fragment, useMemo, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { roundsAt } from '../data/playedCourses'
-import type { Course, Persona, Settings } from '../domain/types'
+import type { BigYards, Course, Persona, Settings } from '../domain/types'
 import { clubStats } from '../domain/learning'
 import { favoriteDistance } from '../domain/favorite'
-import { PERSONAS } from '../domain/persona'
+import { MAX_CADDY_NAME, PERSONAS, cleanCaddyName } from '../domain/persona'
+import { SCHEMES, schemeFor } from '../domain/scheme'
 import { displayYards } from './format'
 import { courseSections } from '../state/courseLibrary'
 import { holeMapStatus, mapStatusLabel, mappedHoleCount } from '../state/maps'
@@ -13,10 +15,11 @@ import { AboutScreen } from './About'
 import { AddCourse } from './AddCourse'
 import { Backup } from './Backup'
 import { LearnMore } from './LearnMore'
+import { PhotoSetting } from './PhotoSetting'
 import { CourseEditor } from './CourseEditor'
 import { Import18 } from './MyGame'
 import { TalkSettings, VoiceSettings } from './VoiceSettings'
-import { ChevronDown, ChevronLeft, ChevronRight, StarIcon } from './icons'
+import { CheckIcon, ChevronDown, ChevronLeft, ChevronRight, StarIcon } from './icons'
 
 /** Distances to pick from for the shot you like into a green. */
 const APPROACH_YARDS = [50, 60, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 140, 150]
@@ -147,11 +150,37 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
           ))}
         </div>
       </div>
+      <div className="scheme-pick" role="group" aria-labelledby="scheme-label">
+        <span id="scheme-label">Colors</span>
+        <div className="scheme-list">
+          {SCHEMES.map((s) => {
+            const on = schemeFor(data.settings.scheme).id === s.id
+            return (
+              <button key={s.id} type="button" className="scheme" aria-pressed={on} onClick={() => setSettings({ scheme: s.id === 'green' ? undefined : s.id })}>
+                <span className="scheme-dot" style={{ '--main': s.main, '--accent': s.accent } as CSSProperties} aria-hidden="true">{on && <CheckIcon />}</span>
+                {s.name}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <PhotoSetting />
       <label className="row-item">
         <span>Distances in</span>
         <select value={data.settings.units} onChange={(e) => setSettings({ units: e.target.value as Settings['units'] })}>
           <option value="yards">Yards</option>
           <option value="meters">Meters</option>
+        </select>
+      </label>
+      <label className="row-item">
+        <span className="stack">
+          <span>Biggest number on the Hole tab</span>
+          <span className="secondary small">Club picks still go to the middle</span>
+        </span>
+        <select value={data.settings.bigYards ?? 'middle'} onChange={(e) => setSettings({ bigYards: e.target.value === 'middle' ? undefined : (e.target.value as BigYards) })}>
+          <option value="front">Front</option>
+          <option value="middle">Middle</option>
+          <option value="back">Back</option>
         </select>
       </label>
       <label className="row-item">
@@ -190,7 +219,7 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
         weather every 30 minutes instead of 10. Yardages, club picks and shot tracking work the same. Turning the
         screen down and switching on your iPhone&rsquo;s Low Power Mode help too.
       </LearnMore>
-      <p className="footnote">Auto matches your iPhone's light or dark setting. Light is easiest to read in bright sun.</p>
+      <p className="footnote">Auto matches your iPhone's light or dark setting. Light is easiest to read in bright sun. Colors change buttons, highlights and your recap card. The map, and green for good or red for trouble, stay the same.</p>
 
       <span className="group-label">Shot planning</span>
       <div className="group">
@@ -243,8 +272,27 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
         own spots are never saved.
       </p>
 
-      <span className="group-label">Caddy style</span>
+      <span className="group-label">Your caddy</span>
       <div className="group">
+        <label className="row-item">
+          <span>Name</span>
+          <input
+            key={data.settings.caddyName ?? ''}
+            className="name-field"
+            defaultValue={data.settings.caddyName ?? ''}
+            placeholder="Caddy"
+            maxLength={MAX_CADDY_NAME}
+            autoCapitalize="words"
+            autoComplete="off"
+            enterKeyHint="done"
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+            onBlur={(e) => {
+              const caddyName = cleanCaddyName(e.target.value)
+              e.target.value = caddyName ?? ''
+              if (caddyName !== data.settings.caddyName) setSettings({ caddyName })
+            }}
+          />
+        </label>
         <label className="row-item">
           <span>Personality</span>
           <select value={data.settings.persona ?? ''} onChange={(e) => setSettings({ persona: (e.target.value || undefined) as Persona | undefined })}>
@@ -252,10 +300,17 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
             {PERSONAS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
           </select>
         </label>
+        <div className="row-item">
+          <span>Says</span>
+          <div className="segmented compact" role="group" aria-label="How much your caddy says">
+            <button type="button" aria-pressed={Boolean(data.settings.brief)} onClick={() => setSettings({ brief: true })}>Just the Club</button>
+            <button type="button" aria-pressed={!data.settings.brief} onClick={() => setSettings({ brief: undefined })}>And Why</button>
+          </div>
+        </div>
       </div>
       <p className="footnote">
         {PERSONAS.find(([v]) => v === data.settings.persona)?.[2] ?? 'Just the advice, with nothing added.'} The clubs, the
-        numbers and the reasons are the same in every style.
+        numbers and the reasons are the same in every style.{data.settings.brief ? ' Tap Why on the Caddy tab for the reasons.' : ''}
       </p>
 
       <span className="group-label">Mental game</span>
@@ -280,7 +335,7 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
       <p className="footnote">
         Your hole maps, clubs and rounds are saved on this phone only. Save a backup to
         Files, iCloud Drive or email now and then, so a cleared browser or a new phone
-        doesn't lose them. Voice recordings aren't in the file, only the words from them: they stay on this phone.
+        doesn't lose them. Voice recordings and your background photo aren't in the file, only the words from the recordings: they stay on this phone.
       </p>
       <Backup />
 
