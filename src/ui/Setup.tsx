@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { bagFromSeven, MAX_SEVEN, MIN_SEVEN, YARDSTICK } from '../domain/setup'
 import type { Club } from '../domain/types'
 import { useStore } from '../state/store'
+import { BrandLine } from './BrandLine'
 import { AddCourse } from './AddCourse'
 import { Backup } from './Backup'
 import { ChevronLeft, ChevronRight } from './icons'
@@ -124,7 +125,7 @@ export function Setup({ onCourse }: { onCourse: (id: string, check: boolean) => 
     <div className="page" ref={top} tabIndex={-1}>
       <header className="page-head">
         <div className="stack">
-          <span className="brand-line"><img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" width={26} height={26} />Caddy</span>
+          <BrandLine />
           <h1 className="large-title">Every Golfer Deserves a Caddy</h1>
         </div>
       </header>
