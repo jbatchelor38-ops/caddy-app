@@ -21,7 +21,7 @@ import { deleteRound, roundLog } from '../state/log'
 import { draftOf, restoreOriginal, undoSave } from '../state/roundEdit'
 import type { RoundDraft } from '../state/roundEdit'
 import { unitShort } from './format'
-import { Debrief } from './Debrief'
+import { Debrief, RoundHero } from './Debrief'
 import { SafeBoundary } from './SafeBoundary'
 import { PastRoundCard } from './PastRoundCard'
 import { RoundHistory } from './RoundHistory'
@@ -115,6 +115,20 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   const reached = shown.goal && goalProgress(shown.goal, holes, shown.scores)
   const upDown = { made: ud.filter(Boolean).length, chances: ud.length }
 
+  const share = <button className="row-item link" onClick={() => setRecap(true)}><span>Share Recap Card</span><ShareIcon /></button>
+  /** Finished, with something on the card to look back at. */
+  const done = !isActive && Boolean(shown.finishedAt) && all.holesPlayed > 0
+  const stats = (
+      <div className={done ? 'group stats five' : 'group stats'}>
+        {!done && <div><span>{holes.length > 9 ? '18 holes' : 'Total'}</span><b>{(!(isActive && shown.quiet) && all.strokes) || '–'}</b></div>}
+        <div><span>Putts</span><b>{all.putts || '–'}</b></div>
+        <div><span>Fairways</span><b>{all.fairwayChances ? `${all.fairwaysHit}/${all.fairwayChances}` : '–'}</b></div>
+        <div><span>Greens</span><b>{all.girChances ? `${all.greensInReg}/${all.girChances}` : '–'}</b></div>
+        <div><span>Up &amp; down</span><b>{upDown.chances ? `${upDown.made}/${upDown.chances}` : '–'}</b></div>
+        <div><span>Penalties</span><b>{all.penalties || '–'}</b></div>
+      </div>
+  )
+
   return (
     <div className="page">
       <header className="page-head">
@@ -134,9 +148,9 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
               <span className="chip">Score hidden</span>
             ) : all.holesPlayed ? (
               <>
-                {realPars && <span className="chip accent">{toParLabel(all.strokes, all.parPlayed)}</span>}
-                <span className="chip">{all.strokes} strokes</span>
-                <span className="chip">{progressLabel(holes, shown.scores, !isActive)}</span>
+                {realPars && !done && <span className="chip accent">{toParLabel(all.strokes, all.parPlayed)}</span>}
+                {!done && <span className="chip">{all.strokes} strokes</span>}
+                {!(done && all.holesPlayed === holes.length) && <span className="chip">{progressLabel(holes, shown.scores, !isActive)}</span>}
               </>
             ) : (
               <span className="chip">No scores yet</span>
@@ -164,8 +178,13 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
 
       {!isActive && shown.goal && reached?.holesLeft === 0 && <p className="footnote">Your goal was {goalName(shown.goal)}. {goalLine(reached)}</p>}
 
-      {!isActive && shown.finishedAt && all.holesPlayed > 0 && (
-        <button className="btn-filled" onClick={() => setRecap(true)}><ShareIcon /> Share Recap Card</button>
+      {done && (
+        <>
+          <SafeBoundary message={'The picture of this round couldn\u2019t be drawn. Your scores are fine.'}>
+            <RoundHero round={shown} course={course} realPars={realPars} />
+          </SafeBoundary>
+          {stats}
+        </>
       )}
 
       {holes.length > 0 && (tracked.length ? (
@@ -177,14 +196,18 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
             </span>
             <ChevronRight size={16} />
           </button>
+          {done && share}
         </div>
-      ) : !isActive && shown.finishedAt && (
+      ) : done && (
+        <>
+        <div className="group">{share}</div>
         <p className="footnote">No shots were tracked in this round. When you use At My Ball, Tracked Shots shows them here on the map.</p>
+        </>
       ))}
 
       {!isActive && shown.finishedAt && (
         <SafeBoundary message={'The debrief couldn\u2019t be worked out for this round. Your scores are fine.'}>
-          <Debrief round={shown} course={course} shots={tracked.length} onShots={() => setReplay(true)} />
+          <Debrief round={shown} course={course} />
         </SafeBoundary>
       )}
 
@@ -193,14 +216,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
       {!realPars && <p className="footnote warn">The pars here are stand-ins, so the marks for over and under par, greens and up and downs are only a guess. Fill in the real pars in Courses &amp; Settings and they're worked out again.</p>}
       <Card quiet={isActive && shown.quiet} round={shown} course={course} onHole={isActive ? (i) => update((d) => withRound(d, { ...shown, current: i })) : undefined} />
 
-      <div className="group stats">
-        <div><span>{holes.length > 9 ? '18 holes' : 'Total'}</span><b>{(!(isActive && shown.quiet) && all.strokes) || '–'}</b></div>
-        <div><span>Putts</span><b>{all.putts || '–'}</b></div>
-        <div><span>Fairways</span><b>{all.fairwayChances ? `${all.fairwaysHit}/${all.fairwayChances}` : '–'}</b></div>
-        <div><span>Greens</span><b>{all.girChances ? `${all.greensInReg}/${all.girChances}` : '–'}</b></div>
-        <div><span>Up &amp; down</span><b>{upDown.chances ? `${upDown.made}/${upDown.chances}` : '–'}</b></div>
-        <div><span>Penalties</span><b>{all.penalties || '–'}</b></div>
-      </div>
+      {!done && stats}
       </div>
       </div>
 

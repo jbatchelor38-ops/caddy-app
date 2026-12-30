@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { roundHoles, toParLabel, totals } from '../domain/scoring'
+import { roundShape } from '../domain/roundShape'
 import type { Course, PastRound, Round } from '../domain/types'
 import { parsAreReal } from '../state/courseLibrary'
 import { asRound, keptTwice, pastPutts, toFillIn } from '../state/imported'
@@ -8,6 +9,7 @@ import { pastToPar } from '../state/stats'
 import { useStore } from '../state/store'
 import { signedPar as toPar } from './format'
 import { ChevronDown, ChevronRight } from './icons'
+import { RoundShape } from './RoundShape'
 
 /** One line in the history: a round played in the app, or one imported from 18Birdies. */
 type Entry =
@@ -83,8 +85,12 @@ export function RoundHistory({ onOpenApp, onOpenPast, onFillIn }: { onOpenApp: (
   }
 
   const row = (e: Entry, look?: boolean) => {
-    const line = look ? quickStats(e, courseOf, e.kind === 'app' ? roundShots(data, e.id).length : 0) : undefined
-    const stats = line && <span className="secondary small">{line}</span>
+    const card = !look ? undefined : e.kind === 'app' ? e.round : asRound(data, e.past)
+    const real = card && parsAreReal(card, courseOf(card)) ? card : undefined
+    // A picture of the round when its pars are known; the numbers when they aren't.
+    const strip = real && <RoundShape small shape={roundShape(roundHoles(real, courseOf(real)), real.scores)} />
+    const line = look && !strip ? quickStats(e, courseOf, e.kind === 'app' ? roundShots(data, e.id).length : 0) : undefined
+    const stats = strip || line && <span className="secondary small">{line}</span>
     if (e.kind === 'app') {
       const r = e.round
       const c = courseOf(r)

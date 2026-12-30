@@ -13,7 +13,7 @@ const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).sli
 /** Practice games with a score to beat, the ones for your weak spots first. */
 export function PracticeGames({ focus, level }: { focus: PracticeArea[]; level?: number }) {
   const { forYou, more } = useMemo(() => gamesFor(focus), [focus])
-  const [open, setOpen] = useState<string | undefined>(forYou[0]?.id)
+  const [open, setOpen] = useState<string>()
   const [showMore, setShowMore] = useState(false)
   const toggle = (id: string) => setOpen((o) => (o === id ? undefined : id))
   return (
