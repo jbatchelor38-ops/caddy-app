@@ -6,6 +6,10 @@ a scorecard, and your club distances.
 
 ## What's in phase 1
 
+- **Welcome**: a phone with no golf on it yet opens on a short tour of what the app
+  does (`src/ui/Tour.tsx`), then four optional steps (`src/ui/Setup.tsx`): make it
+  yours, your clubs, your past rounds and your course. Anyone with saved data never
+  sees it. *Take the Tour* at the bottom of Courses & Settings shows the pages again.
 - **Play**: start a round (pick the nines and tees), see live GPS distances to
   the back, middle and front of the green, tap anywhere on the satellite map for
   distance to that spot and from there to the green, and get a club suggestion
@@ -46,8 +50,8 @@ stored only on the phone (IndexedDB), and your
 live position is never saved. The one exception is shot logging: when you tap
 Log This Shot or Ball's Here, the spot you hit from, where the ball finished
 and where you aimed are kept on the phone (and in backups you save), so the
-caddy can learn your distances and misses. Rounds imported from 18Birdies keep
-only scores, round stats, course names and tracked shot positions; nothing
+caddy can learn your distances and misses. Rounds imported from 18Birdies, or from
+any other .json file with golf rounds in it, keep only scores, round stats, course names and tracked shot positions; nothing
 else in that file is read, and the file never leaves the phone. The app fetches satellite photos from Esri or USGS
 (which see the map area you're viewing, not your GPS fix), and contacts
 OpenStreetMap's servers only when you ask: finding a course's holes, a course

@@ -5,7 +5,7 @@ import type { PracticeInput, PracticePlan } from '../domain/practice'
 import type { SGSummary } from '../domain/strokesGained'
 import type { Club, MissCounts } from '../domain/types'
 import type { AppData } from './data'
-import { countedHistory, pastPutts } from './imported'
+import { countedHistory, everyHole, pastPutts } from './imported'
 import { knownHandicap } from '../domain/gameplan'
 import { isGreenInRegulation, roundHoles } from '../domain/scoring'
 import { tracking } from './tracking'
@@ -68,7 +68,7 @@ export function caddyContext(d: AppData): CaddyContext {
       complete: r.scores.every((s) => s.strokes),
       putts: r.scores.every((s) => s.putts !== undefined) ? r.scores.reduce((a, s) => a + (s.putts ?? 0), 0) : undefined,
     })),
-    ...history.filter((h) => h.holeStrokes.length === 18).map((h) => ({ at: h.at, strokes: h.strokes, complete: h.holeStrokes.every((x) => x !== null), putts: pastPutts(h) })),
+    ...history.filter((h) => h.holeStrokes.length === 18).map((h) => ({ at: h.at, strokes: h.strokes, complete: everyHole(h), putts: pastPutts(h) })),
   ]
   const sc = scoring(full)
   return {

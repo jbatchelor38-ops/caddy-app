@@ -213,7 +213,7 @@ export function CourseEditor({ course, checkOnOpen, onClose, onDeleted }: {
         <>
           <p className="footnote">
             The pars below are stand-ins
-            {course.historyPar ? `. Your 18Birdies scores say this course is par ${course.historyPar} for ${course.nines.length * 9} holes` : ''}.
+            {course.historyPar ? `. Your imported scores say this course is par ${course.historyPar} for ${course.nines.length * 9} holes` : ''}.
             {course.unplaced
               ? ' Once the course is found, OpenStreetMap may fill them in. Or enter them from the club\'s scorecard.'
               : ' Check OpenStreetMap or enter them from the club\'s scorecard, so the caddy plays each hole right.'}

@@ -4,13 +4,13 @@ import type { Point } from '../domain/trends'
 import type { Course, PastRound } from '../domain/types'
 import type { AppData } from './data'
 import { parsAreReal } from './courseLibrary'
-import { asRound, countedHistory, knownRounds, pastPutts } from './imported'
+import { asRound, countedHistory, everyHole, knownRounds, pastPutts } from './imported'
 
 /** One finished round, from the app or from 18Birdies, in one shape for the Stats page. */
 export interface RoundStat {
   id: string
   at: number
-  source: 'app' | '18birdies'
+  source: 'app' | PastRound['source']
   courseName: string
   holes: number
   /** Every hole has a score. */
@@ -64,14 +64,13 @@ export function allRounds(d: AppData): RoundStat[] {
   // handicap.
   for (const h of countedHistory(d)) {
     const putts = pastPutts(h)
-    const played = h.holeStrokes.filter((x) => x).length
     out.push({
       id: h.id,
       at: h.at,
-      source: '18birdies',
+      source: h.source,
       courseName: h.courseName,
       holes: h.holeStrokes.length,
-      complete: played === h.holeStrokes.length,
+      complete: everyHole(h),
       strokes: h.strokes,
       toPar: pastToPar(d, h),
       // 18Birdies sometimes saved putts for only part of a round: a full

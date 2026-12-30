@@ -84,7 +84,7 @@ export function dataCounts(d: AppData): { name: string; n: number }[] {
   return [
     { name: 'Mapped holes', n: d.courses.reduce((n, c) => n + c.nines.reduce((m, x) => m + x.holes.filter(holeMapped).length, 0), 0) },
     { name: 'Rounds played here', n: d.rounds.filter((r) => r.finishedAt).length },
-    { name: '18Birdies rounds', n: d.history.length },
+    { name: 'Imported rounds', n: d.history.length },
     { name: 'Shots', n: d.shots.length },
     { name: 'Caddy Log notes', n: d.log.length },
     { name: 'Practice scores', n: d.practice.length },

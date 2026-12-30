@@ -4,7 +4,7 @@ import { atTee } from '../domain/tee'
 import type { Weather } from '../domain/playsLike'
 import type { BallLie, Club, Hole, LngLat, Round, Shot, Stance } from '../domain/types'
 import type { AppData } from './data'
-import { countedHistory, pastPutts } from './imported'
+import { countedHistory, everyHole, pastPutts } from './imported'
 import { newId } from './helpers'
 import { tracking } from './tracking'
 
@@ -29,7 +29,7 @@ export function gameSummary(d: AppData) {
     })
   const pastRounds = history
     .filter((h) => h.holeStrokes.length === 18)
-    .map((h) => ({ at: h.at, strokes: h.strokes, complete: h.holeStrokes.every((x) => x !== null), putts: pastPutts(h) }))
+    .map((h) => ({ at: h.at, strokes: h.strokes, complete: everyHole(h), putts: pastPutts(h) }))
   return {
     stats,
     fairways,

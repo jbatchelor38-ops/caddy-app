@@ -71,7 +71,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
           </div>
         </>
       ) : (
-        <p className="footnote">Your score trend shows once there are two full 18-hole rounds, played here or imported from 18Birdies. Nine-hole rounds get their own chart.</p>
+        <p className="footnote">Your score trend shows once there are two full 18-hole rounds, played here or imported. Nine-hole rounds get their own chart.</p>
       )}
 
       {nines.length >= 2 && (
