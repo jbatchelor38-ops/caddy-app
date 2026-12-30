@@ -215,7 +215,7 @@ function Bag({ rules }: { rules: boolean }) {
               </button>
             )
           })}
-          {anyMine && <p className="bag-note">Blue is your tracked average from logged shots, roll included.</p>}
+          {anyMine && <p className="bag-note"><i aria-hidden="true" />Your tracked average from logged shots, roll included.</p>}
         </div>
       )}
 

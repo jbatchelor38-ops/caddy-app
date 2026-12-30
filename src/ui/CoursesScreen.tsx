@@ -1,9 +1,11 @@
 import { Fragment, useMemo, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { roundsAt } from '../data/playedCourses'
 import type { Course, Persona, Settings } from '../domain/types'
 import { clubStats } from '../domain/learning'
 import { favoriteDistance } from '../domain/favorite'
 import { PERSONAS } from '../domain/persona'
+import { SCHEMES, schemeFor } from '../domain/scheme'
 import { displayYards } from './format'
 import { courseSections } from '../state/courseLibrary'
 import { holeMapStatus, mapStatusLabel, mappedHoleCount } from '../state/maps'
@@ -16,7 +18,7 @@ import { LearnMore } from './LearnMore'
 import { CourseEditor } from './CourseEditor'
 import { Import18 } from './MyGame'
 import { TalkSettings, VoiceSettings } from './VoiceSettings'
-import { ChevronDown, ChevronLeft, ChevronRight, StarIcon } from './icons'
+import { CheckIcon, ChevronDown, ChevronLeft, ChevronRight, StarIcon } from './icons'
 
 /** Distances to pick from for the shot you like into a green. */
 const APPROACH_YARDS = [50, 60, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 140, 150]
@@ -147,6 +149,20 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
           ))}
         </div>
       </div>
+      <div className="scheme-pick" role="group" aria-labelledby="scheme-label">
+        <span id="scheme-label">Colors</span>
+        <div className="scheme-list">
+          {SCHEMES.map((s) => {
+            const on = schemeFor(data.settings.scheme).id === s.id
+            return (
+              <button key={s.id} type="button" className="scheme" aria-pressed={on} onClick={() => setSettings({ scheme: s.id === 'green' ? undefined : s.id })}>
+                <span className="scheme-dot" style={{ '--main': s.main, '--accent': s.accent } as CSSProperties} aria-hidden="true">{on && <CheckIcon />}</span>
+                {s.name}
+              </button>
+            )
+          })}
+        </div>
+      </div>
       <label className="row-item">
         <span>Distances in</span>
         <select value={data.settings.units} onChange={(e) => setSettings({ units: e.target.value as Settings['units'] })}>
@@ -190,7 +206,7 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
         weather every 30 minutes instead of 10. Yardages, club picks and shot tracking work the same. Turning the
         screen down and switching on your iPhone&rsquo;s Low Power Mode help too.
       </LearnMore>
-      <p className="footnote">Auto matches your iPhone's light or dark setting. Light is easiest to read in bright sun.</p>
+      <p className="footnote">Auto matches your iPhone's light or dark setting. Light is easiest to read in bright sun. Colors change buttons, highlights and your recap card. The map, and green for good or red for trouble, stay the same.</p>
 
       <span className="group-label">Shot planning</span>
       <div className="group">

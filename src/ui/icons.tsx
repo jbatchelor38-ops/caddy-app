@@ -27,6 +27,9 @@ export const CardIcon = () => (
 export const BagIcon = () => (
   <svg {...base}><path d="M9 7V3" /><path d="M12 7V2" /><path d="M15 7V4" /><rect x="6" y="7" width="12" height="14" rx="4" /><path d="M6 12h12" /></svg>
 )
+export const CheckIcon = ({ size = 20 }: { size?: number }) => (
+  <svg {...base} width={size} height={size} strokeWidth={3}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+)
 export const ChevronLeft = ({ size = 20 }: { size?: number }) => (
   <svg {...base} width={size} height={size} strokeWidth={2.5}><path d="M15 18l-6-6 6-6" /></svg>
 )

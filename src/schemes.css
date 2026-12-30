@@ -1,0 +1,141 @@
+/*
+ * The other color schemes (green and gold is in index.css). Each sets only
+ * the brand colors, under the same names the green ones use, so --green means
+ * "the main color" and --gold "the accent". The --good and --fair colors
+ * carry meaning and are never set here.
+ * src/__tests__/scheme.test.ts checks every pairing is readable.
+ */
+
+:root[data-scheme='navy'] {
+  --green: #173f73;
+  --green-bright: #3a6fb0;
+  --bar-fill: rgba(58, 111, 176, 0.35);
+  --green-tint: rgba(23, 63, 115, 0.1);
+  --green-text: #1b4f8f;
+  --attack-text: #143a6b;
+  --gold: #5fb0ea;
+  --gold-tint: rgba(95, 176, 234, 0.24);
+  --on-gold: #0a2f57;
+  --gold-ink: #0a2f57;
+  --mine: #8944ab;
+  --mine-text: #8944ab;
+}
+:root[data-scheme='navy'][data-theme='dark'] {
+  --green: #2c62a3;
+  --green-tint: rgba(120, 178, 240, 0.18);
+  --bar-fill: rgba(120, 178, 240, 0.35);
+  --green-text: #8fc1f5;
+  --attack-text: #8fc1f5;
+  --gold: #7cc0f0;
+  --gold-tint: rgba(124, 192, 240, 0.2);
+  --on-gold: #a9d8f8;
+  --mine: #bf5af2;
+  --mine-text: #da8fff;
+}
+:root[data-scheme='navy'] .photo-scope {
+  --green: #2c62a3;
+  --green-tint: rgba(120, 178, 240, 0.18);
+  --bar-fill: rgba(120, 178, 240, 0.35);
+  --green-text: #a8d0fa;
+  --attack-text: #a8d0fa;
+  --gold-tint: rgba(124, 192, 240, 0.24);
+  --on-gold: #a9d8f8;
+  --mine: #bf5af2;
+  --mine-text: #da8fff;
+}
+
+:root[data-scheme='teal'] {
+  --green: #0b5560;
+  --green-bright: #2b8492;
+  --bar-fill: rgba(43, 132, 146, 0.35);
+  --green-tint: rgba(11, 85, 96, 0.1);
+  --green-text: #0b606d;
+  --attack-text: #094953;
+  --gold: #d2b06f;
+  --gold-tint: rgba(210, 176, 111, 0.24);
+  --on-gold: #04323a;
+  --gold-ink: #04323a;
+}
+:root[data-scheme='teal'][data-theme='dark'] {
+  --green: #176c79;
+  --green-tint: rgba(98, 196, 210, 0.18);
+  --bar-fill: rgba(98, 196, 210, 0.35);
+  --green-text: #6fcbd8;
+  --attack-text: #6fcbd8;
+  --gold: #dcc08c;
+  --gold-tint: rgba(220, 192, 140, 0.2);
+  --on-gold: #ecd6ab;
+}
+:root[data-scheme='teal'] .photo-scope {
+  --green: #176c79;
+  --green-tint: rgba(98, 196, 210, 0.18);
+  --bar-fill: rgba(98, 196, 210, 0.35);
+  --green-text: #8fdbe6;
+  --attack-text: #8fdbe6;
+  --gold-tint: rgba(220, 192, 140, 0.24);
+  --on-gold: #ecd6ab;
+}
+
+:root[data-scheme='plum'] {
+  --green: #6a2358;
+  --green-bright: #9c4585;
+  --bar-fill: rgba(156, 69, 133, 0.35);
+  --green-tint: rgba(106, 35, 88, 0.1);
+  --green-text: #7d2a68;
+  --attack-text: #5a1c4a;
+  --gold: #ec92b8;
+  --gold-tint: rgba(236, 146, 184, 0.24);
+  --on-gold: #4a123c;
+  --gold-ink: #4a123c;
+}
+:root[data-scheme='plum'][data-theme='dark'] {
+  --green: #8a3574;
+  --green-tint: rgba(226, 142, 206, 0.18);
+  --bar-fill: rgba(226, 142, 206, 0.35);
+  --green-text: #e79ad3;
+  --attack-text: #e79ad3;
+  --gold: #f0a3c4;
+  --gold-tint: rgba(240, 163, 196, 0.2);
+  --on-gold: #f7c3d9;
+}
+:root[data-scheme='plum'] .photo-scope {
+  --green: #8a3574;
+  --green-tint: rgba(226, 142, 206, 0.18);
+  --bar-fill: rgba(226, 142, 206, 0.35);
+  --green-text: #f0b3e0;
+  --attack-text: #f0b3e0;
+  --gold-tint: rgba(240, 163, 196, 0.24);
+  --on-gold: #f7c3d9;
+}
+
+:root[data-scheme='copper'] {
+  --green: #3a3d42;
+  --green-bright: #6b7078;
+  --bar-fill: rgba(107, 112, 120, 0.35);
+  --green-tint: rgba(138, 75, 31, 0.1);
+  --green-text: #8a4b1f;
+  --attack-text: #6f3a15;
+  --gold: #d08c5b;
+  --gold-tint: rgba(208, 140, 91, 0.24);
+  --on-gold: #4a2409;
+  --gold-ink: #4a2409;
+}
+:root[data-scheme='copper'][data-theme='dark'] {
+  --green: #5a5e66;
+  --green-tint: rgba(224, 164, 120, 0.18);
+  --bar-fill: rgba(224, 164, 120, 0.35);
+  --green-text: #e2ab82;
+  --attack-text: #e2ab82;
+  --gold: #d99a6c;
+  --gold-tint: rgba(217, 154, 108, 0.2);
+  --on-gold: #f0c4a2;
+}
+:root[data-scheme='copper'] .photo-scope {
+  --green: #5a5e66;
+  --green-tint: rgba(224, 164, 120, 0.18);
+  --bar-fill: rgba(224, 164, 120, 0.35);
+  --green-text: #ecbf9c;
+  --attack-text: #ecbf9c;
+  --gold-tint: rgba(217, 154, 108, 0.24);
+  --on-gold: #f0c4a2;
+}

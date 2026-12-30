@@ -4,6 +4,7 @@ import { defaultBag } from '../domain/bag'
 import { ALL_TAGS, LOG_KINDS, MAX_NOTE, MAX_PLAN } from '../domain/caddyLog'
 import type { LogEntry, LogKind, LogTag } from '../domain/caddyLog'
 import { isPersona } from '../domain/persona'
+import { isScheme } from '../domain/scheme'
 import { isLie, isStance } from '../domain/lie'
 import type { Club, Course, GroupPlayer, Hazard, HazardKind, Hole, HoleScore, LngLat, MissCounts, Nine, PastDetails, PastRound, Round, RoundCard, RoundGoal, RoundOriginal, Settings, Shot, TeeRating } from '../domain/types'
 import { GAMES, MAX_SCORES_PER_GAME } from '../domain/practiceGames'
@@ -491,6 +492,7 @@ export function sanitize(input: unknown): { data: AppData; dropped: string[]; da
     if (s.coachTips === 'few' || s.coachTips === 'off') d.settings.coachTips = s.coachTips
     if (s.batterySaver === true) d.settings.batterySaver = true
     if (s.setupDone === true) d.settings.setupDone = true
+    if (isScheme(s.scheme) && s.scheme !== 'green') d.settings.scheme = s.scheme
     if (isPersona(s.persona)) d.settings.persona = s.persona
     if (s.practiceLevel === 'easier' || s.practiceLevel === 'harder') d.settings.practiceLevel = s.practiceLevel
     if (inRange(s.approachYards, 40, 200)) d.settings.approachYards = Math.round(s.approachYards)

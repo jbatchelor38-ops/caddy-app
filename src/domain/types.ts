@@ -1,3 +1,5 @@
+import type { SchemeId } from './scheme'
+
 /** [longitude, latitude], the GeoJSON order MapLibre and Turf use. */
 export type LngLat = [number, number]
 
@@ -200,6 +202,8 @@ export interface Settings {
   approachYards?: number
   /** Light, Dark, or Auto (follow the phone). */
   appearance: Appearance
+  /** The app's colors. Green and gold when not set. */
+  scheme?: SchemeId
   /** When a backup file was last saved or shared. */
   lastBackupAt?: number
   /** Fingerprint of the user's own data at that backup. */
