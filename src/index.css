@@ -1755,3 +1755,18 @@ ul.note-parts { list-style: none; margin: 0; padding: 0; }
 .name-field { flex: 1; text-align: right; }
 /* The big number's own letter, when it isn't the middle. */
 .hole-dist b i { font-size: 0.4em; font-weight: 700; margin-right: 4px; vertical-align: 0.1em; }
+
+/* A hole in a tap or two: big number buttons with what each one means under it. */
+.quick { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.quick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.quick-head .text-btn { min-height: 44px; margin: -8px 0; padding: 0 8px; font-size: 0.8235rem; }
+.quick-title { padding: 0 4px; font-size: 0.8235rem; font-weight: 600; }
+.quick-title .secondary { font-weight: 400; }
+.quick-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.quick-row button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-width: 44px; min-height: 52px; padding: 4px 2px; border-radius: 16px; background: var(--fill); color: var(--label);
+}
+.quick-row button b { font-family: var(--rounded); font-size: 1.2941rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.quick-row button span { font-size: 0.6471rem; font-weight: 600; line-height: 1.1; color: var(--secondary); }
+.quick-row button:active { opacity: 0.6; }

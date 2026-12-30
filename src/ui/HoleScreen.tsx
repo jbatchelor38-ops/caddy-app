@@ -21,7 +21,7 @@ import { planWords, unitShort } from './format'
 import { ChevronLeft, ChevronRight, CloseIcon, FlagIcon, NoteIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
-import { newPlayer } from '../state/log'
+import { groupWaiting, newPlayer } from '../state/log'
 import { useShotTracker } from './ShotTracker'
 import { ScoreChip, ScorePanel, useScoreOpen } from './ScoreBar'
 import { VoiceNoteSheet } from './VoiceNote'
@@ -56,6 +56,10 @@ const ZOOM_IN_YARDS = 60
 const ZOOM_OUT_YARDS = 80
 /** This far past the tee the map frames the rest of the hole, and again each time you've moved this much. */
 const AHEAD_YARDS = 60
+
+interface Scored { roundId: string; idx: number; before: HoleScore; after: HoleScore }
+/** Long enough to notice a wrong tap on the way to the next tee. */
+const SCORED_MS = 12_000
 
 export function HoleScreen({ onAskCaddy, onCourses, onCard, onMenuClose }: {
   onAskCaddy: () => void
@@ -273,6 +277,13 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const [closeIn, setCloseIn] = useState(false)
   const [aheadFrom, setAheadFrom] = useState<number>()
   const [stayed, setStayed] = useState<number>()
+  // The hole a quick score just finished, shown with an Undo for a few seconds.
+  const [scored, setScored] = useState<Scored>()
+  useEffect(() => {
+    if (!scored) return
+    const t = setTimeout(() => setScored(undefined), SCORED_MS)
+    return () => clearTimeout(t)
+  }, [scored])
 
   // A target belongs to one hole: drop it when the hole changes.
   if (shownHole !== idx) {
@@ -304,7 +315,13 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   // A shot still being tracked in comes first: the score waits until it's finished, or you're on the green.
   const tracking = Boolean(pendingShot(data, round, idx + 1))
   const nearGreenNow = toMiddle !== undefined && toMiddle < (tracking ? 12 : 40)
-  const score = useScoreOpen(round, idx, nearGreenNow)
+  // What the shots you tracked here add up to, offered until you score the hole.
+  const hint = scoreHint(hole, round.scores[idx] ?? {}, data.shots.filter((s) => s.roundId === round.id && s.source === 'app' && s.hole === idx + 1))
+  // A chip you never marked as finished doesn't hold you on this hole: you've walked off the green.
+  const chipLeft = Boolean(pendingShot(data, round, idx + 1)?.partial)
+  const holeDone = round.scores[idx]?.strokes !== undefined || Boolean(hint) || chipLeft
+  const nextTee = trusted && !fix?.simulated && (!tracking || chipLeft) && stayed !== idx && atNextTee(player, hole, holes[idx + 1], holeDone)
+  const score = useScoreOpen(round, idx, nearGreenNow || nextTee)
   const near = data.settings.zoomGreen && trusted && !farAway && toMiddle !== undefined && toMiddle < (closeIn ? ZOOM_OUT_YARDS : ZOOM_IN_YARDS)
   // Down the hole, the tee behind you is wasted screen: frame what's left, again after every 60 yards or so.
   const past = player && hole.tee ? yardsBetween(player, hole.tee) : 0
@@ -378,9 +395,6 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     setMode('pin')
     onMenuClose?.()
   }
-  // What the shots you tracked here add up to, offered until you score the hole.
-  const hint = scoreHint(hole, round.scores[idx] ?? {}, data.shots.filter((s) => s.roundId === round.id && s.source === 'app' && s.hole === idx + 1))
-  const nextTee = trusted && !fix?.simulated && !tracking && stayed !== idx && atNextTee(player, hole, holes[idx + 1])
   const now = useNow()
   const conditions = {
     weather,
@@ -418,6 +432,24 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
       scores[idx] = sc
       return withRound(d, { ...latest, scores })
     })
+  // One tap finished the hole: on to the next one, unless the group's scores for it are still to come.
+  const quickScore = (sc: HoleScore) => {
+    const done = sc.strokes !== undefined && sc.putts !== undefined
+    if (!done || idx === holes.length - 1 || groupWaiting(round, idx)) return setScore(sc)
+    setScored({ roundId: round.id, idx, before: round.scores[idx] ?? {}, after: sc })
+    update((d) => {
+      const latest = d.rounds.find((r) => r.id === round.id) ?? round
+      return withRound(d, { ...latest, scores: latest.scores.map((x, i) => (i === idx ? sc : x)), current: idx + 1 })
+    })
+  }
+  const undoScored = (was: Scored) => {
+    setScored(undefined)
+    update((d) => {
+      const latest = d.rounds.find((r) => r.id === round.id) ?? round
+      return withRound(d, { ...latest, scores: latest.scores.map((x, i) => (i === was.idx ? was.before : x)), current: was.idx })
+    })
+  }
+  const justScored = scored && scored.roundId === round.id && scored.idx === idx - 1 && round.scores[scored.idx] === scored.after ? scored : undefined
   const addHazard = (a: LngLat, b?: LngLat) => {
     const z: Hazard = { id: newId('hz'), kind: hazardKind, a }
     if (b) z.b = b
@@ -587,6 +619,12 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
         <div className="status">
           {!editing && mapped && !(denied && !practice) && <ConditionsPill info={conditions} gpsOnly={sidePanel} />}
           {!editing && !greenView && tracker.status}
+          {!editing && !greenView && justScored && (
+            <div className="track-pill glass" role="status">
+              <span>Hole {justScored.idx + 1}: <b>{justScored.after.strokes}</b> with {justScored.after.putts === 0 ? 'no putts' : `${justScored.after.putts} putt${justScored.after.putts === 1 ? '' : 's'}`}</span>
+              <button className="text-btn strong" onClick={() => undoScored(justScored)}>Undo</button>
+            </div>
+          )}
           {!editing && nextTee && (
             <div className="track-pill glass" role="status">
               <span>At Hole {idx + 2}’s tee?{round.scores[idx]?.strokes ? '' : ` Hole ${idx + 1} has no score.`}</span>
@@ -723,10 +761,11 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
                   idx={idx}
                   score={round.scores[idx] ?? {}}
                   onChange={setScore}
+                  onQuick={quickScore}
                   onCard={onCard}
                   onNext={idx < holes.length - 1 ? () => go(idx + 1) : undefined}
                   hint={hint}
-                  more={<GroupScores round={round} idx={idx} hole={hole} holes={holes} compact />}
+                  more={round.group?.length ? <GroupScores round={round} idx={idx} hole={hole} holes={holes} compact /> : undefined}
                 />
               )}
               {mapped ? tracker.row : (

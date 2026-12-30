@@ -5,6 +5,7 @@ import { tap } from '../platform/haptics'
 import type { ScoreHint } from '../domain/quickScore'
 import type { Hole, HoleScore, Round } from '../domain/types'
 import { ChevronRight, CloseIcon } from './icons'
+import { QuickScore } from './QuickScore'
 import { ScoreEntry } from './ScoreEntry'
 
 const PREF = 'caddy-score-open'
@@ -33,7 +34,10 @@ export function useScoreOpen(round: Round, idx: number, nearGreen: boolean) {
   const [chosen, setChosen] = useState<{ key: string; open: boolean }>()
   const key = `${round.id}:${idx}`
   const scored = Boolean(round.scores[idx]?.strokes)
-  const open = chosen?.key === key ? chosen.open : pref || (nearGreen && !scored)
+  // Once it opens by itself it stays, so the putts can follow the score.
+  const [opened, setOpened] = useState<string>()
+  if (nearGreen && !scored && opened !== key) setOpened(key)
+  const open = chosen?.key === key ? chosen.open : pref || opened === key
   const toggle = () => {
     setChosen({ key, open: !open })
     setPref(!open)
@@ -79,17 +83,20 @@ function hintWords(h: ScoreHint, score: HoleScore): string | undefined {
   const shots = `${h.shots} tracked shot${h.shots === 1 ? '' : 's'}`
   const fairway = h.fairway && !score.fairway ? (h.fairway === 'hit' ? 'fairway hit' : `tee shot ${h.fairway}`) : ''
   if (score.strokes !== undefined) return undefined
-  if (h.strokes === undefined) return `${shots} to the green. Add your putts and your score fills in.`
+  // The quick row above asks for the putts, and says what they make.
+  if (h.strokes === undefined) return undefined
   const parts = [shots, `${score.putts} putt${score.putts === 1 ? '' : 's'}`, score.penalties ? `${score.penalties} penalt${score.penalties === 1 ? 'y' : 'ies'}` : ''].filter(Boolean)
   return `From ${parts.join(' + ')}${fairway ? `, ${fairway}` : ''}. Saving keeps it, or change it first.`
 }
 
 /** The score steppers for this hole, the rest of the stats, and Save & Next Hole. */
-export function ScorePanel({ hole, idx, score, onChange, onCard, onNext, more, hint }: {
+export function ScorePanel({ hole, idx, score, onChange, onQuick, onCard, onNext, more, hint }: {
   hole: Hole
   idx: number
   score: HoleScore
   onChange: (s: HoleScore) => void
+  /** A tap on one of the quick numbers. */
+  onQuick: (s: HoleScore) => void
   onCard: () => void
   /** Moves to the next hole. Missing on the last one. */
   onNext?: () => void
@@ -98,6 +105,8 @@ export function ScorePanel({ hole, idx, score, onChange, onCard, onNext, more, h
 }) {
   const words = hint && hintWords(hint, score)
   const strokes = score.strokes ?? hint?.strokes
+  // Your hole is done, so the group's scores are next: no need to look for them under Stats.
+  const groupNow = Boolean(more) && score.strokes !== undefined && score.putts !== undefined
   const save = () => {
     // The number and the fairway on screen, now that you've said so.
     if (score.strokes === undefined && hint?.strokes !== undefined)
@@ -108,15 +117,20 @@ export function ScorePanel({ hole, idx, score, onChange, onCard, onNext, more, h
   }
   return (
     <div className="score-panel">
-      <ScoreEntry key={idx} hole={hole} score={score} onChange={onChange} compact more={more} hint={hint} />
+      <QuickScore hole={hole} score={score} hint={hint} onPick={onQuick} aside={strokes === undefined && <button type="button" className="text-btn" onClick={onCard}>Full Card</button>} />
+      <ScoreEntry key={idx} hole={hole} score={score} onChange={onChange} compact more={groupNow ? undefined : more} hint={hint} />
+      {groupNow && more}
       {words && <p className="score-hint" role="status">{words}</p>}
-      <div className="score-done">
-        <button type="button" className="text-btn" onClick={onCard}>Full Card</button>
-        <button type="button" className="btn-tinted" disabled={strokes === undefined} onClick={save}>
-          {onNext ? 'Save & Next Hole' : 'Save & See Card'}
-          <ChevronRight size={16} />
-        </button>
-      </div>
+      {/* Nothing to save yet: the quick row is the way on, so this row waits and the map keeps the space. */}
+      {strokes !== undefined && (
+        <div className="score-done">
+          <button type="button" className="text-btn" onClick={onCard}>Full Card</button>
+          <button type="button" className="btn-tinted" onClick={save}>
+            {onNext ? 'Save & Next Hole' : 'Save & See Card'}
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
     </div>
   )
 }
