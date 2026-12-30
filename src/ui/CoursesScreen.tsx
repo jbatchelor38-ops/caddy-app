@@ -1,11 +1,9 @@
 import { Fragment, useMemo, useState } from 'react'
-import type { CSSProperties } from 'react'
 import { roundsAt } from '../data/playedCourses'
-import type { BigYards, Course, Persona, Settings } from '../domain/types'
+import type { Course, Settings } from '../domain/types'
 import { clubStats } from '../domain/learning'
 import { favoriteDistance } from '../domain/favorite'
-import { MAX_CADDY_NAME, PERSONAS, cleanCaddyName } from '../domain/persona'
-import { SCHEMES, schemeFor } from '../domain/scheme'
+import { PERSONAS } from '../domain/persona'
 import { displayYards } from './format'
 import { courseSections } from '../state/courseLibrary'
 import { holeMapStatus, mapStatusLabel, mappedHoleCount } from '../state/maps'
@@ -15,11 +13,13 @@ import { AboutScreen } from './About'
 import { AddCourse } from './AddCourse'
 import { Backup } from './Backup'
 import { LearnMore } from './LearnMore'
+import { AppearanceRow, BigNumberRow, CaddyRows, CoachTipsRow, SchemePick, UnitsRow } from './Personalize'
 import { PhotoSetting } from './PhotoSetting'
+import { TourOverlay } from './Tour'
 import { CourseEditor } from './CourseEditor'
 import { Import18 } from './MyGame'
 import { TalkSettings, VoiceSettings } from './VoiceSettings'
-import { CheckIcon, ChevronDown, ChevronLeft, ChevronRight, StarIcon } from './icons'
+import { ChevronDown, ChevronLeft, ChevronRight, StarIcon } from './icons'
 
 /** Distances to pick from for the shot you like into a green. */
 const APPROACH_YARDS = [50, 60, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 140, 150]
@@ -33,6 +33,7 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
   const [checkOsm, setCheckOsm] = useState(initialCheck)
   const [about, setAbout] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [tour, setTour] = useState(false)
   const [deleted, setDeleted] = useState<{ name: string; course: Course }>()
   const [showPlayed, setShowPlayed] = useState(playedOpen)
   const [find, setFind] = useState('')
@@ -136,53 +137,11 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
 
       <span className="group-label">Settings</span>
       <div className="group">
-      <div className="row-item">
-        <span>Appearance</span>
-        <div className="segmented compact" role="group" aria-label="Appearance">
-          {([
-            ['light', 'Light'],
-            ['dark', 'Dark'],
-            ['auto', 'Auto'],
-          ] as const).map(([v, label]) => (
-            <button key={v} type="button" aria-pressed={data.settings.appearance === v} onClick={() => setSettings({ appearance: v })}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="scheme-pick" role="group" aria-labelledby="scheme-label">
-        <span id="scheme-label">Colors</span>
-        <div className="scheme-list">
-          {SCHEMES.map((s) => {
-            const on = schemeFor(data.settings.scheme).id === s.id
-            return (
-              <button key={s.id} type="button" className="scheme" aria-pressed={on} onClick={() => setSettings({ scheme: s.id === 'green' ? undefined : s.id })}>
-                <span className="scheme-dot" style={{ '--main': s.main, '--accent': s.accent } as CSSProperties} aria-hidden="true">{on && <CheckIcon />}</span>
-                {s.name}
-              </button>
-            )
-          })}
-        </div>
-      </div>
+      <AppearanceRow />
+      <SchemePick />
       <PhotoSetting />
-      <label className="row-item">
-        <span>Distances in</span>
-        <select value={data.settings.units} onChange={(e) => setSettings({ units: e.target.value as Settings['units'] })}>
-          <option value="yards">Yards</option>
-          <option value="meters">Meters</option>
-        </select>
-      </label>
-      <label className="row-item">
-        <span className="stack">
-          <span>Biggest number on the Hole tab</span>
-          <span className="secondary small">Club picks still go to the middle</span>
-        </span>
-        <select value={data.settings.bigYards ?? 'middle'} onChange={(e) => setSettings({ bigYards: e.target.value === 'middle' ? undefined : (e.target.value as BigYards) })}>
-          <option value="front">Front</option>
-          <option value="middle">Middle</option>
-          <option value="back">Back</option>
-        </select>
-      </label>
+      <UnitsRow />
+      <BigNumberRow />
       <label className="row-item">
         <span>Satellite photos</span>
         <select value={data.settings.imagery} onChange={(e) => setSettings({ imagery: e.target.value as Settings['imagery'] })}>
@@ -274,39 +233,7 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
 
       <span className="group-label">Your caddy</span>
       <div className="group">
-        <label className="row-item">
-          <span>Name</span>
-          <input
-            key={data.settings.caddyName ?? ''}
-            className="name-field"
-            defaultValue={data.settings.caddyName ?? ''}
-            placeholder="Caddy"
-            maxLength={MAX_CADDY_NAME}
-            autoCapitalize="words"
-            autoComplete="off"
-            enterKeyHint="done"
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
-            onBlur={(e) => {
-              const caddyName = cleanCaddyName(e.target.value)
-              e.target.value = caddyName ?? ''
-              if (caddyName !== data.settings.caddyName) setSettings({ caddyName })
-            }}
-          />
-        </label>
-        <label className="row-item">
-          <span>Personality</span>
-          <select value={data.settings.persona ?? ''} onChange={(e) => setSettings({ persona: (e.target.value || undefined) as Persona | undefined })}>
-            <option value="">Plain</option>
-            {PERSONAS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
-          </select>
-        </label>
-        <div className="row-item">
-          <span>Says</span>
-          <div className="segmented compact" role="group" aria-label="How much your caddy says">
-            <button type="button" aria-pressed={Boolean(data.settings.brief)} onClick={() => setSettings({ brief: true })}>Just the Club</button>
-            <button type="button" aria-pressed={!data.settings.brief} onClick={() => setSettings({ brief: undefined })}>And Why</button>
-          </div>
-        </div>
+        <CaddyRows />
       </div>
       <p className="footnote">
         {PERSONAS.find(([v]) => v === data.settings.persona)?.[2] ?? 'Just the advice, with nothing added.'} The clubs, the
@@ -315,14 +242,7 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
 
       <span className="group-label">Mental game</span>
       <div className="group">
-        <label className="row-item">
-          <span>Tips during a round</span>
-          <select value={data.settings.coachTips ?? 'all'} onChange={(e) => setSettings({ coachTips: e.target.value === 'all' ? undefined : (e.target.value as 'few' | 'off') })}>
-            <option value="all">All</option>
-            <option value="few">Only After Trouble</option>
-            <option value="off">Off</option>
-          </select>
-        </label>
+        <CoachTipsRow />
       </div>
       <p className="footnote">A short word after a bad hole, a pattern like three-putts, or a good run. Only After Trouble keeps the ones for two bad holes in a row, a blow-up and repeated penalties.</p>
 
@@ -340,11 +260,16 @@ export function CoursesScreen({ onBack, initialOpen, initialCheck = false }: { o
       <Backup />
 
       <div className="group spaced">
+        <button className="row-item link" onClick={() => setTour(true)}>
+          <span>Take the Tour</span>
+          <ChevronRight size={16} />
+        </button>
         <button className="row-item link" onClick={() => setAbout(true)}>
           <span>Privacy &amp; Credits</span>
           <ChevronRight size={16} />
         </button>
       </div>
+      {tour && <TourOverlay onDone={() => setTour(false)} />}
     </div>
   )
 }

@@ -38,9 +38,7 @@ import { atNextTee, scoreHint } from '../domain/quickScore'
 import { bearingBetween, trueMiddle } from '../geo/geo'
 import { pendingShot } from '../state/game'
 import { inTournament } from '../domain/tournament'
-import { needsSetup } from '../state/setup'
 import { OfflineRow } from './OfflineRow'
-import { Setup } from './Setup'
 import { TournamentRules, TournamentSwitch } from './Tournament'
 import { usualNines, usualTee } from '../state/plan'
 
@@ -67,9 +65,6 @@ export function HoleScreen({ onAskCaddy, onCourses, onCard, onMenuClose }: {
   const { data } = useStore()
   const round = data.rounds.find((r) => r.id === data.activeRoundId && !r.finishedAt)
   const course = round && data.courses.find((c) => c.id === round.courseId)
-  // Still true once the clubs are saved, so the second step isn't cut off.
-  const [welcomed] = useState(() => needsSetup(data))
-  if ((!round || !course) && needsSetup(data, welcomed)) return <Setup onCourse={onCourses} />
   if (!round || !course) return <StartRound onCourses={onCourses} />
   return <HoleView round={round} course={course} onAskCaddy={onAskCaddy} onCourses={onCourses} onCard={onCard} onMenuClose={onMenuClose} />
 }

@@ -6,6 +6,10 @@ a scorecard, and your club distances.
 
 ## What's in phase 1
 
+- **Welcome**: a phone with no golf on it yet opens on a short tour of what the app
+  does (`src/ui/Tour.tsx`), then four optional steps (`src/ui/Setup.tsx`): make it
+  yours, your clubs, your past rounds and your course. Anyone with saved data never
+  sees it. *Take the Tour* at the bottom of Courses & Settings shows the pages again.
 - **Play**: start a round (pick the nines and tees), see live GPS distances to
   the back, middle and front of the green, tap anywhere on the satellite map for
   distance to that spot and from there to the green, and get a club suggestion

@@ -25,7 +25,7 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024
 
 /** What the caddy has learned from your rounds and shots, shown as tiles under the bag. */
 /** Carry changes the caddy suggests from logged shots. Lives on the Game tab, beside the clubs. */
-export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof gameSummary>; onOpenClub: (id: string) => void }) {
+export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof gameSummary>; onOpenClub?: (id: string) => void }) {
   const { update } = useStore()
   // The last "Use N" or "Keep N" tap, so it can be taken back.
   const [changed, setChanged] = useState<{ id: string; name: string; from: number; to: number; kept?: boolean }>()
@@ -64,7 +64,7 @@ export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof
         <div key={sugg.club.id} className="group sugg-card">
           <span className="small">
             <b>{sugg.club.name}: carries about {sugg.yards}, not {sugg.club.carry}.</b> Based on the middle of {sugg.stats.count} shots,
-            less {sugg.roll} yd for roll. Bad swings in there? Tap Check Shots and switch off the mishits.
+            less {sugg.roll} yd for roll.{onOpenClub ? ' Bad swings in there? Tap Check Shots and switch off the mishits.' : ''}
           </span>
           <span className="sugg-actions">
             <button
@@ -78,7 +78,7 @@ export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof
                 setChanged({ id: sugg.club.id, name: sugg.club.name, from: sugg.club.carry, to: sugg.club.carry, kept: true })
               }}
             >Keep {sugg.club.carry}</button>
-            <button className="btn-small quiet" onClick={() => onOpenClub(sugg.club.id)}>Check Shots</button>
+            {onOpenClub && <button className="btn-small quiet" onClick={() => onOpenClub(sugg.club.id)}>Check Shots</button>}
           </span>
         </div>
       ))}
@@ -503,8 +503,8 @@ function PartSwings({ club }: { club: Club }) {
 }
 
 /** Picks an 18Birdies data file, shows what's in it, and adds it after a tap. */
-/** Import past rounds from an 18Birdies data file. Lives in Courses & Settings. */
-export function Import18() {
+/** Import past rounds from an 18Birdies data file. Lives in Courses & Settings, and in the welcome, which explains it itself. */
+export function Import18({ explained = false }: { explained?: boolean }) {
   const { data, update } = useStore()
   const input = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<Import18Result>()
@@ -536,8 +536,8 @@ export function Import18() {
 
   return (
     <>
-      <span className="group-label">Import from 18Birdies</span>
-      {imported.length > 0 ? (
+      {!explained && <span className="group-label">Import from 18Birdies</span>}
+      {explained ? null : imported.length > 0 ? (
         <LearnMore short={<b>{imported.length} {imported.length === 1 ? 'round' : 'rounds'} and {importedShots} {importedShots === 1 ? 'shot' : 'shots'} imported{lastImport ? ` on ${day(lastImport)}` : ''}.</b>}>
           They're saved in this app on this device, so there's no need to import again unless you have new
           rounds to add. Each device (and Safari versus the Home Screen app) keeps its own copy: use
@@ -592,7 +592,7 @@ export function Import18() {
           </div>
         </div>
       )}
-      {msg && <p className="footnote">{msg}</p>}
+      {msg && <p className="footnote" role="status">{msg}</p>}
     </>
   )
 }
