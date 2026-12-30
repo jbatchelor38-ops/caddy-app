@@ -5,6 +5,8 @@ import { displayDistance, yardsBetween } from '../geo/geo'
 import { tap } from '../platform/haptics'
 import { atMyBall, firstOnHole as noShotYet, lastFinished, pendingShot, realAim, setShotClub, shotStart, tappedAt, TRACK_MIN_YARDS, undoBallPress } from '../state/game'
 import type { BallPress, BallSpot } from '../state/game'
+import { onGreen } from '../domain/green'
+import { useNextShot } from '../state/nextShot'
 import { useStore } from '../state/store'
 import { BallIcon, MicIcon } from './icons'
 import { LastShot } from './LastShot'
@@ -49,19 +51,24 @@ export function useShotTracker(props: {
   const pending = pendingShot(data, round, hole)
   const finished = pending ? undefined : lastFinished(data, round, hole)
   const toGreen = player && middle ? yardsBetween(player, middle) : undefined
-  const nearGreen = toGreen !== undefined && toGreen < TRACK_MIN_YARDS
+  // Chips count as shots too, so tracking only stops on the green itself.
+  const onIt = Boolean(player && onGreen(props.view.green, player))
+  const short = toGreen !== undefined && toGreen < TRACK_MIN_YARDS
   const stillHere = Boolean(pending && player && yardsBetween(tappedAt(pending), player) < 5)
   const firstOnHole = noShotYet(data, round, hole)
   const myPress = press && press.hole === hole && press.roundId === round.id ? press : undefined
   const clubs = data.bag.filter((c) => c.enabled)
   const u = unitShort(units)
 
-  // Nothing left to track by the green: just the caddy.
-  const showBall = !props.farAway && !(nearGreen && !pending)
-  const label = props.onTee && firstOnHole ? 'Tee Off' : 'At My Ball'
+  // Nothing left to track on the green: just the caddy.
+  const showBall = !props.farAway && !(onIt && !pending)
+  const label = onIt ? 'On the Green' : props.onTee && firstOnHole ? 'Tee Off' : 'At My Ball'
+  // By the green the caddy may say "putter or chip" and name no club: a chip, until you change it.
+  const chipClub = short && !props.pickClub ? clubs.filter((c) => c.carry > 0).sort((a, b) => a.carry - b.carry)[0] : undefined
+  const inHand = props.club ?? chipClub
 
-  const onPress = (mine?: Club) => {
-    const club = mine ?? props.club
+  const onPress = useNextShot(round, hole, props.view, (mine: Club | undefined) => {
+    const club = mine ?? inHand
     if (!player || !gpsOk) return
     const start = shotStart(data, round, hole, player, props.view, props.onTee, props.ball?.error)
     const res = atMyBall(data, round, {
@@ -72,13 +79,14 @@ export function useShotTracker(props: {
       phone: start.phone,
       club,
       ...realAim({ from: start.from, phone: player, club, target, middle, playsLike: props.playsLike }, yardsBetween),
-      startNew: !nearGreen,
+      startNew: !onIt,
+      part: short,
     }, yardsBetween)
     if (!res.started && !res.finished) return
     tap(14)
     update(() => res.data)
     setPress({ started: res.started, finished: res.finished, hole, roundId: round.id })
-  }
+  })
 
   const undo = () => {
     if (!myPress) return
@@ -142,8 +150,8 @@ export function useShotTracker(props: {
       {showBall && (
         <button
           className="btn-filled ball-btn"
-          disabled={!gpsOk || !player || stillHere || (!props.club && !pending)}
-          onClick={() => onPress()}
+          disabled={!gpsOk || !player || stillHere || (!inHand && !pending)}
+          onClick={() => onPress(undefined)}
         >
           <BallIcon size={20} />
           {!gpsOk || !player ? (props.practice ? 'Needs GPS' : 'No GPS') : label}

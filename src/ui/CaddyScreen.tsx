@@ -4,7 +4,9 @@ import { describeWind } from '../domain/playsLike'
 import type { PlaysLike } from '../domain/playsLike'
 import type { Course, Shot, Units } from '../domain/types'
 import { displayDistance, greenMiddle, greenSpot, trueMiddle, yardsBetween } from '../geo/geo'
-import { justLogged, realAim, shotStart, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
+import { justLogged, realAim, shotStart, TRACK_MIN_YARDS, lastFinished, logShot, pendingShot, undoShot } from '../state/game'
+import { onGreen } from '../domain/green'
+import { useNextShot } from '../state/nextShot'
 import { useOnline } from '../platform/network'
 import { useLive } from '../state/live'
 import { activeRound, holeView } from '../state/round'
@@ -101,6 +103,24 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   const { yardsRounded, showPl, pickYards, myStats, odds, plan, fromLog, lieNote, missingParts, why } = call
   const persona = data.settings.persona
   const said = manner(persona, 'call', `${view.idx}:${chosen?.name ?? ''}`)
+
+  const log = useNextShot<undefined>(round, idx + 1, hole, () => {
+    if (!round || !player || !chosen) return
+    update((d) => {
+      const start = shotStart(d, round, idx + 1, player, hole, onTee, loc.fix ? loc.fix.accuracy / 0.9144 : undefined)
+      return logShot(d, round, {
+        club: chosen,
+        ...start,
+        ...realAim({ from: start.from, phone: player, club: chosen, target, middle, playsLike: pl?.playsLike }, yardsBetween),
+        hole: idx + 1,
+        lie: ball.lie,
+        stance: ball.stance,
+        advised: advice?.club?.name,
+        weather,
+        part: Boolean(middle && yardsBetween(player, middle) < TRACK_MIN_YARDS),
+      }, yardsBetween)
+    })
+  })
 
   const settingsOff = !data.settings.useWind && !data.settings.useElevation && !data.settings.useTemperature
 
@@ -228,26 +248,11 @@ text={inStyle(persona, 'call', `${chosen?.name ?? advice.label}. ${showPl ? `Pla
 
       {lastShot && <LastShot shot={lastShot} units={units} />}
 
-      {chosen && good && !farAway && player && !loc.fix?.simulated && pickYards !== undefined && pickYards >= LOG_MIN_YARDS && (
+      {chosen && good && !farAway && player && !loc.fix?.simulated && pickYards !== undefined && !onGreen(hole.green, player) && (
         <LogShot
           clubName={chosen.name}
           logged={justLogged(data, round, idx + 1, player, yardsBetween)}
-          onLog={() => {
-            if (!round) return
-            update((d) => {
-              const start = shotStart(d, round, idx + 1, player, hole, onTee, loc.fix ? loc.fix.accuracy / 0.9144 : undefined)
-              return logShot(d, round, {
-                club: chosen,
-                ...start,
-                ...realAim({ from: start.from, phone: player, club: chosen, target, middle, playsLike: pl?.playsLike }, yardsBetween),
-                hole: idx + 1,
-                lie: ball.lie,
-                stance: ball.stance,
-                advised: advice?.club?.name,
-                weather,
-              }, yardsBetween)
-            })
-          }}
+          onLog={() => log(undefined)}
           onUndo={(id) => update((d) => undoShot(d, id))}
           pending={Boolean(pendingShot(data, round, idx + 1))}
         />
@@ -394,8 +399,6 @@ function PlaysLikeMath({ pl, units, target, missing, retry }: {
 }
 
 /** Logs the shot you're about to hit, so the caddy learns your distances and misses. */
-/** Chips, pitches and putts aren't logged: they'd only muddy your full-swing distances. */
-const LOG_MIN_YARDS = 50
 
 function LogShot({ clubName, logged, onLog, onUndo, pending }: {
   clubName: string

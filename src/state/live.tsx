@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { Weather } from '../domain/playsLike'
 import type { BallLie, LngLat, Stance } from '../domain/types'
 import { fetchWeather } from '../platform/weather'
+import type { TargetSet } from './game'
 import { useLocation } from './useLocation'
 
 type Location = ReturnType<typeof useLocation>
@@ -19,6 +20,8 @@ interface Live {
   /** The spot tapped on the map, shared by the Hole and Caddy tabs. */
   target?: LngLat
   setTarget: (p: LngLat | undefined) => void
+  /** When and where you tapped it, so it can go once that shot is hit. */
+  targetSet?: TargetSet
   /** The club you picked over the caddy's, shared by the Hole and Caddy tabs. */
   pick?: ClubPick
   setPick: (p: ClubPick | undefined) => void
@@ -63,12 +66,13 @@ export function LiveProvider({ active, resting = false, saver = false, center, c
 }) {
   // center is only passed while wind or temperature is switched on.
   const loc = useLocation(active && !resting)
-  const [target, setTarget] = useState<LngLat | undefined>()
+  const [aim, setAim] = useState<{ p: LngLat; set: TargetSet } | undefined>()
+  const setTarget = (p: LngLat | undefined) => setAim(p && { p, set: { at: Date.now(), from: loc.fix?.position } })
   const [pick, setPick] = useState<ClubPick | undefined>()
   const [ball, setBall] = useState<BallPick | undefined>()
   const { weather, status, refresh } = useWeather(active ? center : undefined, saver ? SAVER_REFRESH_MS : WEATHER_REFRESH_MS)
   return (
-    <LiveContext.Provider value={{ loc, target, setTarget, pick, setPick, ball, setBall, weather, weatherStatus: status, refreshWeather: refresh }}>
+    <LiveContext.Provider value={{ loc, target: aim?.p, targetSet: aim?.set, setTarget, pick, setPick, ball, setBall, weather, weatherStatus: status, refreshWeather: refresh }}>
       {children}
     </LiveContext.Provider>
   )

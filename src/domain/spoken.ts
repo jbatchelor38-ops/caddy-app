@@ -133,6 +133,38 @@ export function stanceIn(words: string): Stance | undefined {
 }
 
 const QUESTION = /^(?:what|whats|how|hows|should|shall|which|where|wheres|when|why|who|can|could|do|does|did|is|are|am|will|would|if|tell me|show me)\b/
+/** Asking, wherever it comes in the sentence: "so what do I hit", "I want to know how far it is". */
+const ASKS = /\b(?:how (?:far|much|many|do|does|did|should|would|am|is|are|have|long)|what (?:club|should|do|does|did|if|is|are|am|would)|whats|wheres|which (?:club|one|way)|(?:should|can|could|do|did|am|have|would|will|shall) i|is (?:it|there)|are there|want to know|need to know|wonder(?:ing)?|(?:tell|help|show|remind) me)\b/
+/** Hindsight has the words of a question but isn't one: "I should have hit more club". */
+const asksIn = (t: string) => (QUESTION.test(t) && !/^(?:should|could|would) have\b/.test(t)) || ASKS.test(t)
+
+/** Worded as a question. */
+export const isAsking = (text: string) => /\?\s*$/.test(text) || asksIn(plainWords(text))
+
+/** A topic to look up, said without a question word: "yardage to the pin", "best club from here", "150 to the front". */
+const LOOK_UP = /^(?:(?:the|my|a|give me|get me|need|i need) )*(?:yard(?:s|age)|distances?|clubs?|best|safest|safe|plan|hazards?|trouble|handicap|average|goal|score|stats|practice|warm|pre shot|routine|wind (?:speed|direction)|break|breaking|lay ?up (?:yardage|spot|distance)|undo)\b|\b(?:yardage|distance) (?:to|from)\b|\bclub (?:for|from|to)\b|^\d{1,3}(?: yards?| yds?)? (?:to|into|from|out|over|with)\b/
+/** Something that already happened, or how it felt. */
+const HAPPENED = /\b(?:was|were|wasnt|felt|went|came|got|took|caught|hit|had|used|made|left|lost|landed|rolled|bounced|kicked|ended|finished|flew|drifted|faded|drew|leaked|carried|stopped|plugged|looked|lifted|swung|rushed|decelerated|punched|chipped|pitched|putted|laid|lipped|holed|smoked|crushed|killed|striped|flushed|pured|nailed|nuked|stuck|pulled|pushed|sliced|hooked|topped|chunked|thinned|bladed|skulled|duffed|shanked|missed|clipped|hacked|blasted|splashed|should have|shouldve|didnt|couldnt)\b/
+
+/**
+ * Telling, not asking. Halfway through a round, a sentence about a shot is
+ * far likelier a note than a question, and a note taken for a question is
+ * one you have to say twice.
+ */
+export function isTelling(text: string): boolean {
+  const t = plainWords(text)
+  if (!t || asksIn(t) || /\?\s*$/.test(text)) return false
+  const n = t.split(' ').length
+  return n >= 3 && (HAPPENED.test(t) || (n >= 4 && !LOOK_UP.test(t)))
+}
+
+/** The words kept as a note, with what they say about the shot. */
+export function noteTold(text: string): Extract<Told, { kind: 'note' }> {
+  const t = plainWords(text)
+  const read = readSpoken(text)
+  return { kind: 'note', note: text.trim().replace(/^./, (c) => c.toUpperCase()), tags: read.tags, ...(read.yards !== undefined ? { yards: read.yards } : {}), mishit: isMishit(read), ...(PART.test(t) && !isMishit(read) ? { part: true } : {}) }
+}
+
 /** Things that make the number before them something other than a score. */
 const NOT_SCORE = '(?!\\s*(?:\\d(?! ?putt)|yards?|yds?|yd|y\\b|m\\b|meters?|feet|foot|ft|footer|iron|i\\b|wood|w\\b|hybrid|h\\b|putt|penalt|left|out\\b|to go|percent|%|degree|wedge|mph|strokes? (?:behind|ahead|back)|times?|good|bad))'
 const NAMED: [RegExp, number][] = [
@@ -254,15 +286,10 @@ export function readTold(text: string, p: {
     .replace(/^(?:hey |ok |okay )?(?:caddy|caddie) /, '')
     .replace(/^(?:please )?(?:can|could|will) you (?:please )?(?=(?:put|mark|give|save|enter|add|log|note|record|use|select|switch)\b)/, '')
     .replace(/^(?:please|so|um|uh|well|and|yeah) /, '')
-  if (!t || QUESTION.test(t) || /\?\s*$/.test(text)) return undefined
+  if (!t || asksIn(t) || /\?\s*$/.test(text)) return undefined
 
   const asNote = /^(?:(?:make|add|take) a |add to (?:my |the )?)?(?:note|caddy log|log)(?: this| it| that)?(?: that)? (.+)$/.exec(t)
-  const noteOf = (): Told => {
-    const read = readSpoken(asNote ? asNote[1] : text)
-    const own = asNote ? text.trim().replace(/^.*?\b(?:note|log)\b(?:\s+(?:this|it|that))*[\s:,.-]*/i, '') : text.trim()
-    return { kind: 'note', note: own.replace(/^./, (c) => c.toUpperCase()), tags: read.tags, ...(read.yards !== undefined ? { yards: read.yards } : {}), mishit: isMishit(read), ...(PART.test(t) && !isMishit(read) ? { part: true } : {}) }
-  }
-  if (asNote) return noteOf()
+  if (asNote) return noteTold(text.trim().replace(/^.*?\b(?:note|log)\b(?:\s+(?:this|it|that))*[\s:,.-]*/i, ''))
 
   const pens = penaltyChange(t)
   if (pens !== undefined) return { kind: 'score', score: {}, check: [], addPenalties: pens, ...(p.that ? { hole: p.that } : {}) }
@@ -275,22 +302,27 @@ export function readTold(text: string, p: {
     if (Object.keys(score.score).length) return { ...score, fixes: fix.fixes }
   } else if (score && (score.score.strokes !== undefined || score.score.putts !== undefined)) return score
 
-  const moved = /\b(?:went|hit|pulled|pushed|sliced|hooked|flew|landed|rolled|into|chunked|topped|thinned|shanked|duffed|bladed|missed)\b/.test(t)
+  const moved = /\b(?:went|hit|pulled|pushed|sliced|hooked|flew|landed|rolled|into|chunked|topped|thinned|shanked|duffed|bladed|missed|punched|hacked|blasted|splashed|smoked|left it|got out|came out|laid up)\b/.test(t)
   const lies = liesIn(t)
   const stance = stanceIn(t)
-  if (!moved && (lies.length || stance) && (/\b(?:im|i am|its|it is|balls?|sitting|lying|laying|lie|stuck|ive got|i have|from)\b/.test(t) || t.split(' ').length <= 4)) return { kind: 'lie', lies, ...(stance ? { stance } : {}) }
-
   const club = clubIn(t, p.bag)
+  // "Driver in the fairway" is where it went, not where the next one is.
+  const result = club && /\b(?:in|on|into) the\b/.test(t) && !/\b(?:im|i am|its|it is|balls?|sitting|lying|laying|lie|stuck|from|off|ive got|i have)\b/.test(t)
+  if (!moved && !result && (lies.length || stance) && (/\b(?:im|i am|its|it is|balls?|sitting|lying|laying|lie|stuck|ive got|i have|from)\b/.test(t) || t.split(' ').length <= 4)) return { kind: 'lie', lies, ...(stance ? { stance } : {}) }
+
   const read = readSpoken(text)
+  // "Hit driver down the middle" tells you where it went; "hit driver" only picks it.
+  const wentOn = /^(?:just )?hit\b.*\b(?:iron|wood|hybrid|wedge|driver|putter|i|w|h)\b (?!(?:here|now|from here|instead|please|off the tee|for this|this time)\b)/.test(t)
   if (
-    club && !read.tags.length && !/\b(?:feet|green|yards?|pin)\b/.test(t) && t.split(' ').length <= 9 &&
+    club && !wentOn && !read.tags.length && !/\b(?:feet|green|yards?|pin)\b/.test(t) && t.split(' ').length <= 9 &&
     /^(?:(?:ill|im|lets|let me|gonna|going to|i will|i want|i want to|want to|i think|i|to|just) )*(?:use|using|hit|hitting|take|taking|go with|going with|grab|select|pick|choose|switch to|switching to|change to|give me|play|playing)\b/.test(t)
   ) return { kind: 'club', club }
 
-  if (score) return score
+  if (score && !result) return score
   // A habit is something to ask about, not a note on one shot.
   if (/\b(?:keep|always|usually|never|often)\b/.test(t)) return undefined
-  if (read.tags.some((x) => x !== 'good') || (moved && (club || read.tags.length)) || SHOT_TALK.test(t)) return noteOf()
+  if (read.tags.some((x) => x !== 'good') && !LOOK_UP.test(t)) return noteTold(text)
+  if ((moved && (club || read.tags.length)) || result || SHOT_TALK.test(t) || isTelling(text)) return noteTold(text)
   return undefined
 }
 

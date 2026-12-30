@@ -147,6 +147,40 @@ export function realAim(
   return { aim, aimYards, ...(playsLike !== undefined ? { playsLike } : {}) }
 }
 
+/** A target you tapped: when, and where you stood. */
+export interface TargetSet {
+  at: number
+  from?: LngLat
+}
+/** Still at the same ball. */
+const SAME_BALL_YARDS = 20
+
+/**
+ * The target was for a shot you've already hit: tapped before it, or while
+ * you were still standing there. One you tapped on the way to your ball, or
+ * at it, is for the shot you're about to hit.
+ */
+export function targetIsOld(d: AppData, round: Round, hole: number, view: Pick<Hole, 'tee' | 'green'>, set: TargetSet | undefined, here: LngLat | undefined, yardsFrom: (a: LngLat, b: LngLat) => number): boolean {
+  const last = d.shots.filter((s) => s.roundId === round.id && s.source === 'app' && s.hole === hole).sort((a, b) => b.at - a.at)[0]
+  if (!set) return false
+  // The drive wasn't tracked: a target tapped on the tee was for it all the same.
+  if (!last) return atTee(view, set.from) && Boolean(here) && !atTee(view, here)
+  // Tapped again without moving: it's still this ball.
+  if (here && yardsFrom(tappedAt(last), here) < MIN_SHOT_YARDS) return false
+  return set.at <= last.at || Boolean(set.from && yardsFrom(set.from, tappedAt(last)) <= SAME_BALL_YARDS)
+}
+
+/** Picked or cleared a target after tapping At My Ball, still over the ball: that's what this shot is aimed at. */
+export function aimPending(d: AppData, round: Round, hole: number, here: LngLat, target: LngLat | undefined, middle: LngLat | undefined, yardsFrom: (a: LngLat, b: LngLat) => number): AppData {
+  const p = justLogged(d, round, hole, here, yardsFrom)
+  if (!p) return d
+  const { aim: _a, aimYards: _y, playsLike: _p, ...rest } = p
+  const club = d.bag.find((c) => c.id === p.clubId)
+  const next = realAim({ from: p.from, phone: here, club, target, middle }, yardsFrom)
+  const shot: Shot = { ...rest, ...(next.aim ? { aim: next.aim, aimYards: Math.round(next.aimYards!) } : {}) }
+  return { ...d, shots: d.shots.map((s) => (s === p ? shot : s)) }
+}
+
 /** Shots closer than this aren't a shot: you logged twice from the same spot. */
 const MIN_SHOT_YARDS = 5
 /** A shot left unmarked longer than this is given up on. */
@@ -177,7 +211,7 @@ export function justLogged(
 export function logShot(
   d: AppData,
   round: Round,
-  shot: { club: Club; from: LngLat; phone?: LngLat; aim?: LngLat; aimYards?: number; playsLike?: number; hole: number } & BallSpot,
+  shot: { club: Club; from: LngLat; phone?: LngLat; aim?: LngLat; aimYards?: number; playsLike?: number; hole: number; part?: boolean } & BallSpot,
   yardsFrom: (a: LngLat, b: LngLat) => number,
   now = Date.now(),
 ): AppData {
@@ -195,6 +229,7 @@ export function logShot(
     clubName: shot.club.name,
     clubId: shot.club.id,
     from: shot.from,
+    ...(shot.part ? { excluded: true, partial: true } : {}),
     ...(shot.phone ? { phone: shot.phone } : {}),
     ...spotFields(shot, now),
   }
@@ -273,7 +308,7 @@ export function shotsForClub(d: AppData, club: Club): Shot[] {
   return d.shots.filter((s) => s.clubId === club.id || matchClub(s.clubName, [club])).sort((a, b) => b.at - a.at)
 }
 
-/** Closer to the green than this, what's left is chipping and putting: no shot to track. */
+/** Closer to the green than this is a chip or pitch: tracked, but kept out of the club's distances. */
 export const TRACK_MIN_YARDS = 50
 
 export interface BallPress {
@@ -287,12 +322,12 @@ export interface BallPress {
 /**
  * "At My Ball": one tap when you reach your ball and set up. The shot you
  * were walking after finishes here, and the next one starts here with the
- * club in hand. Near the green it only finishes the last one.
+ * club in hand. On the green it only finishes the last one.
  */
 export function atMyBall(
   d: AppData,
   round: Round,
-  press: { hole: number; here: LngLat; phone?: LngLat; club?: Club; aim?: LngLat; aimYards?: number; playsLike?: number; startNew: boolean } & BallSpot,
+  press: { hole: number; here: LngLat; phone?: LngLat; club?: Club; aim?: LngLat; aimYards?: number; playsLike?: number; startNew: boolean; /** A chip or pitch: tracked, but it says nothing about the club's full distance. */ part?: boolean } & BallSpot,
   yardsFrom: (a: LngLat, b: LngLat) => number,
   now = Date.now(),
 ): BallPress {
@@ -318,6 +353,7 @@ export function atMyBall(
     clubName: press.club.name,
     clubId: press.club.id,
     from: press.here,
+    ...(press.part ? { excluded: true, partial: true } : {}),
     ...(press.phone ? { phone: press.phone } : {}),
     ...spotFields(press, now),
   }

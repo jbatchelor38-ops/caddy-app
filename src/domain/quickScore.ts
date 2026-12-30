@@ -1,5 +1,6 @@
 import type { FairwayResult, Hole, HoleScore, LngLat, Shot } from './types'
 import { trueMiddle, yardsBetween } from '../geo/geo'
+import { onGreen } from './green'
 import { alongAcross } from './strategy'
 
 /** A position worse than this, in yards, isn't sure enough to count shots by. */
@@ -30,9 +31,8 @@ export function scoreHint(hole: Hole, score: HoleScore, tracked: Shot[]): ScoreH
     if (!s.to || Math.max(s.fromError ?? 0, s.toError ?? 0) > SURE_YARDS) return undefined
     if (i && yardsBetween(shots[i - 1].to!, s.from) > GAP_YARDS) return undefined
   }
-  // Chips near the green aren't tracked, so it has to have stopped on the green itself.
-  const half = Math.min(...[hole.green.front, hole.green.back].map((e) => (e ? yardsBetween(middle, e) : 12)))
-  if (yardsBetween(middle, shots.at(-1)!.to!) > Math.max(half, 8) + 2) return undefined
+  // Off the green there's a chip still to count.
+  if (!onGreen(hole.green, shots.at(-1)!.to!)) return undefined
   const hint: ScoreHint = { shots: shots.length }
   if (score.putts !== undefined) hint.strokes = shots.length + score.putts + (score.penalties ?? 0)
   const fairway = hole.par > 3 && !score.fairway && shots[1] ? teeResult(hole, hole.tee, shots[1]) : undefined

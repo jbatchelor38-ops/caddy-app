@@ -26,6 +26,14 @@ export interface GreenRead {
   advice: string
 }
 
+/** On the putting surface, as near as the mapped depth can say: greens are often narrower than they are deep. */
+export function onGreen(green: GreenPoints, p: LngLat): boolean {
+  const middle = trueMiddle(green)
+  if (!middle) return false
+  const half = Math.min(...[green.front, green.back].map((e) => (e ? yardsBetween(middle, e) : 12)))
+  return yardsBetween(middle, p) <= Math.max(half, 8) + 2
+}
+
 /** Keeps a dropped pin on or right by the green. */
 export function clampPin(green: GreenPoints, p: LngLat): LngLat | undefined {
   const middle = trueMiddle(green)

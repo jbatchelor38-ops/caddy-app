@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { guessKind, KIND_NAMES, MAX_NOTE, TAG_NAMES } from '../domain/caddyLog'
-import type { LogEntry } from '../domain/caddyLog'
 import { LIE_NAMES, STANCE_NAMES } from '../domain/lie'
 import { tidyScore } from '../domain/scoring'
-import { clubIn, mergeTold } from '../domain/spoken'
+import { mergeTold } from '../domain/spoken'
 import type { Told } from '../domain/spoken'
 import type { BallLie, Course, HoleScore, Round } from '../domain/types'
 import { tap } from '../platform/haptics'
-import { setShotUse, shotForNote, shotUse } from '../state/game'
-import { newId, withRound } from '../state/helpers'
-import { addLogEntry, holeLog, removeLogEntry, whereInRound } from '../state/log'
+import { withRound } from '../state/helpers'
 import type { holeView } from '../state/round'
 import { useStore } from '../state/store'
 import type { useCaddy } from '../state/useCaddy'
@@ -24,13 +20,14 @@ export interface ToldActions {
   /** The score as it stands on the card, for adding to it. */
   draft?: HoleScore
 }
+/** What gets checked before it's saved. A note saves as you say it. */
+export type Checked = Exclude<Told, { kind: 'note' }>
 export type Done = { text: string; undo?: () => void; /** The hole a score went on. */ hole?: number }
 
 /** What was heard, said back before anything is saved. */
-export function toldWords(t: Told, hole: number): string {
+export function toldWords(t: Checked, hole: number): string {
   if (t.kind === 'club') return `Use your ${t.club.name}?`
   if (t.kind === 'lie') return t.lies.length > 1 ? 'Which one is it? Pick on the screen.' : 'Set that as your lie?'
-  if (t.kind === 'note') return 'Save that note?'
   const s = t.score
   if (t.addPenalties) return `${t.addPenalties > 0 ? 'Add' : 'Take off'} ${Math.abs(t.addPenalties)} penalt${Math.abs(t.addPenalties) === 1 ? 'y' : 'ies'} on Hole ${hole}?`
   return `Hole ${hole}: ${scoreWords(s)}. Save it?`
@@ -53,8 +50,8 @@ export const sameScore = (a: HoleScore | undefined, b: HoleScore) => {
 }
 
 /** The check before saving: change anything here, then keep it or don't. */
-export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole, round, course, view, caddy, actions, onDone }: {
-  told: Told
+export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole, round, course, view, caddy, actions, onNote, onDone }: {
+  told: Checked
   /** Hole in the round, from 1. */
   hole: number
   /** What was already on the card before you added to it. */
@@ -73,6 +70,8 @@ export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole
   view: ReturnType<typeof holeView>
   caddy: ReturnType<typeof useCaddy>
   actions: RefObject<ToldActions | null>
+  /** It was a note all along. */
+  onNote: () => void
   onDone: (saved?: Done) => void
 }) {
   const { data, update } = useStore()
@@ -91,15 +90,6 @@ export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole
   useEffect(() => {
     card.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [])
-  const [note, setNote] = useState(told.kind === 'note' ? told.note.slice(0, MAX_NOTE) : '')
-  // The shot the note is about, as it stood when you said it.
-  const [{ shot, other, said }] = useState(() => {
-    const said = told.kind === 'note' ? clubIn(told.note, data.bag)?.name : undefined
-    const s = told.kind === 'note' ? shotForNote(data, round, hole) : undefined
-    const free = s && !data.log.some((e) => e.shotId === s.id) ? s : undefined
-    // You named a different club, so it isn't about that shot.
-    return free && said && free.clubName !== said ? { said, other: free.clubName } : { shot: free, said }
-  })
   const finish = (d?: Done) => {
     tap()
     onDone(d)
@@ -133,32 +123,6 @@ export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole
     const words = [lie ? LIE_NAMES[lie] : '', told.stance ? STANCE_NAMES[told.stance] : ''].filter(Boolean).join(', ')
     return finish({ text: `Lie set: ${words}. Ask me what to hit.`, undo: () => caddy.setLie(wasLie, wasStance) })
   }
-  const saveNote = (): string => {
-    if (told.kind !== 'note' || (!note.trim() && !told.tags.length)) return ''
-    const id = newId('log')
-    const kind = shot
-      ? data.shots.some((s) => s.roundId === round.id && s.source === 'app' && s.hole === hole && s.at < shot.at) ? 'approach' : 'tee'
-      : guessKind(holeLog(data, round.id, hole), holeInfo.par, caddy.onTee)
-    const entry: Omit<LogEntry, 'id' | 'at'> = { roundId: round.id, hole, kind, tags: told.tags }
-    const club = said ?? shot?.clubName ?? caddy.chosen?.name
-    if (club) entry.club = club
-    if (note.trim()) entry.note = note.trim()
-    if (told.yards !== undefined) entry.yards = told.yards
-    if (shot) entry.shotId = shot.id
-    const where = whereInRound(round, course, hole)
-    if (where) Object.assign(entry, where)
-    const was = shot && shotUse(shot)
-    const part = told.part && shot
-    update((d) => {
-      const next = addLogEntry(d, entry, Date.now(), id)
-      return part ? setShotUse(next, shot.id, 'part') : next
-    })
-    return finish({ text: `Note saved on Hole ${hole} (${KIND_NAMES[kind].toLowerCase()}${club ? `, ${club}` : ''}).`, undo: () => update((d) => {
-      const back = removeLogEntry(d, id)
-      return shot && was && (part || told.mishit) ? setShotUse(back, shot.id, was) : back
-    }) })
-  }
-
   // A spoken "yes" does what the main button does.
   useEffect(() => {
     actions.current = {
@@ -166,7 +130,6 @@ export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole
       save: () => {
         if (told.kind === 'score') return saveScore()
         if (told.kind === 'club') return saveClub()
-        if (told.kind === 'note') return saveNote()
         return told.lies.length > 1 ? 'Which one? Pick it on the screen.' : saveLie(told.lies[0])
       },
     }
@@ -174,6 +137,7 @@ export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole
       actions.current = null
     }
   })
+  const asNote = <button className="text-btn" onClick={onNote}>Save as a Note Instead</button>
   const no = <button className="btn-tinted" onClick={() => finish()}>Don&rsquo;t Save</button>
 
   if (told.kind === 'score') {
@@ -201,6 +165,7 @@ export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole
           ...(draft.strokes === undefined ? ['There\u2019s no score on this hole yet. Tap it in, or save just this.'] : []),
           ...(already ? [`This hole already has a ${before.strokes}. Saving replaces it.`] : []),
         ].map((c) => <p key={c} className="told-check">{c}</p>)}
+        {!base && asNote}
         <ScoreEntry hole={holeInfo} score={draft} onChange={setDraft} />
         <div className="btn-row">
           <button className="btn-filled" disabled={sameScore(before, draft)} onClick={saveScore}>Save to Hole {hole}</button>
@@ -219,39 +184,22 @@ export function ToldCard({ told, hole, base, resume, onDraft, onTalk, or, onHole
           <button className="btn-filled" onClick={saveClub}>Use {told.club.name}</button>
           <button className="btn-tinted" onClick={() => finish()}>Never Mind</button>
         </div>
+        {asNote}
       </section>
     )
   }
-  if (told.kind === 'lie') {
-    const stance = told.stance ? STANCE_NAMES[told.stance] : undefined
-    return (
-      <section ref={card} className="card told-card" aria-label="Check the lie">
-        <h3 className="card-title">{told.lies.length > 1 ? 'Which Lie Is It?' : 'Set Your Lie?'}</h3>
-        {stance && told.lies.length > 0 && <p className="body">With the slope: {stance}.</p>}
-        <div className="told-picks">
-          {told.lies.length
-            ? told.lies.map((l) => <button key={l} className="btn-filled" onClick={() => saveLie(l)}>{LIE_NAMES[l]}</button>)
-            : <button className="btn-filled" onClick={() => saveLie(undefined)}>{stance}</button>}
-          <button className="btn-tinted" onClick={() => finish()}>Never Mind</button>
-        </div>
-      </section>
-    )
-  }
+  const stance = told.stance ? STANCE_NAMES[told.stance] : undefined
   return (
-    <section ref={card} className="card told-card" aria-label="Check the note">
-      <div className="stack">
-        <h3 className="card-title">Save This Note?</h3>
-        <span className="secondary small">Caddy Log, Hole {hole}{said ?? shot?.clubName ? ` · ${said ?? shot?.clubName}` : ''}</span>
+    <section ref={card} className="card told-card" aria-label="Check the lie">
+      <h3 className="card-title">{told.lies.length > 1 ? 'Which Lie Is It?' : 'Set Your Lie?'}</h3>
+      {stance && told.lies.length > 0 && <p className="body">With the slope: {stance}.</p>}
+      <div className="told-picks">
+        {told.lies.length
+          ? told.lies.map((l) => <button key={l} className="btn-filled" onClick={() => saveLie(l)}>{LIE_NAMES[l]}</button>)
+          : <button className="btn-filled" onClick={() => saveLie(undefined)}>{stance}</button>}
+        <button className="btn-tinted" onClick={() => finish()}>Never Mind</button>
       </div>
-      <textarea className="told-note" aria-label="Note" rows={3} maxLength={MAX_NOTE} value={note} onChange={(e) => setNote(e.target.value)} />
-      {told.tags.length > 0 && <p className="secondary small">Heard: {told.tags.map((t) => TAG_NAMES[t]).join(', ')}{told.yards !== undefined ? `, ${displayYards(told.yards, data.settings.units)}` : ''}</p>}
-      {other && <p className="told-check">Your last tracked shot was a {other}, so this note stands on its own.</p>}
-      {told.part && shot && <p className="told-check">This marks your {shot.clubName} shot as a part swing, so it stays out of your distances.</p>}
-      {told.mishit && shot && <p className="told-check">This also marks your {shot.clubName} shot as a mishit, so it stays out of your distances.</p>}
-      <div className="btn-row">
-        <button className="btn-filled" disabled={!note.trim() && !told.tags.length} onClick={saveNote}>Save Note</button>
-        {no}
-      </div>
+      {asNote}
     </section>
   )
 }
