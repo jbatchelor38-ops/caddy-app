@@ -252,7 +252,8 @@ function scoreTold(t: string, par: number | undefined): Extract<Told, { kind: 's
     } else if (/\b(?:hit|found|split|in|down) (?:the )?(?:middle of the )?fairways?\b/.test(words)) score.fairway = 'hit'
   }
   const missedGr = /\b(?:missed|miss) (?:the )?green (?:just )?(short|long)\b|\b(short|long) of the green\b/.exec(words)
-  if (missedGr) score.green = (missedGr[1] ?? missedGr[2]) as 'short' | 'long'
+  if (noChanceAtGreen(words, score)) score.green = 'noChance'
+  else if (missedGr) score.green = (missedGr[1] ?? missedGr[2]) as 'short' | 'long'
   else if (/\bin regulation\b|\bgir\b/.test(words) && !/\b(?:missed|not|didnt)\b[^.]*\b(?:regulation|gir)\b/.test(words)) score.green = 'hit'
   const pen = /\b(?:(\d{1,2})|a|an) penalt(?:y|ies)\b/.exec(words)
   if (pen) score.penalties = Math.min(10, Number(pen[1] ?? 1))
@@ -266,6 +267,19 @@ function scoreTold(t: string, par: number | undefined): Extract<Told, { kind: 's
   if (/\bup and down\b/.test(words)) score.upDown = !/\b(?:no|not|didnt|missed|failed)\b[^.]*\bup and down\b/.test(words)
   if (!Object.keys(score).length) return undefined
   return { kind: 'score', ...(hole ? { hole } : {}), score, check }
+}
+
+/**
+ * "No chance at the green in regulation". Without "in regulation" it only
+ * counts beside a score or on its own: in the middle of a story ("no chance at
+ * the green, so I punched out") it belongs in the note.
+ */
+function noChanceAtGreen(words: string, score: HoleScore): boolean {
+  if (/\b(?:no|never had a|didnt have a|without a) (?:real )?(?:chance|shot|look)\b.*\b(?:regulation|gir)\b/.test(words)) return true
+  if (/\b(?:couldnt|could not) (?:reach|hit|get to|get on|make) (?:the |that )?(?:green )?(?:in regulation|gir)\b/.test(words)) return true
+  const phrase = '(?:no|never had a|didnt have a) (?:real )?chance (?:at|to (?:hit|reach)|of (?:hitting|reaching)|for) (?:the |that )?green'
+  const counted = score.strokes !== undefined || score.putts !== undefined
+  return new RegExp(counted ? `\\b${phrase}\\b` : `^(?:i )?(?:had )?${phrase}$`).test(words)
 }
 
 const SHOT = '(?:drive|shot|swing|chip|pitch|putt|approach|lay ?up|punch(?: out| shot)?|stinger|flop|bump and run|knock ?down|recovery|iron|wood|hybrid|wedge|driver|one)'

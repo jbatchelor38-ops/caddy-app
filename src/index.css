@@ -333,6 +333,9 @@ input, select { font-size: 1rem; }
 /* Segmented control */
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; border-radius: 12px; background: var(--fill); }
 .segmented button { min-height: 44px; border-radius: 10px; font-size: 0.8824rem; font-weight: 500; color: var(--label); }
+/* Four answers, the last one two words: it gets a little more of the row. */
+.segmented.green-answer { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr); }
+.segmented.green-answer button { padding: 0 4px; }
 .segmented.compact { flex: none; width: 204px; }
 .segmented.head-seg { width: 100%; }
 /* A row of small facts under a page title, and the page's button on the right. */
