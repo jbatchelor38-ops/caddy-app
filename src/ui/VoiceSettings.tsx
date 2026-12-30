@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { readVoicePrefs, saveVoicePrefs, speak, stopSpeaking, synth, useVoices, type SpeechSpeed, type VoicePrefs } from '../platform/speech'
+import { naturalChoice, readVoicePrefs, saveVoicePrefs, speak, stopSpeaking, synth, useVoices, type SpeechSpeed, type VoicePrefs } from '../platform/speech'
+import { isNaturalId, NATURAL_VOICES } from '../domain/naturalVoices'
 import { chooseVoice, voiceLabel } from '../domain/voices'
+import { NATURAL_MB, removeNatural, useNatural } from '../platform/natural/pack'
 import { voiceLines, voiceReport } from '../platform/voice/log'
 import { PACK_MB, removePack, usePack } from '../platform/voice/pack'
+import { NaturalSetup } from './NaturalSetup'
 import { VoiceSetup } from './VoiceSetup'
 
 const SAMPLE = '7 Iron. Plays like 152 yd, into a light breeze. Aim at the middle of the green, the miss is short.'
@@ -10,9 +13,11 @@ const SAMPLE = '7 Iron. Plays like 152 yd, into a light breeze. Aim at the middl
 /** Settings: which of the phone's voices reads the caddy, how fast, and a sample to hear it. */
 export function VoiceSettings() {
   const voices = useVoices()
+  const natural = useNatural()
   const [prefs, setPrefs] = useState<VoicePrefs>(readVoicePrefs)
   if (!synth()) return null
-  const current = chooseVoice(voices, prefs.voiceURI)
+  const ready = natural.state === 'ready'
+  const chosen = naturalChoice(prefs) ?? chooseVoice(voices, prefs.voiceURI)?.voiceURI ?? ''
   const change = (p: Partial<VoicePrefs>, sample = true) => {
     const next = { ...prefs, ...p }
     setPrefs(next)
@@ -22,18 +27,26 @@ export function VoiceSettings() {
   return (
     <>
       <span className="group-label">Caddy voice</span>
+      {!ready && <NaturalSetup />}
       <div className="group">
         <label className="row-item">
           <span>Voice</span>
           <select
-            value={current?.voiceURI ?? ''}
-            onChange={(e) => change({ voiceURI: e.target.value || undefined })}
-            disabled={voices.length === 0}
+            value={chosen}
+            onChange={(e) => change({ ...(isNaturalId(e.target.value) ? { natural: e.target.value } : { natural: 'off' as const, voiceURI: e.target.value || undefined }), tooMuch: undefined })}
+            disabled={voices.length === 0 && !ready}
           >
-            {voices.length === 0 && <option value="">iPhone default</option>}
-            {voices.map((v) => (
-              <option key={v.voiceURI} value={v.voiceURI}>{voiceLabel(v)}</option>
-            ))}
+            {ready && (
+              <optgroup label="Natural">
+                {NATURAL_VOICES.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </optgroup>
+            )}
+            <optgroup label="From Your iPhone">
+              {voices.length === 0 && <option value="">iPhone default</option>}
+              {voices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>{voiceLabel(v)}</option>
+              ))}
+            </optgroup>
           </select>
         </label>
         <div className="row-item">
@@ -70,12 +83,19 @@ export function VoiceSettings() {
             <button type="button" className="text-btn" onClick={stopSpeaking}>Stop</button>
           </span>
         </div>
+        {ready && (
+          <div className="row-item">
+            <span className="stack"><span>Natural voice is ready</span><span className="secondary small">{NATURAL_MB} MB on this phone. Works without signal.</span></span>
+            <button type="button" className="text-btn" onClick={() => { stopSpeaking(); void removeNatural() }}>Remove</button>
+          </div>
+        )}
       </div>
       <p className="footnote">
-        The caddy picks the most natural voice on your phone. For the best one, free: on your iPhone go to
-        Settings, Accessibility, Spoken Content, Voices, English, and download a Premium or Enhanced voice
-        such as Ava, Zoe or Evan. Then come back here and pick it. Some iPhone versions don't share every
-        downloaded voice with web apps, so if it isn't listed, Samantha or Ava is the next best.
+        {ready ? <>
+          {prefs.tooMuch && <>Caddy closed while the natural voice was on, so your iPhone&rsquo;s own voice took over. Pick a natural voice above to try it again.{' '}</>}
+          The natural voices are made by a computer, right on this phone. If one can&rsquo;t keep up, your iPhone&rsquo;s own voice finishes for it.{' '}
+          <a href={`${import.meta.env.BASE_URL}voice/natural/LICENSE.txt`} target="_blank" rel="noreferrer">Voice license</a>
+        </> : 'iPhones only share their older voices with web apps, so the ones in the list can sound robotic.'}
       </p>
     </>
   )
