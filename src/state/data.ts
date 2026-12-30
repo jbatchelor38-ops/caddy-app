@@ -202,6 +202,7 @@ function cleanShot(s: unknown): Shot | undefined {
   if (typeof s.roundId === 'string' && s.roundId.length <= 80) shot.roundId = s.roundId
   if (inRange(s.hole, 0, 27)) shot.hole = s.hole
   if (typeof s.clubId === 'string' && s.clubId.length <= 80) shot.clubId = s.clubId
+  if (isLngLat(s.phone)) shot.phone = s.phone as LngLat
   if (isLngLat(s.to)) shot.to = s.to as LngLat
   if (isLngLat(s.aim)) shot.aim = s.aim as LngLat
   if (inRange(s.aimYards, 1, 600)) shot.aimYards = s.aimYards

@@ -1,7 +1,7 @@
 import type { BallLie, LngLat, Round, Shot, Stance } from '../domain/types'
 import { yardsBetween } from '../geo/geo'
 import type { AppData } from './data'
-import { pendingShot, setShotLie } from './game'
+import { pendingShot, setShotLie, tappedAt } from './game'
 import type { BallPick } from './live'
 
 /** Farther than this from where you picked it, you're at another ball. */
@@ -28,7 +28,7 @@ export const ballKey = (round: Round, idx: number) => `${round.id}:${idx}`
 export function ballSpot(d: AppData, round: Round | undefined, idx: number, player: LngLat | undefined, pick: BallPick | undefined, onTee: boolean): Ball {
   if (!round) return { picked: false }
   const p = pendingShot(d, round, idx + 1)
-  if (p && player && yardsBetween(p.from, player) <= OVER_BALL_YARDS) return { lie: p.lie, stance: p.stance, picked: Boolean(p.lie || p.stance), shot: p }
+  if (p && player && yardsBetween(tappedAt(p), player) <= OVER_BALL_YARDS) return { lie: p.lie, stance: p.stance, picked: Boolean(p.lie || p.stance), shot: p }
   const last = d.shots.reduce((m, s) => (s.source === 'app' && s.roundId === round.id && s.at > m ? s.at : m), 0)
   const mine =
     pick && pick.key === ballKey(round, idx) && pick.setAt > last && (!pick.at || !player || yardsBetween(pick.at, player) <= SAME_BALL_YARDS) ? pick : undefined

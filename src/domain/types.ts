@@ -227,6 +227,8 @@ export interface Shot {
   clubName: string
   clubId?: string
   from: LngLat
+  /** Where the phone was when you tapped, when that isn't where the ball was: in the cart by the tee box. */
+  phone?: LngLat
   /** Where the ball finished; missing until it's marked. */
   to?: LngLat
   /** What you aimed at (app shots only). */

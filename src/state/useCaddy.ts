@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BallLie, Club, Hole, LngLat, Stance } from '../domain/types'
+import { atTee } from '../domain/tee'
 import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import { elevationKey, elevations } from '../platform/elevation'
 import { useLive } from './live'
@@ -54,7 +55,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   const aim = target ?? greenMiddle(view.hole.green)
   const s = data.settings
   const tee = view.hole.tee
-  const byTee = Boolean(player && tee && yardsBetween(player, tee) < 30)
+  const byTee = atTee(view.hole, player)
   const round = data.rounds.find((r) => r.id === data.activeRoundId)
   const ball = ballSpot(data, round, view.idx, player, ballPick, byTee)
   const onTee = byTee

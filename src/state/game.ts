@@ -1,7 +1,8 @@
 import { clubStats, clubTip, distanceSuggestions, fairwayCounts, greenCounts, insights, matchClub, scoring, statsForClub } from '../domain/learning'
 import type { ClubStats } from '../domain/learning'
+import { atTee } from '../domain/tee'
 import type { Weather } from '../domain/playsLike'
-import type { BallLie, Club, LngLat, Round, Shot, Stance } from '../domain/types'
+import type { BallLie, Club, Hole, LngLat, Round, Shot, Stance } from '../domain/types'
 import type { AppData } from './data'
 import { countedHistory, pastPutts } from './imported'
 import { newId } from './helpers'
@@ -103,6 +104,49 @@ function unfinish(s: Shot): Shot {
   return rest
 }
 
+/** Where the phone was when a shot was tapped in: the ball, or the cart by the tee. */
+export const tappedAt = (s: Shot): LngLat => s.phone ?? s.from
+
+/** No shot tracked on this hole yet, so the next one is the tee shot. */
+export const firstOnHole = (d: AppData, round: Round, hole: number): boolean =>
+  !d.shots.some((s) => s.roundId === round.id && s.source === 'app' && s.hole === hole)
+
+/**
+ * Where the shot about to be hit starts. The first one on a hole starts at
+ * the tee box even with the phone in the cart; the rest start where you're
+ * standing, and so does a tee shot from a box that isn't the mapped one. GPS accuracy is left off a tee start, since GPS didn't measure it.
+ */
+export function shotStart(
+  d: AppData,
+  round: Round,
+  hole: number,
+  phone: LngLat,
+  view: Pick<Hole, 'tee' | 'green'>,
+  onTee: boolean,
+  error?: number,
+): { from: LngLat; phone?: LngLat; error?: number } {
+  return view.tee && onTee && atTee(view, phone) && firstOnHole(d, round, hole) ? { from: view.tee, phone } : { from: phone, error }
+}
+
+/**
+ * The aim to keep with a shot: only one it was really played at, so a spot
+ * you tapped, or the green when this club can reach it. A drive "aimed at
+ * the green" would read as a huge miss. What it played like was worked out
+ * from the phone, so it's scaled to where the shot starts.
+ */
+export function realAim(
+  p: { from: LngLat; phone: LngLat; club: Club | undefined; target?: LngLat; middle?: LngLat; playsLike?: number },
+  yardsFrom: (a: LngLat, b: LngLat) => number,
+): { aim?: LngLat; aimYards?: number; playsLike?: number } {
+  const aim = p.target ?? p.middle
+  if (!p.club || !aim) return {}
+  const aimYards = yardsFrom(p.from, aim)
+  if (!p.target && Math.abs(aimYards - p.club.carry) > p.club.carry * 0.15) return {}
+  const fromPhone = yardsFrom(p.phone, aim)
+  const playsLike = p.playsLike !== undefined && fromPhone > 0 ? Math.round((p.playsLike * aimYards) / fromPhone) : p.playsLike
+  return { aim, aimYards, ...(playsLike !== undefined ? { playsLike } : {}) }
+}
+
 /** Shots closer than this aren't a shot: you logged twice from the same spot. */
 const MIN_SHOT_YARDS = 5
 /** A shot left unmarked longer than this is given up on. */
@@ -123,7 +167,7 @@ export function justLogged(
   now = Date.now(),
 ): Shot | undefined {
   const p = pendingShot(d, round, hole, now)
-  return p && here && yardsFrom(p.from, here) <= SAME_SPOT_YARDS ? p : undefined
+  return p && here && yardsFrom(tappedAt(p), here) <= SAME_SPOT_YARDS ? p : undefined
 }
 
 /**
@@ -133,7 +177,7 @@ export function justLogged(
 export function logShot(
   d: AppData,
   round: Round,
-  shot: { club: Club; from: LngLat; aim?: LngLat; aimYards?: number; playsLike?: number; hole: number } & BallSpot,
+  shot: { club: Club; from: LngLat; phone?: LngLat; aim?: LngLat; aimYards?: number; playsLike?: number; hole: number } & BallSpot,
   yardsFrom: (a: LngLat, b: LngLat) => number,
   now = Date.now(),
 ): AppData {
@@ -151,6 +195,7 @@ export function logShot(
     clubName: shot.club.name,
     clubId: shot.club.id,
     from: shot.from,
+    ...(shot.phone ? { phone: shot.phone } : {}),
     ...spotFields(shot, now),
   }
   if (shot.aim) next.aim = shot.aim
@@ -247,13 +292,13 @@ export interface BallPress {
 export function atMyBall(
   d: AppData,
   round: Round,
-  press: { hole: number; here: LngLat; club?: Club; aim?: LngLat; aimYards?: number; playsLike?: number; startNew: boolean } & BallSpot,
+  press: { hole: number; here: LngLat; phone?: LngLat; club?: Club; aim?: LngLat; aimYards?: number; playsLike?: number; startNew: boolean } & BallSpot,
   yardsFrom: (a: LngLat, b: LngLat) => number,
   now = Date.now(),
 ): BallPress {
   const prev = pendingShot(d, round, press.hole, now)
   // Tapped again from the same spot: you're still at this ball.
-  if (prev && yardsFrom(prev.from, press.here) < MIN_SHOT_YARDS) return { data: d }
+  if (prev && yardsFrom(tappedAt(prev), press.here) < MIN_SHOT_YARDS) return { data: d }
   let data = d
   let finished: string | undefined
   if (prev) {
@@ -273,6 +318,7 @@ export function atMyBall(
     clubName: press.club.name,
     clubId: press.club.id,
     from: press.here,
+    ...(press.phone ? { phone: press.phone } : {}),
     ...spotFields(press, now),
   }
   if (press.aim) next.aim = press.aim

@@ -323,6 +323,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     player,
     gpsOk: Boolean(player && trusted && !fix?.simulated),
     practice: Boolean(practice),
+    view: hole,
     middle,
     target,
     club: chosen ?? advice?.club,
