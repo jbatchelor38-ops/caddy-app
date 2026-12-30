@@ -9,7 +9,7 @@ import { yardsBetween } from '../geo/geo'
 import { roundLog } from '../state/log'
 import { useStore } from '../state/store'
 import { unitShort } from './format'
-import { ChevronLeft, ShareIcon } from './icons'
+import { ChevronLeft, ChevronRight, ShareIcon } from './icons'
 
 const W = 1080
 const H = 1350
@@ -259,7 +259,7 @@ async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string, { ma
 }
 
 /** The recap card for a finished round, with Share and Save. */
-export function RecapCard({ round, course, onBack }: { round: Round; course: Course | undefined; onBack: () => void }) {
+export function RecapCard({ round, course, shots = 0, onShots, onBack }: { round: Round; course: Course | undefined; /** How many shots were tracked, and a way to them. */ shots?: number; onShots?: () => void; onBack: () => void }) {
   const { data } = useStore()
   const units = data.settings.units
   const scheme = schemeFor(data.settings.scheme)
@@ -330,6 +330,11 @@ export function RecapCard({ round, course, onBack }: { round: Round; course: Cou
         {url ? <img className="recap-img" src={url} alt={`Round recap: ${recap.strokes} (${recap.toPar}) at ${recap.course}, ${recap.date}.`} /> : <div className="recap-img loading" aria-label="Making your card" />}
       </div>
       {msg && <p className="footnote warn" role="alert">{msg}</p>}
+      {shots > 0 && onShots && (
+        <div className="group">
+          <button className="row-item link" onClick={onShots}><span>{shots === 1 ? 'See Your Tracked Shot' : `See All ${shots} Tracked Shots`}</span><ChevronRight size={16} /></button>
+        </div>
+      )}
       <p className="footnote">
         Made on this phone from your scorecard{recap.best ? ' and your best shot' : ''}. It shows the course and date, nothing else about you.
         {!recap.best ? ' Tag a shot Good Shot in the Caddy Log next time and it shows here.' : ''}

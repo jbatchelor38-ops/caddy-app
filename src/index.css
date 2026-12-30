@@ -1582,6 +1582,15 @@ button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 1
 .replay-shot.on { background: var(--gold-tint); }
 .replay-n { flex: none; min-width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; background: var(--fill); font-weight: 700; font-size: 0.8235rem; }
 .replay-shot.on .replay-n { background: #ffd60a; color: #000; }
+/* A shot, and what kind it was, side by side. */
+.replay-row { display: flex; align-items: center; }
+.replay-row > button { flex: 1; min-width: 0; }
+.replay-row > .replay-edit { flex: none; min-width: 56px; justify-content: center; margin-right: 8px; font-size: 0.8824rem; font-weight: 600; }
+.replay-fields { border-top: 0.5px solid var(--hairline); padding-bottom: 4px; }
+.replay-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 16px 10px; }
+.replay-sure > .small { flex: 1 1 12rem; }
+.all-shots { display: flex; flex-direction: column; gap: 14px; }
+.all-shots section { display: flex; flex-direction: column; gap: 6px; }
 .replay-note { margin: 0; padding: 0 16px 10px 54px; font-size: 0.8235rem; line-height: 1.35; }
 .replay-gap { margin: 0; padding: 8px 16px; font-size: 0.8235rem; color: var(--secondary); background: var(--fill); }
 
