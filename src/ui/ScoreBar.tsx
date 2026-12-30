@@ -117,7 +117,6 @@ export function ScorePanel({ hole, idx, score, onChange, onQuick, onCard, onNext
   }
   return (
     <div className="score-panel">
-      <QuickScore hole={hole} score={score} hint={hint} onPick={onQuick} aside={strokes === undefined && <button type="button" className="text-btn" onClick={onCard}>Full Card</button>} />
       <ScoreEntry key={idx} hole={hole} score={score} onChange={onChange} compact more={groupNow ? undefined : more} hint={hint} />
       {groupNow && more}
       {words && <p className="score-hint" role="status">{words}</p>}
@@ -131,6 +130,8 @@ export function ScorePanel({ hole, idx, score, onChange, onQuick, onCard, onNext
           </button>
         </div>
       )}
+      {/* Last, by your thumb: rows coming and going above it never move the numbers between your two taps. */}
+      <QuickScore hole={hole} score={score} hint={hint} onPick={onQuick} aside={strokes === undefined && <button type="button" className="text-btn" onClick={onCard}>Full Card</button>} />
     </div>
   )
 }

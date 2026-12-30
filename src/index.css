@@ -1771,3 +1771,22 @@ ul.note-parts { list-style: none; margin: 0; padding: 0; }
 .quick-row button span { font-size: 0.6471rem; font-weight: 600; line-height: 1.1; color: var(--secondary); }
 .quick-row button:active { opacity: 0.6; }
 .blank-hole { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--separator); }
+
+/* Big Numbers: black on white (white on black in dark) over the map, sized to the screen and not to the text setting. */
+.big-view {
+  position: absolute; inset: 0; z-index: 3; background: var(--card); color: var(--label); text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vh;
+  padding: calc(var(--bar-h, 118px) + 64px + env(safe-area-inset-top)) 16px calc(var(--sheet-h, 70px) + 24px + env(safe-area-inset-bottom));
+}
+.hole.split .big-view { right: 50%; padding: 60px 8px 24px; }
+.big-main { font-family: var(--rounded); font-size: min(46vw, 30vh); font-weight: 800; line-height: 0.9; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.hole.split .big-main { font-size: min(24vw, 44vh); }
+.big-edges { display: flex; gap: 8vw; font-family: var(--rounded); font-size: min(11vw, 7vh); font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.hole.split .big-edges { font-size: min(6vw, 9vh); gap: 4vw; }
+.big-edges i { margin-right: 0.2em; font-style: normal; font-weight: 500; color: var(--secondary); }
+.big-play { font-size: min(7vw, 5vh); font-weight: 700; color: var(--green-text); }
+.hole.split .big-play { font-size: min(4vw, 6vh); }
+.big-note { max-width: 18em; color: var(--secondary); }
+.big-view.stale .big-main { color: var(--placeholder); text-decoration: line-through; text-decoration-thickness: 6px; }
+.hole.big-on :is(.hole-dist, .advice-line) { display: none; }
+.hole.big-on .hole-sub { justify-content: flex-end; }

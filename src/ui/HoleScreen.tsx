@@ -8,6 +8,7 @@ import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { MAX_HAZARDS } from '../state/data'
 import { useLive } from '../state/live'
+import { BigNumbers, useBigNumbers } from './BigNumbers'
 import { BrandLine } from './BrandLine'
 import { BackupNudge, RestoreMapsCard } from './Backup'
 import { holeView, nineChoices } from '../state/round'
@@ -18,7 +19,7 @@ import { useStore } from '../state/store'
 import { mappedHoleCount } from '../state/maps'
 import { courseSections, usualCourse } from '../state/courseLibrary'
 import { planWords, unitShort } from './format'
-import { ChevronLeft, ChevronRight, CloseIcon, FlagIcon, NoteIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
+import { BigNumbersIcon, ChevronLeft, ChevronRight, CloseIcon, FlagIcon, NoteIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
 import { groupWaiting, newPlayer } from '../state/log'
@@ -251,6 +252,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const split = useSplit()
   // Hide Info: just the hole, across the whole screen.
   const [hideInfo, setHideInfo] = useState(false)
+  const [bigNumbers, setBigNumbers] = useBigNumbers()
   // The pills sit against the hole card, however tall large text makes it.
   const holeEl = useRef<HTMLDivElement>(null)
   const barEl = useRef<HTMLElement>(null)
@@ -489,6 +491,8 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   const bigSpot = greenAt[big]
   const label = (a?: LngLat, b?: LngLat) => (a && b ? `${displayDistance(a, b, units)}` : undefined)
   const from = player && !farAway ? player : hole.tee
+  // Mapping, a practice spot and Green View all need the map back, and on the narrow screens so does an open score panel: there's no room for both.
+  const bigOn = bigNumbers && mapped && !editing && !greenView && !bare && mode === 'target' && (split || !score.open)
   const gpsChip =
     practice || denied || course.unplaced ? null
     : quality === 'lost' ? <span className="pill warn">GPS lost · yardages paused</span>
@@ -499,7 +503,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     : null
 
   return (
-    <div className={split ? (bare ? 'hole split bare' : 'hole split') : 'hole'} ref={holeEl}>
+    <div className={`${split ? (bare ? 'hole split bare' : 'hole split') : 'hole'}${bigOn ? ' big-on' : ''}`} ref={holeEl}>
       <div className="map-wrap">
         {course.unplaced ? <div className="no-map" aria-hidden="true" /> : <MapView
           holeKey={`${course.id}-${nineIdx}-${hole.number}`}
@@ -530,6 +534,16 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           playerToGreenLabel={player && !farAway ? (bare && trusted ? `${bigLetter ? `${bigLetter} ` : ''}${label(player, bigSpot)}` : undefined) : label(hole.tee, middle)}
           onTap={onTap}
         />}
+
+        {bigOn && (
+          <BigNumbers
+            main={showYards ? dist(bigSpot) : undefined}
+            edges={spot === 'middle' ? others.map((e) => ({ letter: EDGE_LETTER[e], yards: dist(greenAt[e]) })) : []}
+            stale={!trusted}
+            units={units}
+            play={!rules && advice && !farAway ? (picked && chosen ? chosen.name : advice.label) : undefined}
+          />
+        )}
 
         <header className="hole-bar glass" ref={barEl}>
           <div className="hole-row">
@@ -637,7 +651,8 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
             {split && !editing && !greenView && (
               <button className="pill" onClick={() => setHideInfo(!hideInfo)}>{hideInfo ? 'Show Info' : 'Hide Info'}</button>
             )}
-            {mapMoved && !editing && (
+            {bigOn && <button className="pill" onClick={() => setBigNumbers(false)}>Show Map</button>}
+            {mapMoved && !editing && !bigOn && (
               <button className="pill" onClick={() => setRefit(refit + 1)}>{greenView ? 'Fit Green' : 'Fit Hole'}</button>
             )}
             {practice && (
@@ -672,6 +687,17 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
             }}
             aria-label="Voice note for the Caddy Log"
           ><NoteIcon size={22} /></button>
+          {mapped && !editing && (
+            <button
+              className={bigNumbers ? 'glass circle on' : 'glass circle'}
+              onClick={() => {
+                setBigNumbers(!bigNumbers)
+                onMenuClose?.()
+              }}
+              aria-label="Big numbers instead of the map, to read from the cart"
+              aria-pressed={bigNumbers}
+            ><BigNumbersIcon /></button>
+          )}
           <button
             className={mode === 'practice' ? 'glass circle on' : 'glass circle'}
             onClick={() => {
