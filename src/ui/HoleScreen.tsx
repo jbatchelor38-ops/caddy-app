@@ -4,7 +4,7 @@ import { holeAtSunset, holesBeforeSunset, sunsetAt } from '../domain/daylight'
 import { HAZARD_NAMES } from '../domain/strategy'
 import { displayDistance, greenMiddle, greenSpot, yardsBetween } from '../geo/geo'
 import { useOnline } from '../platform/network'
-import { primeSpeech } from '../platform/speech'
+import { primeSpeech, putOffWarming } from '../platform/speech'
 import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { MAX_HAZARDS } from '../state/data'
@@ -387,7 +387,9 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     pickClub: rules,
     sayShot,
     settling: online && caddy.heightComing,
+    talking: asking || voiceOpen,
     onTalk: () => {
+      putOffWarming()
       primeSpeech()
       setAsking(true)
     },
@@ -731,6 +733,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           <button
             className="glass circle"
             onClick={() => {
+              putOffWarming()
               setVoiceOpen(true)
               onMenuClose?.()
             }}

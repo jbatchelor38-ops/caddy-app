@@ -3,7 +3,7 @@ import { FIRST_NATURAL, isNaturalId } from '../domain/naturalVoices'
 import type { NaturalId } from '../domain/naturalVoices'
 import { sayable } from '../domain/sayable'
 import { chooseVoice, rankVoices } from '../domain/voices'
-import { closedOnIt, naturalBusy, primeNatural, sayNatural, stopNatural, warmNatural } from './natural/natural'
+import { closedOnIt, naturalBusy, primeNatural, putOffNatural, sayNatural, stopNatural, warmNatural } from './natural/natural'
 import { checkNatural, naturalState } from './natural/pack'
 import { voiceLog } from './voice/log'
 
@@ -159,6 +159,8 @@ export function primeSpeech() {
 export function warmSpeech() {
   if (readVoicePrefs().natural !== 'off') warmNatural()
 }
+/** You're about to talk: opening the voice and the microphone at once is too much for a phone. */
+export const putOffWarming = () => putOffNatural()
 
 /** Longer than anyone takes to say it, for a phone that never says it has finished. */
 const longest = (text: string) => 4000 + text.length * 120 + (naturalState() === 'ready' ? 15_000 : 0)

@@ -46,6 +46,8 @@ export function useShotTracker(props: {
   sayShot: () => string
   /** The numbers are about to change, so the caddy waits a moment before talking. */
   settling: boolean
+  /** The microphone's sheet is open, so the voice isn't opened ahead of time. */
+  talking: boolean
   onTalk: () => void
   /** Shown first in the row (the score). */
   lead?: ReactNode
@@ -83,7 +85,7 @@ export function useShotTracker(props: {
     clubNow.current = inHand
   })
   const canTap = Boolean(gpsOk && player && !stillHere && (inHand || pending))
-  const voice = useBallCall({ words: props.sayShot, settling: props.settling, canTap: showBall && canTap, place: `${round.id}:${hole}` })
+  const voice = useBallCall({ words: props.sayShot, settling: props.settling, canTap: showBall && canTap && !props.talking, place: `${round.id}:${hole}` })
 
   const onPress = useNextShot(round, hole, props.view, (mine: Club | undefined) => {
     const club = mine ?? inHand
