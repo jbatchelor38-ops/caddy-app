@@ -1,4 +1,4 @@
-import type { Persona } from './types'
+import type { Persona, Settings } from './types'
 
 /**
  * How the caddy talks. A style only adds a few words before or after what the
@@ -11,7 +11,19 @@ export const PERSONAS: [Persona, string, string][] = [
   ['analytical', 'Analytical Caddy', 'Leads with the facts and how they were worked out.'],
   ['tour', 'Tour Caddy', 'Short and calm: target, club, commit.'],
   ['buddy', 'Casual Golf Buddy', 'Relaxed, like a friend riding along in the cart.'],
+  ['joker', 'Jokester', 'Keeps it light. The jokes are on golf, never on you.'],
 ]
+
+/** Long enough for a nickname, short enough for the buttons. */
+export const MAX_CADDY_NAME = 14
+/** A name as typed, tidied up. Nothing left means no name. */
+export const cleanCaddyName = (v: unknown): string | undefined =>
+  typeof v === 'string' ? [...v.replace(/\s+/g, ' ').trim()].slice(0, MAX_CADDY_NAME).join('').trim() || undefined : undefined
+/** What to call the caddy, when it stands on its own. */
+export const caddyName = (s: Settings): string => s.caddyName ?? 'Caddy'
+/** In a sentence: "Ask Lou", or "Ask your caddy". */
+export const yourCaddy = (s: Settings, words = 'your caddy'): string => s.caddyName ?? words
+
 export const isPersona = (v: unknown): v is Persona => PERSONAS.some(([p]) => p === v)
 
 /** The call for a shot, an answer to a question, something I couldn't answer, a tip after trouble, or a good run. */
@@ -45,6 +57,16 @@ const SAY: Record<Persona, Record<Moment, { before?: string[]; after?: string[] 
     unsure: { before: ['You lost me there, partner.'] },
     trouble: { before: ['Well, that one\u2019s behind us.', 'We\u2019ve all been there.'] },
     good: { before: ['Look at you go!', 'Now we\u2019re playing.'] },
+  },
+  joker: {
+    call: {
+      before: ['I\u2019d hit it myself, but they only let me carry the bag.', 'My lawyer says this is only a suggestion.', 'I asked the trees. They\u2019re no help.'],
+      after: ['Loud enough to scare the geese.', 'Swing like nobody owes you money.', 'If it\u2019s perfect, it was my idea.'],
+    },
+    answer: { before: ['I was hoping you\u2019d ask. It\u2019s quiet in this phone.', 'Let me check my very official notes.'] },
+    unsure: { before: ['I speak golf, not whatever that was.'] },
+    trouble: { before: ['That hole was rude. We don\u2019t talk about it.', 'The scorecard has an eraser for a reason. Kidding.'], after: ['Onward.'] },
+    good: { before: ['Who are you, and where\u2019s my golfer?', 'Act like you\u2019ve done this before.'] },
   },
 }
 

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { LIES } from '../domain/lie'
 import { measureShot } from '../domain/learning'
@@ -191,44 +192,54 @@ function HoleShots({ shots, change }: { shots: Shot[]; change: (fn: (d: AppData)
       <div className="group">
         {list.map((s, i) => {
           const m = measureShot(s)
-          const club = data.bag.find((c) => c.id === s.clubId) ?? data.bag.find((c) => c.name === s.clubName)
           const far = m ? `${Math.round(units === 'yards' ? m.yards : m.yards * 0.9144)} ${unitShort(units)}` : 'Not marked'
           return (
             <div key={s.id} className="shot-edit">
-              <label className="row-item">
-                <span className="stack"><span>Shot {i + 1}</span><span className="secondary small">{far}</span></span>
-                <select
-                  aria-label={`Club for shot ${i + 1}`}
-                  value={club?.id ?? ''}
-                  onChange={(e) => {
-                    const c = data.bag.find((x) => x.id === e.target.value)
-                    if (c) change((d) => setShotClub(d, s.id, c, true))
-                  }}
-                >
-                  {!club && <option value="" disabled>{s.clubName}</option>}
-                  {data.bag.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
-              <label className="row-item">
-                <span>Lie</span>
-                <select aria-label={`Lie for shot ${i + 1}`} value={s.lie ?? ''} onChange={(e) => change((d) => setShotLie(d, s.id, (e.target.value || undefined) as Shot['lie'], s.stance))}>
-                  <option value="">Not Set</option>
-                  {LIES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
-                </select>
-              </label>
-              <div className="shot-edit-row">
-                <div className="segmented" role="group" aria-label={`Shot ${i + 1} in your distances`}>
-                  {SHOT_USES.map(([use, name]) => (
-                    <button key={use} type="button" aria-pressed={shotUse(s) === use} onClick={() => change((d) => setShotUse(d, s.id, use))}>{name}</button>
-                  ))}
-                </div>
-                <button type="button" className="text-btn shot-delete" aria-label={`Delete shot ${i + 1}`} onClick={() => change((d) => removeShot(d, s.id))}>Delete</button>
-              </div>
+              <ShotFields s={s} n={i + 1} title={<span className="stack"><span>Shot {i + 1}</span><span className="secondary small">{far}</span></span>} change={change} onDelete={() => change((d) => removeShot(d, s.id))} />
             </div>
           )
         })}
       </div>
       <p className="footnote">Only clean strikes set your club distances. Mishits count toward how reliable the club is, and part swings toward neither.</p>
+    </>
+  )
+}
+
+/** What you can put right about one shot: its club, lie and kind, or delete it. */
+export function ShotFields({ s, n, title, change, onDelete }: { s: Shot; n: number; title: ReactNode; change: (fn: (d: AppData) => AppData) => void; onDelete: () => void }) {
+  const { data } = useStore()
+  const club = data.bag.find((c) => c.id === s.clubId) ?? data.bag.find((c) => c.name === s.clubName)
+  return (
+    <>
+      <label className="row-item">
+        {title}
+        <select
+          aria-label={`Club for shot ${n}`}
+          value={club?.id ?? ''}
+          onChange={(e) => {
+            const c = data.bag.find((x) => x.id === e.target.value)
+            if (c) change((d) => setShotClub(d, s.id, c, true))
+          }}
+        >
+          {!club && <option value="" disabled>{s.clubName}</option>}
+          {data.bag.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      <label className="row-item">
+        <span>Lie</span>
+        <select aria-label={`Lie for shot ${n}`} value={s.lie ?? ''} onChange={(e) => change((d) => setShotLie(d, s.id, (e.target.value || undefined) as Shot['lie'], s.stance))}>
+          <option value="">Not Set</option>
+          {LIES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+        </select>
+      </label>
+      <div className="shot-edit-row">
+        <div className="segmented" role="group" aria-label={`Shot ${n} in your distances`}>
+          {SHOT_USES.map(([use, name]) => (
+            <button key={use} type="button" aria-pressed={shotUse(s) === use} onClick={() => change((d) => setShotUse(d, s.id, use))}>{name}</button>
+          ))}
+        </div>
+        <button type="button" className="text-btn shot-delete" aria-label={`Delete shot ${n}`} onClick={onDelete}>Delete</button>
+      </div>
     </>
   )
 }

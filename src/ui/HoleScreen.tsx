@@ -45,6 +45,8 @@ import { Setup } from './Setup'
 import { TournamentRules, TournamentSwitch } from './Tournament'
 import { usualNines, usualTee } from '../state/plan'
 
+const EDGE_LETTER = { front: 'F', middle: 'M', back: 'B' } as const
+const EDGE_NAME = { front: 'Front', middle: 'Middle', back: 'Back' } as const
 type EditPoint = 'tee' | 'fairway' | 'front' | 'middle' | 'back'
 type TapMode = 'target' | 'pin' | 'practice' | 'hazard' | EditPoint
 
@@ -454,6 +456,12 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     }
   }
 
+  // The number you want biggest, and the other two under it. The middle when your edge isn't mapped.
+  const big = spot === 'middle' && data.settings.bigYards && hole.green[data.settings.bigYards] ? data.settings.bigYards : 'middle'
+  const bigLetter = big === 'middle' ? undefined : EDGE_LETTER[big]
+  const greenAt = { front: hole.green.front, middle, back: hole.green.back }
+  const others = (['front', 'middle', 'back'] as const).filter((e) => e !== big)
+  const bigSpot = greenAt[big]
   const label = (a?: LngLat, b?: LngLat) => (a && b ? `${displayDistance(a, b, units)}` : undefined)
   const from = player && !farAway ? player : hole.tee
   const gpsChip =
@@ -494,7 +502,7 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
           imagery={data.settings.imagery}
           playerToTargetLabel={label(from, target)}
           targetToGreenLabel={label(target, middle)}
-          playerToGreenLabel={player && !farAway ? (bare && trusted ? label(player, middle) : undefined) : label(hole.tee, middle)}
+          playerToGreenLabel={player && !farAway ? (bare && trusted ? `${bigLetter ? `${bigLetter} ` : ''}${label(player, bigSpot)}` : undefined) : label(hole.tee, middle)}
           onTap={onTap}
         />}
 
@@ -510,18 +518,18 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
             <span className="hole-meta">{nine.name} {hole.number}</span>
           </div>
           {showYards && (
-            // Distance to the middle, big, with the front and back under it.
+            // Distance to the middle (or the edge you picked in Settings), big, with the other two under it.
             <button
               type="button"
               className={trusted ? 'hole-dist' : 'hole-dist stale'}
               disabled={!greenRead}
               onClick={() => (greenView ? setMode('target') : openGreen())}
-              aria-label={`${spot === 'middle' ? 'Middle' : spot === 'front' ? 'Front' : 'Back'} ${dist(middle) ?? 'unknown'}${spot === 'middle' ? `, front ${dist(hole.green.front) ?? 'unknown'}, back ${dist(hole.green.back) ?? 'unknown'}` : ' only'}${pin ? `, pin ${dist(pin) ?? 'unknown'}` : ''}, in ${units}.${greenRead ? ` ${greenView ? 'Close' : 'Open'} Green View` : ''}`}
+              aria-label={`${EDGE_NAME[spot === 'middle' ? big : spot]} ${dist(bigSpot) ?? 'unknown'}${spot === 'middle' ? others.map((e) => `, ${e} ${dist(greenAt[e]) ?? 'unknown'}`).join('') : ' only'}${pin ? `, pin ${dist(pin) ?? 'unknown'}` : ''}, in ${units}.${greenRead ? ` ${greenView ? 'Close' : 'Open'} Green View` : ''}`}
             >
-              <b>{dist(middle) ?? '–'}</b>
+              <b>{bigLetter && <i>{bigLetter}</i>}{dist(bigSpot) ?? '–'}</b>
               {spot !== 'middle' ? <span>to {spot} only</span> : (
                 <span>
-                  <i>F</i>{dist(hole.green.front) ?? '–'} · <i>B</i>{dist(hole.green.back) ?? '–'}
+                  <i>{EDGE_LETTER[others[0]]}</i>{dist(greenAt[others[0]]) ?? '–'} · <i>{EDGE_LETTER[others[1]]}</i>{dist(greenAt[others[1]]) ?? '–'}
                   <span className="pin-dist"><FlagIcon size={13} />{pin ? dist(pin) ?? '–' : ''}</span>
                 </span>
               )}

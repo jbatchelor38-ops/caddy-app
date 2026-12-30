@@ -7,6 +7,7 @@ import { PracticeGames } from './PracticeGames'
 import { AskPanel } from './AskPanel'
 import { logPatterns, TAG_NAMES } from '../domain/caddyLog'
 import { PRE_SHOT_ROUTINE } from '../domain/mental'
+import { caddyName, yourCaddy } from '../domain/persona'
 import { PlannerCard, TeePlannerScreen } from './TeePlanner'
 import { PlanAheadCard, PlanAheadScreen } from './PlanAhead'
 
@@ -31,7 +32,7 @@ export function CaddyHome() {
     <div className="page">
       <header className="page-head">
         <div className="stack">
-          <h1 className="large-title">Caddy</h1>
+          <h1 className="large-title">{caddyName(data.settings)}</h1>
           <span className="secondary">Plan your round, ask about your game, plan your practice</span>
         </div>
       </header>
@@ -39,7 +40,7 @@ export function CaddyHome() {
       <PlannerCard onOpen={() => setPlanner(true)} />
       <PlanAheadCard onOpen={() => setGamePlan(true)} />
 
-      <h2 className="group-label">Ask your caddy</h2>
+      <h2 className="group-label">Ask {yourCaddy(data.settings)}</h2>
       <AskPanel id="home" ctx={ctx} />
       <p className="footnote">Answers come from your own rounds, shots and bag, worked out on this phone. Once you set up Voice, talking works on this phone too, without signal.</p>
 

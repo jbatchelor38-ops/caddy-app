@@ -75,7 +75,7 @@ export function AskPanel({ id, ctx, live, onTell, onNote, talker, asker, ender, 
   children?: ReactNode
 }) {
   const { data } = useStore()
-  const persona = data.settings.persona
+  const { persona, brief } = data.settings
   const suggestions = useMemo(() => suggestedQuestions(data, live), [data, live])
   const [chat, setChatState] = useState<Entry[]>(kept.id === id ? kept.chat : [])
   const setChat = (f: (c: Entry[]) => Entry[]) => setChatState((c) => {
@@ -197,7 +197,8 @@ export function AskPanel({ id, ctx, live, onTell, onNote, talker, asker, ender, 
     if (t) say(inStyle(persona, a.unsure ? 'unsure' : 'answer', sayShort(a, a.about?.kind === 'more'), a.question), missed ? 'missed' : 'answered')
     else aloud(out(a))
   }
-  const out = (a: CaddyAnswer) => inStyle(persona, a.unsure ? 'unsure' : 'answer', [a.text, ...(a.lines ?? [])].join(' '), a.question)
+  // "Just the Club" keeps the reasons on the screen, a tap away.
+  const out = (a: CaddyAnswer) => inStyle(persona, a.unsure ? 'unsure' : 'answer', [a.text, ...(brief && !a.unsure ? [] : a.lines ?? [])].join(' '), a.question)
 
   const quiet = () => {
     turn.current++
@@ -362,7 +363,7 @@ export function AskPanel({ id, ctx, live, onTell, onNote, talker, asker, ender, 
         const shown = open.has(a.id)
         const folded = !latestOne && !shown
         const lines = a.lines ?? []
-        const cut = latestOne && !shown && lines.length > LINES_SHOWN + 1 ? lines.slice(0, LINES_SHOWN) : lines
+        const cut = latestOne && !shown && brief && !a.unsure ? [] : latestOne && !shown && lines.length > LINES_SHOWN + 1 ? lines.slice(0, LINES_SHOWN) : lines
         const says = manner(persona, a.unsure ? 'unsure' : 'answer', a.question).before
         return (
           <div key={a.id} className={folded ? 'card ask-answer folded' : 'card ask-answer'} ref={latestOne ? last : undefined}>

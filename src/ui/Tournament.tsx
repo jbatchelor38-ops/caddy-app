@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { caddyName } from '../domain/persona'
 import { RULE_URL, STILL_ON, switchTournament, tournamentStory, TURNED_OFF } from '../domain/tournament'
 import type { Course, Round } from '../domain/types'
 import { displayDistance, greenMiddle, trueMiddle } from '../geo/geo'
@@ -120,7 +121,7 @@ export function TournamentCaddy({ round, course, view }: { round: Round; course:
   return (
     <div className="page">
       <header className="page-head">
-        <h1 className="large-title">Caddy</h1>
+        <h1 className="large-title">{caddyName(data.settings)}</h1>
         <div className="head-row">
           <div className="chips">
             <span className="chip on">Tournament Mode</span>
