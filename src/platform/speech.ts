@@ -3,7 +3,7 @@ import { FIRST_NATURAL, isNaturalId } from '../domain/naturalVoices'
 import type { NaturalId } from '../domain/naturalVoices'
 import { sayable } from '../domain/sayable'
 import { chooseVoice, rankVoices } from '../domain/voices'
-import { closedOnIt, naturalBusy, primeNatural, putOffNatural, sayNatural, stopNatural, warmNatural } from './natural/natural'
+import { closedOnIt, naturalBusy, pauseSound, primeNatural, putOffNatural, sayNatural, stopNatural, warmNatural } from './natural/natural'
 import { checkNatural, naturalState } from './natural/pack'
 import { voiceLog } from './voice/log'
 
@@ -140,6 +140,7 @@ function speakPhone(words: string, prefs: VoicePrefs, onEnd?: () => void): boole
   return true
 }
 
+let primed = false
 /**
  * iPhones only let a page talk once it has done so from a tap. Called as you
  * tap the microphone, so the answer a few seconds later is allowed.
@@ -147,9 +148,11 @@ function speakPhone(words: string, prefs: VoicePrefs, onEnd?: () => void): boole
 export function primeSpeech() {
   if (naturalChoice(readVoicePrefs())) primeNatural()
   const s = synth()
-  if (!s || s.speaking) return
+  if (!s || s.speaking || primed) return
   try {
     s.speak(new SpeechSynthesisUtterance(''))
+    // Once is enough, and every extra one is in the microphone's way.
+    primed = true
   } catch {
     // The answer still shows on the screen.
   }
@@ -161,6 +164,8 @@ export function warmSpeech() {
 }
 /** You're about to talk: opening the voice and the microphone at once is too much for a phone. */
 export const putOffWarming = () => putOffNatural()
+/** The speaker goes quiet before the microphone opens. */
+export const makeWayForMic = () => pauseSound()
 
 /** Longer than anyone takes to say it, for a phone that never says it has finished. */
 const longest = (text: string) => 4000 + text.length * 120 + (naturalState() === 'ready' ? 15_000 : 0)

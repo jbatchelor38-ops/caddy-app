@@ -10,7 +10,7 @@ import { isAsking, readTold, yesNo } from '../domain/spoken'
 import { tap } from '../platform/haptics'
 import { listen, listeningRests, micFree } from '../platform/listen'
 import type { Listening, ListenTrouble } from '../platform/listen'
-import { primeSpeech, readVoicePrefs, speak, speakThen, stopSpeaking } from '../platform/speech'
+import { primeSpeech, readVoicePrefs, speak, speakThen, stopSpeaking, warmSpeech } from '../platform/speech'
 import { usePack } from '../platform/voice/pack'
 import { micFree as voiceDone, startVoice, warmVoice } from '../platform/voice/voice'
 import type { VoiceStage } from '../platform/voice/voice'
@@ -247,7 +247,10 @@ export function AskPanel({ id, ctx, live, onTell, onNote, talker, asker, ender, 
       moreMs: (w) => (onTell && !isAsking(w) && shotStory(w).some((p) => p.named && p.kind !== 'putt') ? 1400 : 0),
       on: {
         stage: (s) => {
-          if (s === 'listening') tap(12)
+          if (s === 'listening') {
+            tap(12)
+            if (t || readVoicePrefs().answers) warmSpeech()
+          }
           setStage(s)
         },
         level: (l) => meter.current?.(l),

@@ -1,3 +1,4 @@
+import { dropSound } from '../natural/natural'
 import { voiceLog } from './log'
 
 /**
@@ -19,10 +20,26 @@ interface OnMic {
   problem: (why: MicProblem, detail: string) => void
 }
 
-/** A microphone that is on but hands over nothing but zeros isn't hearing anyone. */
-const NO_SOUND_MS = 3000
 /** Long enough to answer the phone's permission question. */
 const OPEN_MS = 30_000
+/**
+ * An iPhone can turn the microphone on and still never hand over any sound:
+ * the audio clock stands still. Another try with a different sample rate can
+ * get it going when the usual one is stuck, so there are three, each a little
+ * more patient, and the last also opens the microphone afresh.
+ */
+const RATES = [undefined, 44_100, 16_000]
+/** For a phone whose usual rate is already one of those. */
+const OTHER = 48_000
+let usual = 0
+const TRY_MS = [1800, 2000, 2500]
+/** Sound arrives, but it's only zeros: a headset waking up, or a microphone that hears no one. */
+const DEAF_MS = 3000
+/** It was listening, and the sound stopped coming. */
+const STALL_MS = 2500
+const TICK_MS = 100
+/** The one that worked last, so a stuck phone isn't waited for again. */
+let first = 0
 
 export const canUseMic = () =>
   typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia) &&
@@ -58,105 +75,174 @@ export function loudness(s: Float32Array): number {
 /**
  * Call it straight from the tap, so the phone allows sound. A fresh audio
  * context each time: one that a call or the lock screen interrupted may never
- * run again. Returns a way to call it off before it has opened.
+ * run again. `opened` comes with the first real sound, never before. Returns a
+ * way to call it off before that.
  */
 export function openMic(on: OnMic, opened: (mic: Mic) => void): { close(): void } {
   let over = false
   let stream: MediaStream | undefined
   let ctx: AudioContext | undefined
   let node: AudioWorkletNode | undefined
+  let tries = 0
+  /** Which try is going: anything left over from an earlier one is ignored. */
+  let turn = 0
+  let hears = false
+  /** Milliseconds without any sound, without anything but zeros, and muted. */
+  let still = 0
+  let zeros = 0
+  let muted = 0
   /** Back from being muted, and not yet heard again. */
   let deaf = false
-  let watch: ReturnType<typeof setTimeout> | undefined
+  const began = performance.now()
+  const since = () => `${Math.round(performance.now() - began)} ms`
+
   const stopTracks = (s?: MediaStream) => s?.getTracks().forEach((t) => {
     t.onmute = t.onunmute = t.onended = null
     t.stop()
   })
-  const close = () => {
-    if (over) return
-    over = true
-    clearTimeout(watch)
+  const dropContext = () => {
     if (node) node.port.onmessage = null
     node?.disconnect()
-    stopTracks(stream)
+    node = undefined
     if (ctx) {
       ctx.onstatechange = null
       void ctx.close().catch(() => undefined)
     }
+    ctx = undefined
+  }
+  const close = () => {
+    if (over) return
+    over = true
+    clearInterval(tick)
+    dropContext()
+    stopTracks(stream)
     session('auto')
     voiceLog('mic-closed')
   }
   const fail = (why: MicProblem, detail: string) => {
     if (over) return
     voiceLog('mic-error', `${why} ${detail}`)
+    // Nothing worked: start from the usual one next time.
+    if (why === 'no-sound') first = 0
     close()
     on.problem(why, detail)
   }
+  /** Nothing heard yet: another try, or that's it. */
+  const again = (why: string) => {
+    if (over) return
+    const track = stream?.getAudioTracks()[0]
+    voiceLog('no-samples', `${why}, context ${ctx?.state}, clock ${ctx?.currentTime.toFixed(2)}, track ${track?.readyState}${track?.muted ? ' muted' : ''}`)
+    if (++tries >= RATES.length) return fail('no-sound', why)
+    voiceLog('mic-again', `${tries + 1} of ${RATES.length}`)
+    dropContext()
+    // A stuck speaker can keep the microphone stuck too.
+    dropSound()
+    if (tries === RATES.length - 1 || track?.readyState !== 'live') {
+      stopTracks(stream)
+      stream = undefined
+    }
+    void start()
+  }
+
+  // Counts its own ticks, not the clock: a busy moment on the phone holds up
+  // the sound and the ticks alike, and isn't silence.
+  const tick = setInterval(() => {
+    still += TICK_MS
+    if (!stream) {
+      if (still >= OPEN_MS) fail('busy', 'no answer')
+      return
+    }
+    zeros += TICK_MS
+    if (!hears) {
+      if (still >= TRY_MS[tries]) again('no sound')
+      else if (zeros >= DEAF_MS) again('only zeros')
+      return
+    }
+    if (stream.getAudioTracks()[0]?.muted) {
+      muted += TICK_MS
+      // A call or Siri mutes the track first. It rarely comes back in a useful time.
+      if (muted >= 1000) fail('interrupted', 'muted')
+      return
+    }
+    muted = 0
+    if (deaf && zeros >= DEAF_MS) fail('no-sound', 'nothing after unmute')
+    else if (still >= STALL_MS) fail('interrupted', `sound stopped, context ${ctx?.state}`)
+  }, TICK_MS)
 
   const start = async () => {
+    const mine = ++turn
+    const gone = () => over || mine !== turn
+    const which = (first + tries) % RATES.length
+    still = zeros = 0
     session('play-and-record')
     try {
-      ctx = new AudioContext()
+      const rate = RATES[which] === usual ? OTHER : RATES[which]
+      const c = ctx = rate ? new AudioContext({ sampleRate: rate }) : new AudioContext()
+      if (!rate) usual = c.sampleRate
       // Still inside the tap. The promise can hang until the microphone is on, so nothing waits for it.
-      void ctx.resume().catch(() => undefined)
-      watch = setTimeout(() => fail('busy', 'no answer'), OPEN_MS)
+      void c.resume().catch(() => undefined)
+      // The state right after opening is often a passing one, so until something's heard only the sound itself counts.
+      c.onstatechange = () => {
+        const st = c.state as string
+        voiceLog('context', st)
+        if (st === 'interrupted' && hears) fail('interrupted', 'context')
+      }
       const [got] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, autoGainControl: true } }).then((s) => {
+        stream ?? navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, autoGainControl: true } }).then((s) => {
           // Called off while the phone was still asking.
-          if (over) stopTracks(s)
-          else stream = s
+          if (gone()) {
+            stopTracks(s)
+            return s
+          }
+          stream = s
+          still = zeros = 0
+          voiceLog('mic-granted', since())
           return s
         }),
-        ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}voice/mic-worklet.js`),
+        c.audioWorklet.addModule(`${import.meta.env.BASE_URL}voice/mic-worklet.js`),
       ])
-      if (over) return
-      clearTimeout(watch)
+      if (gone()) return
       const track = got.getAudioTracks()[0]
       if (!track) return fail('no-mic', 'no track')
-      voiceLog('mic-open', `${ctx.sampleRate} Hz, ${track.readyState}${track.muted ? ', muted' : ''}`)
-      track.onended = () => fail('interrupted', 'track ended')
-      // A call or Siri mutes the track first. It rarely comes back in a useful time.
-      track.onmute = () => {
-        voiceLog('mic-muted')
-        clearTimeout(watch)
-        watch = setTimeout(() => fail('interrupted', 'muted'), 1000)
-      }
+      voiceLog('mic-open', `${c.sampleRate} Hz, ${track.readyState}${track.muted ? ', muted' : ''}, ${since()}`)
+      track.onended = () => (hears ? fail('interrupted', 'track ended') : again('track ended'))
+      track.onmute = () => voiceLog('mic-muted')
       track.onunmute = () => {
         voiceLog('mic-unmuted')
-        deaf = true
-        clearTimeout(watch)
-        watch = setTimeout(() => fail('no-sound', 'nothing after unmute'), NO_SOUND_MS)
+        deaf = hears
+        zeros = 0
       }
-      ctx.onstatechange = () => {
-        const st = ctx?.state as string
-        voiceLog('context', st)
-        if (st === 'interrupted') fail('interrupted', 'context')
-      }
-      node = new AudioWorkletNode(ctx, 'mic-tap')
-      let hears = false
+      node = new AudioWorkletNode(c, 'mic-tap')
       node.port.onmessage = (e: MessageEvent<Float32Array>) => {
-        if (over) return
+        if (gone()) return
         const samples = e.data
+        still = 0
         // Nothing but zeros is a microphone that is open but deaf. Once it has
         // heard anything, zeros can just be a quiet moment.
         if (!hears || deaf) {
           if (!samples.some((x) => x !== 0)) return
-          hears = true
           deaf = false
-          clearTimeout(watch)
+          if (!hears) {
+            hears = true
+            first = which
+            opened({ rate: c.sampleRate, stream: got, close })
+            if (over) return
+          }
         }
         on.sound(samples, loudness(samples))
       }
       // Its output is silence, but a phone may only run what leads to the speaker.
-      ctx.createMediaStreamSource(got).connect(node).connect(ctx.destination)
-      if (ctx.state !== 'running') void ctx.resume().catch(() => undefined)
-      watch = setTimeout(() => {
-        voiceLog('no-samples', `context ${ctx?.state}, track ${track.readyState}${track.muted ? ' muted' : ''}`)
-        fail('no-sound', 'no samples')
-      }, NO_SOUND_MS)
-      opened({ rate: ctx.sampleRate, stream: got, close })
+      c.createMediaStreamSource(got).connect(node).connect(c.destination)
+      if (c.state !== 'running') void c.resume().catch(() => undefined)
     } catch (e) {
-      fail(problemFrom(e), nameOf(e))
+      if (gone()) return
+      const n = nameOf(e)
+      // With the microphone already on, it's the sound side that failed. The first
+      // error can be the phone still switching over from talking.
+      if (stream || n === 'InvalidStateError' || n === 'AbortError') {
+        if (tries < RATES.length - 1) return again(n)
+      }
+      fail(problemFrom(e), n)
     }
   }
   void start()
