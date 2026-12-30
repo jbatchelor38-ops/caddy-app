@@ -131,7 +131,7 @@ export function ScorePanel({ hole, idx, score, onChange, onQuick, onCard, onNext
         </div>
       )}
       {/* Last, by your thumb: rows coming and going above it never move the numbers between your two taps. */}
-      <QuickScore hole={hole} score={score} hint={hint} onPick={onQuick} aside={strokes === undefined && <button type="button" className="text-btn" onClick={onCard}>Full Card</button>} />
+      <QuickScore hole={hole} score={score} hint={hint} onPick={onQuick} onPenalty={(by) => onChange({ ...score, penalties: Math.max(0, (score.penalties ?? 0) + by) || undefined })} aside={strokes === undefined && <button type="button" className="text-btn" onClick={onCard}>Full Card</button>} />
     </div>
   )
 }

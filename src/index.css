@@ -1819,3 +1819,4 @@ ul.note-parts { list-style: none; margin: 0; padding: 0; }
 .big-view.stale .big-main { color: var(--placeholder); text-decoration: line-through; text-decoration-thickness: 6px; }
 .hole.big-on :is(.hole-dist, .advice-line) { display: none; }
 .hole.big-on .hole-sub { justify-content: flex-end; }
+.quick-pen { display: flex; align-items: center; flex: none; }
