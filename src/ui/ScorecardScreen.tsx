@@ -76,9 +76,9 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
       />
     )
   }
-  if (recap && shown?.finishedAt) return <RecapCard round={shown} course={courseOf(shown)} onBack={() => setRecap(false)} />
+  if (recap && shown?.finishedAt) return <RecapCard round={shown} course={courseOf(shown)} shots={roundShots(data, shown.id).length} onShots={() => { setRecap(false); setReplay(true) }} onBack={() => setRecap(false)} />
 
-  if (replay && shown && !(shown === active && shown.tournament)) return <ReplayScreen round={shown} live={shown === active} course={courseOf(shown)} onBack={() => setReplay(false)} />
+  if (replay && shown?.finishedAt) return <ReplayScreen round={shown} course={courseOf(shown)} onBack={() => setReplay(false)} />
 
   if (!shown) {
     return (
@@ -108,8 +108,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
   const holes = roundHoles(shown, course)
   const all = totals(holes, shown.scores)
   const isActive = shown === active
-  // In Tournament Mode this round's shots are only recorded, for after it.
-  const tracked = isActive && shown.tournament ? [] : roundShots(data, shown.id)
+  const tracked = isActive ? [] : roundShots(data, shown.id)
   const realPars = parsAreReal(shown, course)
   const ud = holes.map((h, i) => upDownResult(h, shown.scores[i] ?? {})).filter((v) => v !== undefined)
   const reached = shown.goal && goalProgress(shown.goal, holes, shown.scores)
@@ -168,17 +167,17 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
         <button className="btn-filled" onClick={() => setRecap(true)}><ShareIcon /> Share Recap Card</button>
       )}
 
-      {holes.length > 0 && (tracked.length ? (
+      {!isActive && shown.finishedAt && holes.length > 0 && (tracked.length ? (
         <div className="group">
           <button className="row-item link" onClick={() => setReplay(true)}>
             <span className="stack">
               <span>Tracked Shots</span>
-              <span className="secondary small">{tracked.length} {tracked.length === 1 ? 'shot' : 'shots'} on {new Set(tracked.map((x) => x.hole)).size} of {holes.length} holes, on the map</span>
+              <span className="secondary small">{tracked.length} {tracked.length === 1 ? 'shot' : 'shots'} on {new Set(tracked.map((x) => x.hole)).size} of {holes.length} holes, in a list and on the map</span>
             </span>
             <ChevronRight size={16} />
           </button>
         </div>
-      ) : !isActive && shown.finishedAt && (
+      ) : (
         <p className="footnote">No shots were tracked in this round. When you use At My Ball, Tracked Shots shows them here on the map.</p>
       ))}
 

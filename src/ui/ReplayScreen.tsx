@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { shotName, whatHappened } from '../domain/caddyLog'
 import { adviceTaken, replayRound, shotConditions, shotResult } from '../domain/replay'
 import type { ReplayShot } from '../domain/replay'
 import { roundHoles, toParLabel } from '../domain/scoring'
 import type { Course, Round } from '../domain/types'
-import { pendingShot } from '../state/game'
+import { setShotUse, SHOT_USES, shotUse } from '../state/game'
+import type { ShotUse } from '../state/game'
 import { roundLog } from '../state/log'
 import { roundShots } from '../state/plan'
 import { useStore } from '../state/store'
@@ -14,20 +16,20 @@ import { MapView } from './MapView'
 import { scrollToTop } from './RoundEditor'
 import { SafeBoundary } from './SafeBoundary'
 
-/** A round, hole by hole: the shots you tracked, on the map and in a list. */
-export function ReplayScreen({ round, course, live, onBack }: { round: Round; /** Still being played. */ live?: boolean; course: Course | undefined; onBack: () => void }) {
-  const { data } = useStore()
+/** Every shot you tracked in a finished round: all of them in one list, or a hole at a time on the map. */
+export function ReplayScreen({ round, course, onBack }: { round: Round; course: Course | undefined; onBack: () => void }) {
+  const { data, update } = useStore()
   const units = data.settings.units
   const fmt = (y: number) => displayYards(y, units)
   const holes = useMemo(
     () => replayRound({ holes: roundHoles(round, course), scores: round.scores, shots: roundShots(data, round.id), log: roundLog(data, round.id) }),
     [data, round, course],
   )
-  const [idx, setIdx] = useState(() => Math.max(0, live ? (holes[round.current]?.shots.length ? round.current : holes.findLastIndex((h) => h.shots.length)) : holes.findIndex((h) => h.shots.length)))
+  const [idx, setIdx] = useState(() => Math.max(0, holes.findIndex((h) => h.shots.length)))
   const [picked, setPicked] = useState<string>()
+  const [all, setAll] = useState(true)
   useEffect(() => { scrollToTop() }, [])
   const h = holes[idx]
-  const going = live ? pendingShot(data, round, idx + 1)?.id : undefined
   const trail = useMemo(
     () => h?.shots.map((s) => ({ id: s.shot.id, n: s.n, from: s.shot.from, to: s.shot.to, on: s.shot.id === picked })),
     [h, picked],
@@ -46,10 +48,11 @@ export function ReplayScreen({ round, course, live, onBack }: { round: Round; /*
     yards ? fmt(yards) : '',
   ].filter(Boolean).join(' \u00b7 ')
   const card = [
-    live && round.quiet ? '' : score.strokes ? `Score ${score.strokes} (${toParLabel(score.strokes, hole.par)})` : 'No score',
+    score.strokes ? `Score ${score.strokes} (${toParLabel(score.strokes, hole.par)})` : 'No score',
     score.putts !== undefined ? `${score.putts} ${score.putts === 1 ? 'putt' : 'putts'}` : '',
     score.penalties ? `${score.penalties} ${score.penalties === 1 ? 'penalty' : 'penalties'}` : '',
   ].filter(Boolean).join(' \u00b7 ')
+  const played = holes.filter((x) => x.shots.length)
   const toggle = (id: string) => setPicked((p) => (p === id ? undefined : id))
   return (
     <div className="page">
@@ -60,7 +63,46 @@ export function ReplayScreen({ round, course, live, onBack }: { round: Round; /*
           <span className="secondary">{round.courseName}, {new Date(round.startedAt).toLocaleDateString()}</span>
         </div>
       </header>
-      <div className="two-col">
+      <div className="segmented" role="group" aria-label="How to show the shots">
+        <button type="button" aria-pressed={all} onClick={() => setAll(true)}>All Shots</button>
+        <button type="button" aria-pressed={!all} onClick={() => setAll(false)}>By Hole</button>
+      </div>
+      {all && (
+        <>
+          <div className="all-shots">
+            {played.map((x) => (
+              <section key={x.index} aria-label={`Hole ${x.index + 1}`}>
+                <h2 className="group-label">
+                  Hole {x.index + 1} · Par {x.hole.par}{x.score.strokes ? ` · Score ${x.score.strokes}` : ''}
+                </h2>
+                <ol className="group replay-list">
+                  {x.shots.map((s) => (
+                    <li key={s.shot.id}>
+                      <ShotRow
+                        s={s}
+                        fmt={fmt}
+                        onPick={() => {
+                          setIdx(x.index)
+                          setPicked(s.shot.id)
+                          setAll(false)
+                          scrollToTop()
+                        }}
+                        kind={(
+                          <select aria-label={`What kind of shot ${s.n} was`} value={shotUse(s.shot)} onChange={(e) => update((d) => setShotUse(d, s.shot.id, e.target.value as ShotUse))}>
+                            {SHOT_USES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+                          </select>
+                        )}
+                      />
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ))}
+          </div>
+          <p className="footnote">Tap a shot to see it on the map. A mishit or part swing stays out of that club&rsquo;s distances.</p>
+        </>
+      )}
+      {!all && <div className="two-col">
         <div className="col">
           <div className="card replay-head">
             <div className="card-head">
@@ -96,7 +138,7 @@ export function ReplayScreen({ round, course, live, onBack }: { round: Round; /*
               {h.shots.map((s) => (
                 <li key={s.shot.id}>
                   {s.gapBefore && <p className="replay-gap">A shot before this one wasn&rsquo;t tracked.</p>}
-                  <ShotRow s={s} going={live && s.shot.id === going} on={s.shot.id === picked} onPick={() => toggle(s.shot.id)} fmt={fmt} />
+                  <ShotRow s={s} on={s.shot.id === picked} onPick={() => toggle(s.shot.id)} fmt={fmt} />
                 </li>
               ))}
             </ol>
@@ -114,13 +156,13 @@ export function ReplayScreen({ round, course, live, onBack }: { round: Round; /*
           {h.missing && <p className="footnote">{h.missing}</p>}
           {h.shots.length > 0 && <p className="footnote">Each line joins where you hit from and where the ball was found. It isn&rsquo;t the ball&rsquo;s path, and distances are straight lines measured by GPS.</p>}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }
 
-function ShotRow({ s, going, on, onPick, fmt }: { s: ReplayShot; /** Hit, and not walked to yet. */ going?: boolean; on: boolean; onPick: () => void; fmt: (y: number) => string }) {
-  const result = going ? 'Tap At My Ball when you reach it' : shotResult(s, fmt)
+function ShotRow({ s, on, onPick, fmt, kind }: { s: ReplayShot; on?: boolean; onPick: () => void; /** A way to change what kind of shot it was. */ kind?: ReactNode; fmt: (y: number) => string }) {
+  const result = shotResult(kind ? { ...s, shot: { ...s.shot, excluded: undefined, partial: undefined } } : s, fmt)
   const advice = adviceTaken(s.shot)
   const about = shotConditions(s.shot, fmt)
   const more = [
@@ -129,7 +171,8 @@ function ShotRow({ s, going, on, onPick, fmt }: { s: ReplayShot; /** Hit, and no
   ]
   return (
     <>
-      <button className={on ? 'row-item replay-shot on' : 'row-item replay-shot'} aria-pressed={on} onClick={onPick}>
+      <div className="replay-row">
+      <button className={on ? 'row-item replay-shot on' : 'row-item replay-shot'} aria-pressed={kind ? undefined : on} onClick={onPick}>
         <span className="replay-n" aria-hidden="true">{s.n}</span>
         <span className="stack">
           <span><span className="visually-hidden">Shot {s.n}: </span>{s.shot.clubName}</span>
@@ -139,6 +182,8 @@ function ShotRow({ s, going, on, onPick, fmt }: { s: ReplayShot; /** Hit, and no
         </span>
         <b className="num">{s.yards !== undefined ? fmt(s.yards) : '\u2013'}</b>
       </button>
+      {kind}
+      </div>
       {s.notes.map((e) => (
         <p key={e.id} className="replay-note">
           {[whatHappened(e, fmt), e.note ? `\u201c${e.note}\u201d` : '', e.plan ? `Plan: ${e.plan}` : ''].filter(Boolean).join(' \u00b7 ')}
