@@ -27,6 +27,7 @@ let worker: Worker | undefined
 let loaded = false
 let began = 0
 let failedStarts = 0
+let pausing: ReturnType<typeof setTimeout> | undefined
 let resting: ReturnType<typeof setTimeout> | undefined
 let ctx: AudioContext | undefined
 const kept = new Map<string, Float32Array<ArrayBuffer>>()
@@ -133,15 +134,33 @@ if (typeof document !== 'undefined') {
     if (document.visibilityState !== 'hidden') return void (worker && mark(true))
     // Closing the app, or the phone doing it in the background, is nothing unusual.
     mark(false)
-    if (!job) quit('hidden')
+    if (job) return
+    quit('hidden')
+    // One that's open while the phone locks can come back stuck, and hold up the microphone with it.
+    dropSound()
   })
   if (typeof window !== 'undefined') window.addEventListener('pagehide', () => mark(false))
 }
 
-/** Call it from a tap: iPhones only let a page make sound once it has started from one. */
+function dropSound() {
+  const c = ctx
+  ctx = undefined
+  void c?.close().catch(() => undefined)
+}
+/** The speaker runs only while there's something to say, so it's never in the microphone's way. */
+export function pauseSound() {
+  clearTimeout(pausing)
+  if (ctx?.state === 'running' || ctx?.state === 'suspended') void ctx.suspend().catch(() => undefined)
+  else if (ctx) dropSound()
+}
+
+/**
+ * Call it from a tap: iPhones only let a page make sound once it has started
+ * from one. It only opens the speaker: getting the voice itself ready is a lot
+ * of work, and the microphone goes first.
+ */
 export function primeNatural() {
   if (naturalState() !== 'ready') return
-  warmNatural()
   try {
     if (!ctx || ctx.state === 'closed') ctx = new AudioContext()
     void ctx.resume().catch(() => undefined)
@@ -156,7 +175,7 @@ async function playing(): Promise<AudioContext | undefined> {
     if (!ctx || ctx.state === 'closed') ctx = new AudioContext()
     const c = ctx
     if (c.state === 'running') return c
-    await Promise.race([c.resume().catch(() => undefined), new Promise((r) => { setTimeout(r, 600) })])
+    await Promise.race([c.resume().catch(() => undefined), new Promise((r) => { setTimeout(r, i ? 600 : 1500) })])
     if ((c.state as string) === 'running') return c
     voiceLog('context', `natural ${c.state}`)
     void c.close().catch(() => undefined)
@@ -172,6 +191,7 @@ export const stopNatural = () => job?.stop()
 export function sayNatural(text: string, o: { voice: NaturalId; speed: number; onEnd: () => void; onFail: (left: string) => void }): void {
   stopNatural()
   // In case this is the first thing to need sound since the tap.
+  warmNatural()
   primeNatural()
   const pieces = spokenPieces(numbersAsWords(text))
   const id = ++count
@@ -203,6 +223,11 @@ export function sayNatural(text: string, o: { voice: NaturalId; speed: number; o
     if (out) out.onstatechange = null
     if (job?.id === id) job = undefined
     post({ do: 'stop' })
+    // Not right away: there may be something else to say.
+    clearTimeout(pausing)
+    pausing = setTimeout(() => {
+      if (!job) pauseSound()
+    }, 1000)
     session('auto')
     rest()
     return true

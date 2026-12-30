@@ -1,4 +1,4 @@
-import { stopSpeaking } from '../speech'
+import { makeWayForMic, stopSpeaking } from '../speech'
 import { vosk } from './engine'
 import type { EngineTask, SpeechEngine } from './engine'
 import { voiceLog } from './log'
@@ -99,8 +99,10 @@ export function startVoice(ask: VoiceAsk): VoiceSession {
   current?.replaced()
   clearTimeout(resting)
   stopSpeaking()
+  makeWayForMic()
   voiceLog('asked', ask.feature)
 
+  const askedAt = performance.now()
   let stage: VoiceStage = 'opening'
   let over = false
   let mic: Mic | undefined
@@ -239,7 +241,7 @@ export function startVoice(ask: VoiceAsk): VoiceSession {
       const now = performance.now()
       if (stage === 'opening') {
         began = now
-        voiceLog('capturing')
+        voiceLog('capturing', `${Math.round(now - askedAt)} ms after the tap`)
         go('listening')
       }
       // The quietest it has been is the background; speech stands well above it.
@@ -256,8 +258,8 @@ export function startVoice(ask: VoiceAsk): VoiceSession {
       task?.sound(samples)
     },
     problem: (why) => {
-      // Cut off after you'd said something: use it.
-      if (why === 'interrupted' && stage === 'listening' && text) stop()
+      // Cut off after you'd said something: use it. A note keeps its recording, too.
+      if (why === 'interrupted' && stage === 'listening' && (text || ask.record)) stop()
       else trouble(why)
     },
   }, (m) => {

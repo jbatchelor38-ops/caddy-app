@@ -25,12 +25,15 @@ class FakeWorker {
 let allowed = true
 const played: { at: number; seconds: number; stopped: boolean }[] = []
 class FakeContext {
+  static last: FakeContext
   state = 'suspended'
   onstatechange: (() => void) | null = null
   destination = {}
   get currentTime() { return Date.now() / 1000 }
   resume = async () => { if (allowed) this.state = 'running' }
+  suspend = async () => { this.state = 'suspended' }
   close = async () => { this.state = 'closed' }
+  constructor() { FakeContext.last = this }
   createBuffer = (_c: number, n: number, rate: number) => ({ duration: n / rate, copyToChannel: () => {} })
   createBufferSource() {
     let t: ReturnType<typeof setTimeout>
@@ -73,6 +76,22 @@ const say = (text: string) => {
 const w = () => FakeWorker.all[FakeWorker.all.length - 1]
 
 describe('talking with the natural voice', () => {
+  it('keeps out of the way of the microphone', async () => {
+    n.primeNatural()
+    await vi.advanceTimersByTimeAsync(10)
+    // The tap opens the speaker, but doesn't start the heavy work.
+    expect(FakeContext.last.state).toBe('running')
+    expect(FakeWorker.all).toHaveLength(0)
+    n.pauseSound()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(FakeContext.last.state).toBe('suspended')
+    const got = say('Yes.')
+    w().piece(0)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(got).toEqual({ ends: 1, left: [] })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(FakeContext.last.state).toBe('suspended')
+  })
   it('plays each sentence as it is ready, in order, and ends once', async () => {
     const got = say('5 Iron. 178 yards.')
     expect(w().says()[0]).toMatchObject({ pieces: ['five Iron.', 'one seventy-eight yards.'], voice: 6 })
