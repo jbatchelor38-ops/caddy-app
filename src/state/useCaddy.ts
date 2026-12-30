@@ -17,7 +17,7 @@ import { shotOptions, shotRisk } from '../domain/options'
 import type { Look, ShotOption } from '../domain/options'
 import { clubsHere, lieDoubt } from '../domain/lie'
 import { countedHistory } from './imported'
-import { caddyAdvice, holeView } from './round'
+import { caddyAdvice, holeView, PLAYS_LIKE_MIN_YARDS } from './round'
 import { useStore } from './store'
 import { tournamentOn } from '../domain/tournament'
 import { isRisky, lieFactor, lieFactorWords, realWorld, riskWords, steadierClub } from '../domain/profile'
@@ -118,6 +118,9 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     const { advice } = caddyAdvice(data, view, player, loc.quality, target, { ...conditions, uphill: false, lie, lieFactor: cost?.factor })
     return { advice, cost: cost && cost.factor < 1 ? lieFactorWords(lie, cost) : undefined }
   }
+
+  /** The height here is still being looked up, and it will count once it's in. */
+  const heightComing = Boolean(trusted && !onTee && fromFt === undefined && first.advice && first.inReach && first.yards !== undefined && first.yards >= PLAYS_LIKE_MIN_YARDS)
 
   // Trouble ahead, with what it takes to reach and clear it today.
   const ready = here && !first.farAway ? here : undefined
@@ -292,7 +295,7 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
     setBall(lie || stance ? { lie, stance, key: ballKey(round, view.idx), setAt: Date.now(), at: player } : undefined)
   }
 
-  return { ...result, rules, ball, setLie, lieCost, learned, hazards, options, option: chosenOption, shown, switched, favorite, landing, choices, chosen, picked: Boolean(mine), choose, plan: shown?.plan, ifLie, tryClub, tryLayup, suited: rules ? [] : suited.filter((c) => c.enabled && c.carry > 0).map((c) => ({ name: c.name, carry: c.carry * factor })) }
+  return { ...result, rules, heightComing, ball, setLie, lieCost, learned, hazards, options, option: chosenOption, shown, switched, favorite, landing, choices, chosen, picked: Boolean(mine), choose, plan: shown?.plan, ifLie, tryClub, tryLayup, suited: rules ? [] : suited.filter((c) => c.enabled && c.carry > 0).map((c) => ({ name: c.name, carry: c.carry * factor })) }
 }
 
 /** Looks up every tee and green on the round's holes, a few at a time, so they're ready offline. Returns how many heights are known. */

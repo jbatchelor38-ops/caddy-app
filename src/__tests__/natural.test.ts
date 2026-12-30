@@ -76,6 +76,20 @@ const say = (text: string) => {
 const w = () => FakeWorker.all[FakeWorker.all.length - 1]
 
 describe('talking with the natural voice', () => {
+  it('gives way while it is still opening, never once it is open or has something to say', () => {
+    n.warmNatural()
+    n.putOffNatural()
+    expect(FakeWorker.all[0].gone).toBe(true)
+    n.warmNatural()
+    FakeWorker.all[1].tell({ is: 'ready' })
+    n.putOffNatural()
+    expect(FakeWorker.all[1].gone).toBe(false)
+  })
+  it('keeps opening when there is something to say', () => {
+    n.sayNatural('Hit your 5 Iron.', { voice: 'marcus' as never, speed: 1, onEnd: () => {}, onFail: () => {} })
+    n.putOffNatural()
+    expect(FakeWorker.all[0].gone).toBe(false)
+  })
   it('lets go of the speaker when the phone locks, and talks again after', async () => {
     const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' })
     vi.stubGlobal('document', doc)

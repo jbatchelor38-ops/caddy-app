@@ -129,6 +129,10 @@ export function warmNatural() {
   const files = Object.fromEntries(NATURAL_FILES.map((f) => [f.name, keptAs(f)])) as Extract<ToNatural, { do: 'load' }>['files']
   post({ do: 'load', cache: NATURAL_CACHE, files })
 }
+/** Still opening, with nothing to say yet: it can wait until the microphone is on. */
+export function putOffNatural() {
+  if (worker && !loaded && !job) quit('put off')
+}
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'hidden') {

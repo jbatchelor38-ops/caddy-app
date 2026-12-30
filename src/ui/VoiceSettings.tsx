@@ -64,6 +64,12 @@ export function VoiceSettings() {
           </div>
         </div>
         <label className="row-item">
+          <span className="stack"><span>Say the shot at my ball</span><span className="secondary small">Tap At My Ball to hear the distance, the club and where to aim. Only the distance in Tournament Mode.</span></span>
+          <span className="switch">
+            <input type="checkbox" checked={!prefs.quietAtBall} onChange={(e) => change({ quietAtBall: e.target.checked ? undefined : true }, false)} />
+          </span>
+        </label>
+        <label className="row-item">
           <span className="stack"><span>Keep the conversation going</span><span className="secondary small">Answers out loud, then listens for your next question.</span></span>
           <span className="switch">
             <input type="checkbox" checked={!prefs.oneAtATime} onChange={(e) => change({ oneAtATime: e.target.checked ? undefined : true }, false)} />

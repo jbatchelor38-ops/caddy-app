@@ -3,7 +3,7 @@ import { FIRST_NATURAL, isNaturalId } from '../domain/naturalVoices'
 import type { NaturalId } from '../domain/naturalVoices'
 import { sayable } from '../domain/sayable'
 import { chooseVoice, rankVoices } from '../domain/voices'
-import { closedOnIt, naturalBusy, pauseSound, primeNatural, sayNatural, stopNatural, warmNatural } from './natural/natural'
+import { closedOnIt, naturalBusy, pauseSound, primeNatural, putOffNatural, sayNatural, stopNatural, warmNatural } from './natural/natural'
 import { checkNatural, naturalState } from './natural/pack'
 import { voiceLog } from './voice/log'
 
@@ -28,6 +28,8 @@ export interface VoicePrefs {
   answers?: boolean
   /** Stop listening after each answer, instead of carrying on the conversation. */
   oneAtATime?: boolean
+  /** Don't say the shot when you tap At My Ball. */
+  quietAtBall?: boolean
 }
 
 /** A touch under 1 sounds calmer, like a caddy talking, not a phone reading. */
@@ -46,6 +48,7 @@ export function readVoicePrefs(): VoicePrefs {
       ...(v.tooMuch === true ? { tooMuch: true } : {}),
       ...(v.answers === true ? { answers: true } : {}),
       ...(v.oneAtATime === true ? { oneAtATime: true } : {}),
+      ...(v.quietAtBall === true ? { quietAtBall: true } : {}),
     }
   } catch {
     return { speed: 'normal' }
@@ -155,10 +158,12 @@ export function primeSpeech() {
   }
 }
 
-/** Gets the voice ready while you're talking. Not sooner: it's heavy, and would slow the microphone down. */
+/** Opens the natural voice ahead of time, when that's the one that talks. */
 export function warmSpeech() {
-  if (naturalChoice(readVoicePrefs())) warmNatural()
+  if (readVoicePrefs().natural !== 'off') warmNatural()
 }
+/** You're about to talk: opening the voice and the microphone at once is too much for a phone. */
+export const putOffWarming = () => putOffNatural()
 /** The speaker goes quiet before the microphone opens. */
 export const makeWayForMic = () => pauseSound()
 
