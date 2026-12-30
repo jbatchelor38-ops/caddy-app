@@ -1,3 +1,4 @@
+import { withPutter } from '../domain/bag'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { LIES } from '../domain/lie'
@@ -208,7 +209,8 @@ function HoleShots({ shots, change }: { shots: Shot[]; change: (fn: (d: AppData)
 /** What you can put right about one shot: its club, lie and kind, or delete it. */
 export function ShotFields({ s, n, title, change, onDelete }: { s: Shot; n: number; title: ReactNode; change: (fn: (d: AppData) => AppData) => void; onDelete: () => void }) {
   const { data } = useStore()
-  const club = data.bag.find((c) => c.id === s.clubId) ?? data.bag.find((c) => c.name === s.clubName)
+  const clubs = withPutter(data.bag)
+  const club = clubs.find((c) => c.id === s.clubId) ?? clubs.find((c) => c.name === s.clubName)
   return (
     <>
       <label className="row-item">
@@ -217,12 +219,12 @@ export function ShotFields({ s, n, title, change, onDelete }: { s: Shot; n: numb
           aria-label={`Club for shot ${n}`}
           value={club?.id ?? ''}
           onChange={(e) => {
-            const c = data.bag.find((x) => x.id === e.target.value)
+            const c = clubs.find((x) => x.id === e.target.value)
             if (c) change((d) => setShotClub(d, s.id, c, true))
           }}
         >
           {!club && <option value="" disabled>{s.clubName}</option>}
-          {data.bag.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </label>
       <label className="row-item">

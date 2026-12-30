@@ -1,3 +1,4 @@
+import { isPutter } from '../domain/bag'
 import type { ClubAdvice } from '../domain/bag'
 import { describeWind } from '../domain/playsLike'
 import { hazardLabel } from '../domain/strategy'
@@ -12,9 +13,10 @@ import { planSentence } from './format'
 
 /** "hit your 7 Iron", "lay up with your 5 Iron": words that finish "I'd ...". */
 export function playWords(a: ClubAdvice, lie?: BallLie, own?: string): string {
-  if (own) return `hit your ${own}`
+  if (own && isPutter({ name: own })) return 'putt it'
+  if (own) return `${a.kind === 'putt' ? 'chip it with' : 'hit'} your ${own}`
   const club = a.club ? `your ${a.club.name}` : ''
-  if (a.kind === 'putt' || !club) return a.kind === 'putt' ? 'putt it, or chip if there\u2019s fringe in the way' : a.label
+  if (a.kind === 'putt' || !club) return a.kind === 'putt' ? 'putt it, or chip if there\u2019s rough in the way' : a.label
   if (a.kind === 'pitch') return `${/^Splash/.test(a.label) ? 'splash it out' : /^Chip/.test(a.label) ? 'chip it' : 'pitch it'} with ${club}`
   if (a.kind === 'layup') return `${lie === 'recovery' ? 'punch out' : 'lay up'} with ${club}`
   return `hit ${club}`

@@ -1,3 +1,4 @@
+import { isPutter } from '../domain/bag'
 import { clubTip, statsForClub } from '../domain/learning'
 import { lieTip, stanceTip } from '../domain/lie'
 import { aimSide, makesNoDifference } from '../domain/playsLike'
@@ -80,10 +81,12 @@ export function shotCall({ data, view, course, round, caddy, target, hasFix, qua
       const why = [tip.aimYards && tip.reason ? tip.reason.replace(/^You miss/, 'you miss') : '', wAim ? 'the crosswind' : ''].filter(Boolean)
       tips.push(`${aim}${why.length ? ` (${why.join(', plus ')})` : ''}.`)
     }
-    if (picked && chosen && advice.club && advice.kind !== 'putt')
+    if (picked && chosen && isPutter(chosen)) tips.push(`Your pick, the ${chosen.name}: the safer play when the grass is short all the way to the green.`)
+    else if (picked && chosen && advice.kind === 'putt') tips.push(`A little chip with your ${chosen.name}. Land it on the green and let it roll.`)
+    else if (picked && chosen && advice.club)
       tips.push(`Your pick, the ${chosen.name}, carries ${d(chosen.carry)}. The caddy's call was the ${advice.club.name}.`)
     else if (lie === 'recovery' || (lie === 'greensideBunker' && advice.kind === 'pitch')) tips.push(`Use your ${advice.club?.name}.`)
-    else if (advice.kind === 'putt') tips.push("You're right by the green. Putt if it's smooth, chip if there's fringe in the way.")
+    else if (advice.kind === 'putt') tips.push("You're right by the green. The putter is the safer play when the grass is short. Chip it if there's rough in the way.")
     else if (advice.kind === 'pitch') tips.push(`A soft pitch with your ${advice.club?.name}.`)
     else if (steadier) tips.unshift(`Your ${steadier.club.name} over the ${steadier.instead.name}: ${steadier.why}`)
     else if (switched) tips.unshift(switched.why)

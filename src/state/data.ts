@@ -159,7 +159,7 @@ function cleanNine(n: Nine): Nine {
 }
 
 const FAIRWAYS = ['hit', 'left', 'right', 'short', 'long'] as const
-const GREENS = ['hit', 'short', 'long'] as const
+const GREENS = ['hit', 'short', 'long', 'noChance'] as const
 
 /**
  * One hole of a saved round: the values the stats use are checked and any

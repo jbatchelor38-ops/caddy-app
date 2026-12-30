@@ -1,4 +1,4 @@
-import type { GreenPoints, Hazard, HazardKind, LngLat } from './types'
+import type { BallLie, GreenPoints, Hazard, HazardKind, LngLat } from './types'
 import { bearingBetween, offset, trueMiddle, yardsBetween, METERS_PER_YARD } from '../geo/geo'
 import { alongAcross, HAZARD_NAMES } from './strategy'
 
@@ -26,12 +26,29 @@ export interface GreenRead {
   advice: string
 }
 
-/** On the putting surface, as near as the mapped depth can say: greens are often narrower than they are deep. */
-export function onGreen(green: GreenPoints, p: LngLat): boolean {
+/** Off the edge by no more than this is the fringe, as near as GPS can say. */
+export const FRINGE_YARDS = 5
+/** The putter is worth offering this far off the edge, when the grass is short. */
+export const PUTTER_YARDS = 15
+
+/** Yards off the edge of the green (0 or less is on it), as near as the mapped depth can say: greens are often narrower than they are deep. */
+export function offGreen(green: GreenPoints, p: LngLat): number | undefined {
   const middle = trueMiddle(green)
-  if (!middle) return false
+  if (!middle) return undefined
   const half = Math.min(...[green.front, green.back].map((e) => (e ? yardsBetween(middle, e) : 12)))
-  return yardsBetween(middle, p) <= Math.max(half, 8) + 2
+  return yardsBetween(middle, p) - Math.max(half, 8) - 2
+}
+
+/** On the putting surface. */
+export function onGreen(green: GreenPoints, p: LngLat): boolean {
+  const off = offGreen(green, p)
+  return off !== undefined && off <= 0
+}
+
+/** Close enough to putt, and nothing you've said about the lie rules it out. */
+export function canPutt(green: GreenPoints, p: LngLat, lie: BallLie | undefined, within = PUTTER_YARDS): boolean {
+  const off = offGreen(green, p)
+  return off !== undefined && off <= within && (lie === undefined || lie === 'fairway')
 }
 
 /** Keeps a dropped pin on or right by the green. */

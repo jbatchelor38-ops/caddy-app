@@ -1,3 +1,4 @@
+import { clubCode } from './learning'
 import type { Club } from './types'
 
 const DEFAULTS: [string, number][] = [
@@ -24,6 +25,18 @@ export function defaultBag(): Club[] {
   }))
 }
 
+export const isPutter = (c: Pick<Club, 'name'>): boolean => clubCode(c.name) === 'putter'
+
+/** Your putter. Few people list one in the bag, since it has no carry, but everybody has one. */
+export const putterOf = (bag: Club[]): Club => bag.find(isPutter) ?? { id: 'putter', name: 'Putter', carry: 0, enabled: true }
+
+/** The clubs to pick from for a shot by the green, the putter always among them. */
+export const withPutter = (clubs: Club[], bag: Club[] = clubs): Club[] => (clubs.some(isPutter) ? clubs : [...clubs, putterOf(bag)])
+
+/** The club a chip is taken to be until you say otherwise: your shortest one that isn't the putter. */
+export const chipClub = (bag: Club[]): Club | undefined =>
+  bag.filter((c) => c.enabled && c.carry > 0 && !isPutter(c)).sort((a, b) => a.carry - b.carry)[0]
+
 export interface ClubAdvice {
   /** What to show, e.g. "8 Iron", "8 Iron or 7 Iron", "Lay up: 3 Wood". */
   label: string
@@ -38,6 +51,8 @@ export interface AdviceOptions {
   onTee?: boolean
   /** Yards either side of a carry that still count as "between clubs". */
   betweenYards?: number
+  /** On the green or its fringe, however far the middle is. */
+  byGreen?: boolean
 }
 
 const PUTT_OR_CHIP_YARDS = 15
@@ -45,7 +60,7 @@ const PITCH_YARDS = 40
 
 /**
  * Club advice for a shot of `yards` carry.
- * - Inside 15 yd: putter or chip. Inside 40 yd (and short of the shortest
+ * - Inside 15 yd, or on the fringe: putter or chip. Inside 40 yd (and short of the shortest
  *   club): a pitch with the shortest wedge.
  * - In range: the club whose carry is closest, with the other neighbour
  *   offered when the shot sits between two clubs.
@@ -58,12 +73,12 @@ export function suggestClub(
   options: AdviceOptions = {},
 ): ClubAdvice | undefined {
   const between = options.betweenYards ?? 6
-  const clubs = bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => a.carry - b.carry)
+  const clubs = bag.filter((c) => c.enabled && c.carry > 0 && !isPutter(c)).sort((a, b) => a.carry - b.carry)
   if (clubs.length === 0) return undefined
   const shortest = clubs[0]
   const longest = clubs[clubs.length - 1]
 
-  if (yards <= PUTT_OR_CHIP_YARDS) return { label: 'Putter or chip', kind: 'putt' }
+  if (options.byGreen || yards <= PUTT_OR_CHIP_YARDS) return { label: 'Putter or chip', kind: 'putt' }
   if (yards <= PITCH_YARDS && yards < shortest.carry - between) {
     return { label: `Pitch: ${shortest.name}`, club: shortest, kind: 'pitch' }
   }

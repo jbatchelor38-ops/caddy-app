@@ -24,7 +24,7 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
   hint?: ScoreHint
 }) {
   const fw: [FairwayResult, string][] = [['left', 'Left'], ['hit', 'Fairway'], ['right', 'Right']]
-  const gr: [GreenResult, string, string][] = [['short', 'Short', 'Short of the green'], ['hit', 'GIR', 'Green in regulation'], ['long', 'Long', 'Long of the green']]
+  const gr: [GreenResult, string, string][] = [['short', 'Short', 'Short of the green'], ['hit', 'GIR', 'Green in regulation'], ['long', 'Long', 'Long of the green'], ['noChance', 'No Chance', 'No chance to hit the green in regulation']]
   const [more, setMore] = useState(false)
   const short = compact && !more
   const strokes = (
@@ -79,7 +79,7 @@ export function ScoreEntry({ hole, score, onChange, compact, extra, more: moreCo
       {!short && (
         <div className="field-block">
           <span className="label">Green in regulation</span>
-          <div className="segmented" role="group" aria-label="Green in regulation">
+          <div className="segmented green-answer" role="group" aria-label="Green in regulation">
             {gr.map(([g, name, spoken]) => (
               <button
                 key={g}

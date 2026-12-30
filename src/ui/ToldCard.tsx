@@ -39,7 +39,7 @@ function scoreWords(s: HoleScore): string {
     s.strokes !== undefined ? `a ${s.strokes}` : '',
     s.putts !== undefined ? `${s.putts} putt${s.putts === 1 ? '' : 's'}` : '',
     s.fairway ? (s.fairway === 'hit' ? 'fairway hit' : `missed the fairway ${s.fairway}`) : '',
-    s.green ? (s.green === 'hit' ? 'green in regulation' : `missed the green ${s.green}`) : '',
+    s.green ? (s.green === 'hit' ? 'green in regulation' : s.green === 'noChance' ? 'no chance at the green in regulation' : `missed the green ${s.green}`) : '',
     s.penalties ? `${s.penalties} penalt${s.penalties === 1 ? 'y' : 'ies'}` : '',
   ].filter(Boolean).join(', ')
 }

@@ -68,8 +68,8 @@ export function totals(holes: Hole[], scores: HoleScore[], from = 0, to = holes.
 }
 
 /**
- * On the green in (par - 2) strokes or fewer. Your own Short / GIR / Long
- * answer wins; otherwise it's worked out from strokes and putts.
+ * On the green in (par - 2) strokes or fewer. Your own Short / GIR / Long /
+ * No Chance answer wins; otherwise it's worked out from strokes and putts.
  */
 export function isGreenInRegulation(hole: Hole, s: HoleScore): boolean {
   if (s.green) return s.green === 'hit'
