@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { buildRecap } from '../domain/recap'
 import type { Recap } from '../domain/recap'
+import { logoUrl } from '../domain/logo'
 import { schemeFor } from '../domain/scheme'
 import type { Scheme } from '../domain/scheme'
 import { roundHoles } from '../domain/scoring'
@@ -98,12 +99,13 @@ function dot(ctx: CanvasRenderingContext2D, cx: number, cy: number, rad: number,
 }
 
 /** Draws the recap card: photo, score, a dot per hole, stats, best shot and the group. */
-async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string, { main, accent, deep }: Scheme): Promise<void> {
+async function drawRecap(canvas: HTMLCanvasElement, r: Recap, base: string, scheme: Scheme): Promise<void> {
   canvas.width = W
   canvas.height = H
+  const { main, accent, deep } = scheme
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  const [photo, icon] = await Promise.all([loadImage(`${base}tee-shot.webp`), loadImage(`${base}icon-192.png`)])
+  const [photo, icon] = await Promise.all([loadImage(`${base}tee-shot.webp`), loadImage(logoUrl(scheme))])
 
   // The color scheme's deep shade (green unless you changed it), with the sunset photo across the top.
   ctx.fillStyle = deep

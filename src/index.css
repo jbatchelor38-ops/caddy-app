@@ -1576,16 +1576,43 @@ button.pill { min-height: 44px; border-radius: 22px; padding: 5px 14px; }
 .trail-dot.on span { background: #ffd60a; }
 .trail-end { width: 14px; height: 14px; background: #1f7a45; }
 .replay-list { list-style: none; margin: 0; padding: 0; }
-.replay-list li + li { border-top: 0.5px solid var(--separator); }
+.replay-list > li + li { border-top: 0.5px solid var(--separator); }
 button.replay-shot { width: 100%; margin: 0; text-align: left; border: 0; gap: 12px; padding: 10px 16px; }
 .replay-shot .stack { flex: 1; gap: 1px; }
 .replay-shot.on { background: var(--gold-tint); }
 .replay-n { flex: none; min-width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; background: var(--fill); font-weight: 700; font-size: 0.8235rem; }
 .replay-shot.on .replay-n { background: #ffd60a; color: #000; }
-/* A shot, and what kind it was, side by side. */
-.replay-row { display: flex; align-items: center; }
-.replay-row > button { flex: 1; min-width: 0; }
-.replay-row > .replay-edit { flex: none; min-width: 56px; justify-content: center; margin-right: 8px; font-size: 0.8824rem; font-weight: 600; }
+/* The hole from the side. Clean, mishit and part swing keep their own colors in every scheme. */
+.hole-picture { height: 138px; overflow: hidden; }
+.hole-picture svg { display: block; }
+.hole-picture text { fill: var(--secondary); font-size: 0.7647rem; font-weight: 500; }
+.hp-grass { fill: #2f6b3f; }
+.hp-green { stroke: #7fd08f; stroke-width: 5; stroke-linecap: round; }
+.hp-pole { stroke: var(--label); stroke-width: 2; stroke-linecap: round; }
+.hp-flag { fill: #ff4b3e; }
+.hp-tee { fill: var(--fair); }
+.hp-gap { stroke: var(--secondary); stroke-width: 2; stroke-dasharray: 2 7; stroke-linecap: round; }
+.hp-shot, .shot-n, .shot-pill { --shot: var(--good-text); }
+.hp-shot.mishit, .shot-n.mishit, .shot-pill.mishit { --shot: var(--orange-text); }
+.hp-shot.part, .shot-n.part, .shot-pill.part { --shot: var(--mine-text); }
+.hp-shot { transition: opacity 0.2s; }
+.hp-shot.dim { opacity: 0.35; }
+.hp-arc { fill: none; stroke: var(--shot); stroke-width: 3.5; stroke-linecap: round; }
+.hp-lead { stroke: var(--shot); stroke-width: 1; opacity: 0.7; }
+.hp-ball { fill: #fff; stroke: rgba(0, 0, 0, 0.4); }
+.hp-n { fill: var(--shot); }
+.hole-picture .hp-num { fill: #0b1a10; font-size: 13px; font-weight: 700; }
+button.shot-line { width: 100%; margin: 0; border: 0; text-align: left; gap: 10px; padding: 8px 14px; min-height: 48px; justify-content: flex-start; }
+.shot-n { flex: none; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: var(--shot); color: #0b1a10; font-size: 0.7647rem; font-weight: 700; }
+.shot-club { font-weight: 600; }
+.shot-pill { flex: none; padding: 3px 9px; border-radius: 99px; background: color-mix(in srgb, var(--shot) 20%, transparent); color: var(--shot); font-size: 0.7647rem; font-weight: 600; }
+.shot-line .num { margin-left: auto; white-space: nowrap; }
+.shot-line svg { flex: none; transition: transform 0.2s; }
+.shot-line[aria-expanded='true'] svg { transform: rotate(90deg); }
+.shot-more { padding-bottom: 6px; }
+.shot-words { list-style: none; margin: 0; padding: 0 16px 8px 48px; font-size: 0.8235rem; line-height: 1.5; color: var(--secondary); }
+.shot-more-row { display: flex; gap: 10px; padding: 0 16px 10px 48px; }
+@media (prefers-reduced-motion: reduce) { .hp-shot, .shot-line svg { transition: none; } }
 .replay-fields { border-top: 0.5px solid var(--hairline); padding-bottom: 4px; }
 .replay-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 16px 10px; }
 .replay-sure > .small { flex: 1 1 12rem; }
@@ -1622,8 +1649,8 @@ ul.note-parts { list-style: none; margin: 0; padding: 0; }
 .told-sum { font-size: 1.0588rem; margin-top: 6px; }
 .told-sum::first-letter { text-transform: uppercase; }
 /* Talking over a card: what it hears takes the buttons' place at the bottom. */
-.ask-sheet:has(.told-card) .ask-box.listening { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 3; }
-.ask-sheet:has(.ask-box.listening) .told-card > .btn-row { position: static; }
+.ask-sheet:has(.told-card) :is(.ask-box.listening, .ask-box.talking) { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 3; }
+.ask-sheet:has(.ask-box.listening, .ask-box.talking) .told-card > .btn-row { position: static; }
 .ask-mic { flex: none; width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; color: var(--green-text); }
 .ask-mic.cancel { color: var(--secondary); }
 .ask-heard { flex: 1; min-width: 0; padding: 6px 0; line-height: 1.3; display: flex; flex-direction: column; gap: 2px; }
@@ -1641,6 +1668,7 @@ ul.note-parts { list-style: none; margin: 0; padding: 0; }
 .progress { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
 .progress i { display: block; height: 100%; border-radius: 3px; background: var(--green); }
 .voice-report { margin: 0; padding: 12px 16px; max-height: 260px; overflow: auto; font: 0.7059rem/1.5 ui-monospace, Menlo, monospace; white-space: pre; color: var(--secondary); }
+.ask-box.talking { box-shadow: 0 0 0 2px var(--green); }
 .ask-box.listening { box-shadow: 0 0 0 2px #ff3b30; }
 .ask-trouble { margin: 0; font-size: 0.9412rem; line-height: 1.35; }
 .caddy-says { margin: 0; color: var(--secondary); font-size: 0.9412rem; font-style: italic; }

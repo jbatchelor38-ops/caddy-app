@@ -15,6 +15,7 @@ import type { BallLie, Course, HazardKind } from '../domain/types'
 import { TOURNAMENT_ANSWER, TOURNAMENT_LINES, tournamentOn } from '../domain/tournament'
 import { answerLive, answerTournament, LIVE_QUESTIONS, sentences, TOURNAMENT_QUESTIONS } from './askLive'
 import type { LiveHole, LiveIntent } from './askLive'
+import { followUp } from './followUp'
 import { caddyContext, practiceInput } from './caddyContext'
 import type { CaddyContext } from './caddyContext'
 import type { AppData } from './data'
@@ -60,6 +61,9 @@ export type Intent =
   | { kind: 'routine' }
   | { kind: 'reset' }
   | { kind: 'games' }
+  /** The reasons behind the last answer, or the last answer again, both worked out afresh. */
+  | { kind: 'more'; of: Intent }
+  | { kind: 'again'; of: Intent }
   /** Asked for help, or not understood: `close` are the nearest questions I can answer. */
   | { kind: 'help'; asked?: boolean; close?: string[] }
 
@@ -71,6 +75,8 @@ export interface CaddyAnswer {
   follow?: string[]
   /** I couldn't place the question, so this asks back. */
   unsure?: boolean
+  /** What I took the question to be, so “what about the 6 iron?” can follow it. */
+  about?: Intent
 }
 
 /**
@@ -80,10 +86,10 @@ export interface CaddyAnswer {
  * or dates. It should be off until you turn it on, say what it sends, and
  * never carry an API key in the app itself.
  */
-export type CaddyBrain = (question: string, d: AppData, ctx?: CaddyContext, live?: LiveHole) => Promise<CaddyAnswer>
+export type CaddyBrain = (question: string, d: AppData, ctx?: CaddyContext, live?: LiveHole, /** What the last answer was about. */ before?: Intent) => Promise<CaddyAnswer>
 
 /** The built-in caddy: keyword matching over your own data. */
-export const localBrain: CaddyBrain = async (question, d, ctx, live) => askCaddy(question, d, ctx, live)
+export const localBrain: CaddyBrain = async (question, d, ctx, live, before) => askCaddy(question, d, ctx, live, before)
 
 const MODE_LABEL: Record<HoleMode, string> = { attack: 'Attack', steady: 'Steady', safe: 'Play safe' }
 const has = (s: string, words: string[]) => words.some((w) => new RegExp(`\\b${w}`).test(s))
@@ -270,9 +276,10 @@ function homeCourse(d: AppData): Course | undefined {
   return d.courses.slice().sort((a, b) => (plays.get(b.id) ?? 0) - (plays.get(a.id) ?? 0))[0]
 }
 
-export function askCaddy(question: string, d: AppData, ctx: CaddyContext | undefined = undefined, live?: LiveHole): CaddyAnswer {
+export function askCaddy(question: string, d: AppData, ctx: CaddyContext | undefined = undefined, live?: LiveHole, before?: Intent): CaddyAnswer {
   ctx ??= caddyContext(d)
-  return answer(parseQuestion(question, d), question, d, ctx, live)
+  const intent = followUp(question, d, live, before) ?? parseQuestion(question, d)
+  return { ...answer(intent, question, d, ctx, live), about: intent }
 }
 
 export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyContext, live?: LiveHole): CaddyAnswer {
@@ -281,6 +288,15 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
   const toUnits = (y: number) => (units === 'yards' ? Math.round(y) : Math.round(y * 0.9144))
   const fmt = (y: number) => `${toUnits(y)} ${u}`
   const reply = (text: string, lines?: string[], follow?: string[]): CaddyAnswer => ({ question, text, lines, follow })
+  // Worked out again, so it goes through the same limits and today's numbers.
+  if (intent.kind === 'more' || intent.kind === 'again') {
+    const a = answer(intent.of, question, d, ctx, live)
+    if (intent.kind === 'again' || a.unsure) return a
+    // The first reason has usually been said already, so it goes last.
+    const [said, ...rest] = a.lines ?? []
+    const [first, ...others] = said ? [...rest, said] : []
+    return first ? { ...a, text: first, lines: others.length ? others : undefined } : reply(`That\u2019s all I have on it. ${a.text}`, undefined, a.follow)
+  }
   // Nothing below may answer in Tournament Mode: distances and the score are all it gives.
   if (live?.tournament) return answerTournament(intent, live, fmt, reply)
   // Asked from a screen that doesn't follow the round: the same limits, with nothing to measure from.
@@ -324,6 +340,12 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
     case 'safest':
       if (live) return answerLive(intent, live, fmt, reply)
       return notInRound('The safe play depends on the hole.', suggestedQuestions(d).filter((x) => x.startsWith('How do I play')))
+    case 'withClub':
+      if (live) return answerLive(intent, live, fmt, reply, d.bag.find((c) => c.id === intent.clubId)?.name)
+      return intent.clubId ? answer({ kind: 'clubDistance', clubId: intent.clubId }, question, d, ctx) : notInRound('That depends on the shot.', ['My distances'])
+    case 'layUp':
+      if (live) return answerLive(intent, live, fmt, reply)
+      return notInRound('Where to lay up depends on the hole.', ['My distances'])
     case 'hazard':
       if (live) return answerLive(intent, live, fmt, reply)
       return notInRound('I measure the trouble from where you\u2019re standing.', suggestedQuestions(d).filter((x) => x.startsWith('How do I play')))

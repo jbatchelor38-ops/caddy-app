@@ -3,10 +3,12 @@ import type { Course, GreenPoints, Hazard, HazardKind, Hole, HoleScore, LngLat, 
 import { HAZARD_NAMES } from '../domain/strategy'
 import { displayDistance, greenMiddle, greenSpot, yardsBetween } from '../geo/geo'
 import { useOnline } from '../platform/network'
+import { primeSpeech } from '../platform/speech'
 import { createScreenAwake } from '../platform/wakeLock'
 import { newId, withCourse, withRound } from '../state/helpers'
 import { MAX_HAZARDS } from '../state/data'
 import { useLive } from '../state/live'
+import { BrandLine } from './BrandLine'
 import { BackupNudge, RestoreMapsCard } from './Backup'
 import { holeView, nineChoices } from '../state/round'
 import { prefetchHoleHeights, useCaddy } from '../state/useCaddy'
@@ -132,10 +134,7 @@ function StartRound({ onCourses }: { onCourses: (courseId?: string) => void }) {
     <div className="page photo-scope new-round">
       <header className="page-head">
         <div className="stack">
-          <span className="brand-line">
-            <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" width={26} height={26} />
-            Caddy
-          </span>
+          <BrandLine />
           <h1 className="large-title">New Round</h1>
           <span className="secondary">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
         </div>
@@ -329,7 +328,10 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     farAway: Boolean(farAway),
     ball: { lie: ball.lie, stance: ball.stance, error: fix ? fix.accuracy / 0.9144 : undefined, advised: advice?.club?.name, weather },
     pickClub: rules,
-    onTalk: () => setAsking(true),
+    onTalk: () => {
+      primeSpeech()
+      setAsking(true)
+    },
     lead: scoreChip,
   })
 

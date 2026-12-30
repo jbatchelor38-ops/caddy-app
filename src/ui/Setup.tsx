@@ -6,6 +6,7 @@ import { isIPhone } from '../platform/voiceNotes'
 import { gameSummary } from '../state/game'
 import { needsSetup } from '../state/setup'
 import { useStore } from '../state/store'
+import { BrandLine } from './BrandLine'
 import { AddCourse } from './AddCourse'
 import { Backup, quietNudge } from './Backup'
 import { displayYards, inUnits, unitShort } from './format'
@@ -77,7 +78,7 @@ export function Setup({ onDone, onCourse }: { onDone: () => void; onCourse: (id:
         <Backdrop photo="hole" />
         <main className="hello" ref={page} tabIndex={-1}>
           <div className="hello-words">
-            <span className="brand-line"><img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" width={26} height={26} />Caddy</span>
+            <BrandLine />
             <h1>Every Golfer Deserves a Caddy</h1>
             <p>Yardages, advice and a scorecard, from a caddy that gets to know your game.</p>
           </div>

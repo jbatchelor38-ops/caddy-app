@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
 import { shotName, whatHappened } from '../domain/caddyLog'
 import { adviceTaken, replayRound, shotConditions, shotResult } from '../domain/replay'
 import type { ReplayShot } from '../domain/replay'
 import { roundHoles, toParLabel } from '../domain/scoring'
 import type { Course, Round } from '../domain/types'
-import { deleteLiveShot, pendingShot, removeShot } from '../state/game'
+import { deleteLiveShot, pendingShot, removeShot, shotUse } from '../state/game'
 import { roundLog } from '../state/log'
 import { roundShots } from '../state/plan'
 import { useStore } from '../state/store'
 import { displayYards } from './format'
+import { HolePicture } from './HolePicture'
 import { ChevronLeft, ChevronRight } from './icons'
 import { MapView } from './MapView'
 import { scrollToTop, ShotFields } from './RoundEditor'
@@ -27,7 +27,9 @@ export function ReplayScreen({ round, course, live, onBack }: { round: Round; /*
   const [idx, setIdx] = useState(() => Math.max(0, live ? (holes[round.current]?.shots.length ? round.current : holes.findLastIndex((h) => h.shots.length)) : holes.findIndex((h) => h.shots.length)))
   const [picked, setPicked] = useState<string>()
   const [all, setAll] = useState(true)
-  const [editing, setEditing] = useState<string>()
+  /** The shot whose details are showing, and whether they're being changed. */
+  const [open, setOpen] = useState<string>()
+  const [editing, setEditing] = useState(false)
   const [sure, setSure] = useState(false)
   useEffect(() => { scrollToTop() }, [])
   const h = holes[idx]
@@ -83,44 +85,50 @@ export function ReplayScreen({ round, course, live, onBack }: { round: Round; /*
                 <h2 className="group-label">
                   Hole {x.index + 1} · Par {x.hole.par}{x.score.strokes && !(live && round.quiet) ? ` · Score ${x.score.strokes}` : ''}
                 </h2>
-                <ol className="group replay-list">
-                  {x.shots.map((s) => (
-                    <li key={s.shot.id}>
-                      <ShotRow
-                        s={s}
-                        fmt={fmt}
-                        onPick={() => {
-                          setIdx(x.index)
-                          setPicked(s.shot.id)
-                          setAll(false)
-                          scrollToTop()
-                        }}
-                        going={s.shot.id === waiting(x.index)}
-                        edit={(
-                          <button type="button" className="text-btn replay-edit" aria-expanded={editing === s.shot.id} aria-label={`${editing === s.shot.id ? 'Done editing' : 'Edit'} hole ${x.index + 1} shot ${s.n}`} onClick={() => { setSure(false); setEditing((id) => (id === s.shot.id ? undefined : s.shot.id)) }}>
-                            {editing === s.shot.id ? 'Done' : 'Edit'}
-                          </button>
-                        )}
-                      />
-                      {editing === s.shot.id && (
-                        <div className="replay-fields">
-                          <ShotFields s={s.shot} n={s.n} title={<span>Club</span>} change={update} onDelete={() => setSure(true)} />
-                          {sure && (
-                            <div className="replay-sure" role="alert">
-                              <span className="small">Delete this shot? This can&rsquo;t be undone.</span>
-                              <button className="btn-small" onClick={() => setSure(false)}>Keep It</button>
-                              <button className="text-btn shot-delete" onClick={() => { update((d) => (live ? deleteLiveShot(d, round, s.shot.id) : removeShot(d, s.shot.id))); setEditing(undefined); setSure(false) }}>Delete Shot</button>
+                <div className="group">
+                  <HolePicture h={x} open={x.shots.find((s) => s.shot.id === open)?.shot.id} fmt={fmt} />
+                  <ol className="replay-list">
+                    {x.shots.map((s) => (
+                      <li key={s.shot.id}>
+                        <ShotLine s={s} going={s.shot.id === waiting(x.index)} open={open === s.shot.id} onOpen={() => { setSure(false); setEditing(false); setOpen((id) => (id === s.shot.id ? undefined : s.shot.id)) }} fmt={fmt} />
+                        {open === s.shot.id && (
+                          <div className="shot-more">
+                            <ShotWords s={s} going={s.shot.id === waiting(x.index)} fmt={fmt} />
+                            <div className="shot-more-row">
+                              <button
+                                type="button"
+                                className="btn-small"
+                                onClick={() => {
+                                  setIdx(x.index)
+                                  setPicked(s.shot.id)
+                                  setAll(false)
+                                  scrollToTop()
+                                }}
+                              >Show on Map</button>
+                              <button type="button" className="btn-small" aria-expanded={editing} onClick={() => { setSure(false); setEditing((e) => !e) }}>{editing ? 'Done' : 'Edit Shot'}</button>
                             </div>
-                          )}
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ol>
+                            {editing && (
+                              <div className="replay-fields">
+                                <ShotFields s={s.shot} n={s.n} title={<span>Club</span>} change={update} onDelete={() => setSure(true)} />
+                                {sure && (
+                                  <div className="replay-sure" role="alert">
+                                    <span className="small">Delete this shot? This can&rsquo;t be undone.</span>
+                                    <button className="btn-small" onClick={() => setSure(false)}>Keep It</button>
+                                    <button className="text-btn shot-delete" onClick={() => { update((d) => (live ? deleteLiveShot(d, round, s.shot.id) : removeShot(d, s.shot.id))); setOpen(undefined); setEditing(false); setSure(false) }}>Delete Shot</button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
               </section>
             ))}
           </div>
-          <p className="footnote">Tap a shot to see it on the map, or Edit to fix its club, lie or kind. A mishit or part swing stays out of that club&rsquo;s distances.</p>
+          <p className="footnote">Tap a shot for its details, to see it on the map, or to fix it. Distances are to scale; how high a shot is drawn isn&rsquo;t measured. A mishit or part swing stays out of that club&rsquo;s distances.</p>
         </>
       )}
       {!all && <div className="two-col">
@@ -182,7 +190,40 @@ export function ReplayScreen({ round, course, live, onBack }: { round: Round; /*
   )
 }
 
-function ShotRow({ s, going, on, onPick, fmt, edit }: { s: ReplayShot; on?: boolean; onPick: () => void; /** Hit, and not walked to yet. */ going?: boolean; /** A way to change it. */ edit?: ReactNode; fmt: (y: number) => string }) {
+/** A shot in one short line. Its number and color match its arc in the picture. */
+function ShotLine({ s, going, open, onOpen, fmt }: { s: ReplayShot; /** Hit, and not walked to yet. */ going: boolean; open: boolean; onOpen: () => void; fmt: (y: number) => string }) {
+  const use = shotUse(s.shot)
+  const about = use === 'mishit' ? 'Mishit' : use === 'part' ? 'Part Swing' : ''
+  return (
+    <button type="button" className="row-item shot-line" aria-expanded={open} onClick={onOpen}>
+      <span className={`shot-n ${use}`} aria-hidden="true">{s.n}</span>
+      <span className="visually-hidden">Shot {s.n}: </span>
+      <span className="shot-club">{s.shot.clubName}</span>
+      {about && <span className={`shot-pill ${use}`}>{about}</span>}
+      {s.left !== undefined && s.left < 8 && <span className="shot-pill clean">On the Green</span>}
+      {s.yards === undefined && <span className="secondary small">{going ? 'On its way' : 'Finish not marked'}</span>}
+      <b className="num">{s.yards !== undefined ? fmt(s.yards) : ''}</b>
+      <ChevronRight size={16} />
+    </button>
+  )
+}
+
+/** Everything known about a shot, a line for each thing. */
+function ShotWords({ s, going, fmt }: { s: ReplayShot; going: boolean; fmt: (y: number) => string }) {
+  const result = going ? 'Tap At My Ball when you reach it' : shotResult(s, fmt)
+  const advice = adviceTaken(s.shot)
+  const lines = [
+    // The label beside the club already says it.
+    result === 'Mishit' || result === 'Part swing' ? '' : result,
+    s.left === undefined ? '' : s.left < 8 ? 'Finished by the middle of the green' : `Left ${fmt(s.left)} to the middle`,
+    advice && (advice.taken ? 'You hit the caddy\u2019s club' : `The caddy had ${advice.club}`),
+    shotConditions(s.shot, fmt).join(' \u00b7 '),
+    ...s.notes.map((e) => [whatHappened(e, fmt), e.note ? `\u201c${e.note}\u201d` : '', e.plan ? `Plan: ${e.plan}` : ''].filter(Boolean).join(' \u00b7 ')),
+  ].filter(Boolean)
+  return lines.length ? <ul className="shot-words">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul> : null
+}
+
+function ShotRow({ s, going, on, onPick, fmt }: { s: ReplayShot; on: boolean; onPick: () => void; /** Hit, and not walked to yet. */ going?: boolean; fmt: (y: number) => string }) {
   const result = going ? 'Tap At My Ball when you reach it' : shotResult(s, fmt)
   const advice = adviceTaken(s.shot)
   const about = shotConditions(s.shot, fmt)
@@ -192,8 +233,7 @@ function ShotRow({ s, going, on, onPick, fmt, edit }: { s: ReplayShot; on?: bool
   ]
   return (
     <>
-      <div className="replay-row">
-      <button className={on ? 'row-item replay-shot on' : 'row-item replay-shot'} aria-pressed={edit ? undefined : on} onClick={onPick}>
+      <button className={on ? 'row-item replay-shot on' : 'row-item replay-shot'} aria-pressed={on} onClick={onPick}>
         <span className="replay-n" aria-hidden="true">{s.n}</span>
         <span className="stack">
           <span><span className="visually-hidden">Shot {s.n}: </span>{s.shot.clubName}</span>
@@ -203,8 +243,6 @@ function ShotRow({ s, going, on, onPick, fmt, edit }: { s: ReplayShot; on?: bool
         </span>
         <b className="num">{s.yards !== undefined ? fmt(s.yards) : '\u2013'}</b>
       </button>
-      {edit}
-      </div>
       {s.notes.map((e) => (
         <p key={e.id} className="replay-note">
           {[whatHappened(e, fmt), e.note ? `\u201c${e.note}\u201d` : '', e.plan ? `Plan: ${e.plan}` : ''].filter(Boolean).join(' \u00b7 ')}

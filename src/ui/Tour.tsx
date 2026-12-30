@@ -39,7 +39,7 @@ const PAGES: Page[] = [
     id: 'talk',
     photo: 'card',
     title: 'Just Say It',
-    words: 'Tell your caddy your score the way you\u2019d tell a friend, or tap it in. The scorecard and your stats fill in as you go.',
+    words: 'Tell your caddy your score the way you\u2019d tell a friend, or ask what to hit and talk it through. Prefer tapping? That works too.',
     art: () => <TalkArt />,
   },
   {
