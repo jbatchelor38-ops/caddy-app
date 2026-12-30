@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atNextTee, quickAsk, quickPicks, quickTap } from '../domain/quickScore'
+import { atNextTee, blankHoles, quickAsk, quickPicks, quickTap } from '../domain/quickScore'
 import type { Hole, LngLat, Round } from '../domain/types'
 import { METERS_PER_YARD, offset } from '../geo/geo'
 import { groupWaiting } from '../state/log'
@@ -57,5 +57,16 @@ describe('waiting for the group', () => {
     expect(groupWaiting(round([4, null]), 1)).toBe(true)
     expect(groupWaiting(round([4, 5]), 1)).toBe(false)
     expect(groupWaiting(round([null, null]), 1)).toBe(false)
+  })
+})
+
+describe('holes with no score before you finish', () => {
+  const card = (...n: (number | 0)[]) => n.map((strokes) => (strokes ? { strokes } : {}))
+  it('finds the ones you played past, and a forgotten last hole or two', () => {
+    expect(blankHoles(card(4, 0, 5, 4, 0, 4, 4, 5, 0), 9)).toEqual([1, 4, 8])
+  })
+  it('leaves the holes you never played alone', () => {
+    expect(blankHoles(card(4, 5, 0, 4, 0, 0, 0, 0, 0), 9)).toEqual([2])
+    expect(blankHoles([], 9)).toEqual([])
   })
 })

@@ -1770,3 +1770,4 @@ ul.note-parts { list-style: none; margin: 0; padding: 0; }
 .quick-row button b { font-family: var(--rounded); font-size: 1.2941rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .quick-row button span { font-size: 0.6471rem; font-weight: 600; line-height: 1.1; color: var(--secondary); }
 .quick-row button:active { opacity: 0.6; }
+.blank-hole { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--separator); }

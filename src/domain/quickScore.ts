@@ -83,6 +83,19 @@ export function quickTap(hole: Hole, score: HoleScore, pick: QuickPick, hint?: S
   return tidyScore(next, hole, score)
 }
 
+/**
+ * Holes (from 0) you played past without a score. The holes after your last
+ * score count only when it's the last two: stopping after nine isn't forgetting.
+ */
+export function blankHoles(scores: HoleScore[], holes: number): number[] {
+  const done = (i: number) => scores[i]?.strokes !== undefined
+  let last = holes - 1
+  while (last >= 0 && !done(last)) last--
+  if (last < 0) return []
+  const end = holes - 1 - last <= 2 ? holes : last
+  return Array.from({ length: end }, (_, i) => i).filter((i) => !done(i))
+}
+
 /** How close to the next tee counts: on the box, or in the cart beside it once this hole is done. */
 const NEXT_TEE_YARDS = 20
 const NEXT_TEE_CART_YARDS = 45
