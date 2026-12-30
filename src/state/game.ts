@@ -303,6 +303,18 @@ export function removeShot(d: AppData, id: string): AppData {
   return { ...d, shots: d.shots.filter((s) => s.id !== id) }
 }
 
+/**
+ * Deletes a shot in the round being played. If it's the one you're walking
+ * to, the shot before it is waiting again, as if this one was never tapped;
+ * once that's too old to pick up, it keeps where it finished.
+ */
+export function deleteLiveShot(d: AppData, round: Round, id: string, now = Date.now()): AppData {
+  const shot = d.shots.find((s) => s.id === id)
+  if (!shot || shot.hole === undefined || pendingShot(d, round, shot.hole, now)?.id !== id) return removeShot(d, id)
+  const undone = undoShot(d, id)
+  return pendingShot(undone, round, shot.hole, now) ? undone : removeShot(d, id)
+}
+
 /** Shots with this bag club, newest first. */
 export function shotsForClub(d: AppData, club: Club): Shot[] {
   return d.shots.filter((s) => s.clubId === club.id || matchClub(s.clubName, [club])).sort((a, b) => b.at - a.at)

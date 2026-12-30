@@ -5,19 +5,18 @@ import { adviceTaken, replayRound, shotConditions, shotResult } from '../domain/
 import type { ReplayShot } from '../domain/replay'
 import { roundHoles, toParLabel } from '../domain/scoring'
 import type { Course, Round } from '../domain/types'
-import { setShotUse, SHOT_USES, shotUse } from '../state/game'
-import type { ShotUse } from '../state/game'
+import { deleteLiveShot, pendingShot, removeShot } from '../state/game'
 import { roundLog } from '../state/log'
 import { roundShots } from '../state/plan'
 import { useStore } from '../state/store'
 import { displayYards } from './format'
 import { ChevronLeft, ChevronRight } from './icons'
 import { MapView } from './MapView'
-import { scrollToTop } from './RoundEditor'
+import { scrollToTop, ShotFields } from './RoundEditor'
 import { SafeBoundary } from './SafeBoundary'
 
-/** Every shot you tracked in a finished round: all of them in one list, or a hole at a time on the map. */
-export function ReplayScreen({ round, course, onBack }: { round: Round; course: Course | undefined; onBack: () => void }) {
+/** Every shot you tracked in a round: all of them in one list, or a hole at a time on the map. */
+export function ReplayScreen({ round, course, live, onBack }: { round: Round; /** Still being played. */ live?: boolean; course: Course | undefined; onBack: () => void }) {
   const { data, update } = useStore()
   const units = data.settings.units
   const fmt = (y: number) => displayYards(y, units)
@@ -25,15 +24,20 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
     () => replayRound({ holes: roundHoles(round, course), scores: round.scores, shots: roundShots(data, round.id), log: roundLog(data, round.id) }),
     [data, round, course],
   )
-  const [idx, setIdx] = useState(() => Math.max(0, holes.findIndex((h) => h.shots.length)))
+  const [idx, setIdx] = useState(() => Math.max(0, live ? (holes[round.current]?.shots.length ? round.current : holes.findLastIndex((h) => h.shots.length)) : holes.findIndex((h) => h.shots.length)))
   const [picked, setPicked] = useState<string>()
   const [all, setAll] = useState(true)
+  const [editing, setEditing] = useState<string>()
+  const [sure, setSure] = useState(false)
   useEffect(() => { scrollToTop() }, [])
   const h = holes[idx]
   const trail = useMemo(
     () => h?.shots.map((s) => ({ id: s.shot.id, n: s.n, from: s.shot.from, to: s.shot.to, on: s.shot.id === picked })),
     [h, picked],
   )
+  // The last shot was deleted: nothing left to show here.
+  const none = !holes.some((x) => x.shots.length)
+  useEffect(() => { if (none) onBack() }, [none, onBack])
   if (!h) return null
   const go = (i: number) => {
     setIdx(i)
@@ -48,11 +52,15 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
     yards ? fmt(yards) : '',
   ].filter(Boolean).join(' \u00b7 ')
   const card = [
-    score.strokes ? `Score ${score.strokes} (${toParLabel(score.strokes, hole.par)})` : 'No score',
+    live && round.quiet ? '' : score.strokes ? `Score ${score.strokes} (${toParLabel(score.strokes, hole.par)})` : 'No score',
     score.putts !== undefined ? `${score.putts} ${score.putts === 1 ? 'putt' : 'putts'}` : '',
     score.penalties ? `${score.penalties} ${score.penalties === 1 ? 'penalty' : 'penalties'}` : '',
   ].filter(Boolean).join(' \u00b7 ')
   const played = holes.filter((x) => x.shots.length)
+  // While you play, the shot you'd want to fix is on the hole you just played.
+  if (live) played.reverse()
+  /** Hit, and not walked to yet. */
+  const waiting = (i: number) => (live ? pendingShot(data, round, i + 1)?.id : undefined)
   const toggle = (id: string) => setPicked((p) => (p === id ? undefined : id))
   return (
     <div className="page">
@@ -73,7 +81,7 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
             {played.map((x) => (
               <section key={x.index} aria-label={`Hole ${x.index + 1}`}>
                 <h2 className="group-label">
-                  Hole {x.index + 1} · Par {x.hole.par}{x.score.strokes ? ` · Score ${x.score.strokes}` : ''}
+                  Hole {x.index + 1} · Par {x.hole.par}{x.score.strokes && !(live && round.quiet) ? ` · Score ${x.score.strokes}` : ''}
                 </h2>
                 <ol className="group replay-list">
                   {x.shots.map((s) => (
@@ -87,19 +95,32 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
                           setAll(false)
                           scrollToTop()
                         }}
-                        kind={(
-                          <select aria-label={`What kind of shot ${s.n} was`} value={shotUse(s.shot)} onChange={(e) => update((d) => setShotUse(d, s.shot.id, e.target.value as ShotUse))}>
-                            {SHOT_USES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
-                          </select>
+                        going={s.shot.id === waiting(x.index)}
+                        edit={(
+                          <button type="button" className="text-btn replay-edit" aria-expanded={editing === s.shot.id} aria-label={`${editing === s.shot.id ? 'Done editing' : 'Edit'} hole ${x.index + 1} shot ${s.n}`} onClick={() => { setSure(false); setEditing((id) => (id === s.shot.id ? undefined : s.shot.id)) }}>
+                            {editing === s.shot.id ? 'Done' : 'Edit'}
+                          </button>
                         )}
                       />
+                      {editing === s.shot.id && (
+                        <div className="replay-fields">
+                          <ShotFields s={s.shot} n={s.n} title={<span>Club</span>} change={update} onDelete={() => setSure(true)} />
+                          {sure && (
+                            <div className="replay-sure" role="alert">
+                              <span className="small">Delete this shot? This can&rsquo;t be undone.</span>
+                              <button className="btn-small" onClick={() => setSure(false)}>Keep It</button>
+                              <button className="text-btn shot-delete" onClick={() => { update((d) => (live ? deleteLiveShot(d, round, s.shot.id) : removeShot(d, s.shot.id))); setEditing(undefined); setSure(false) }}>Delete Shot</button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ol>
               </section>
             ))}
           </div>
-          <p className="footnote">Tap a shot to see it on the map. A mishit or part swing stays out of that club&rsquo;s distances.</p>
+          <p className="footnote">Tap a shot to see it on the map, or Edit to fix its club, lie or kind. A mishit or part swing stays out of that club&rsquo;s distances.</p>
         </>
       )}
       {!all && <div className="two-col">
@@ -138,7 +159,7 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
               {h.shots.map((s) => (
                 <li key={s.shot.id}>
                   {s.gapBefore && <p className="replay-gap">A shot before this one wasn&rsquo;t tracked.</p>}
-                  <ShotRow s={s} on={s.shot.id === picked} onPick={() => toggle(s.shot.id)} fmt={fmt} />
+                  <ShotRow s={s} going={s.shot.id === waiting(idx)} on={s.shot.id === picked} onPick={() => toggle(s.shot.id)} fmt={fmt} />
                 </li>
               ))}
             </ol>
@@ -161,8 +182,8 @@ export function ReplayScreen({ round, course, onBack }: { round: Round; course: 
   )
 }
 
-function ShotRow({ s, on, onPick, fmt, kind }: { s: ReplayShot; on?: boolean; onPick: () => void; /** A way to change what kind of shot it was. */ kind?: ReactNode; fmt: (y: number) => string }) {
-  const result = shotResult(kind ? { ...s, shot: { ...s.shot, excluded: undefined, partial: undefined } } : s, fmt)
+function ShotRow({ s, going, on, onPick, fmt, edit }: { s: ReplayShot; on?: boolean; onPick: () => void; /** Hit, and not walked to yet. */ going?: boolean; /** A way to change it. */ edit?: ReactNode; fmt: (y: number) => string }) {
+  const result = going ? 'Tap At My Ball when you reach it' : shotResult(s, fmt)
   const advice = adviceTaken(s.shot)
   const about = shotConditions(s.shot, fmt)
   const more = [
@@ -172,7 +193,7 @@ function ShotRow({ s, on, onPick, fmt, kind }: { s: ReplayShot; on?: boolean; on
   return (
     <>
       <div className="replay-row">
-      <button className={on ? 'row-item replay-shot on' : 'row-item replay-shot'} aria-pressed={kind ? undefined : on} onClick={onPick}>
+      <button className={on ? 'row-item replay-shot on' : 'row-item replay-shot'} aria-pressed={edit ? undefined : on} onClick={onPick}>
         <span className="replay-n" aria-hidden="true">{s.n}</span>
         <span className="stack">
           <span><span className="visually-hidden">Shot {s.n}: </span>{s.shot.clubName}</span>
@@ -182,7 +203,7 @@ function ShotRow({ s, on, onPick, fmt, kind }: { s: ReplayShot; on?: boolean; on
         </span>
         <b className="num">{s.yards !== undefined ? fmt(s.yards) : '\u2013'}</b>
       </button>
-      {kind}
+      {edit}
       </div>
       {s.notes.map((e) => (
         <p key={e.id} className="replay-note">
