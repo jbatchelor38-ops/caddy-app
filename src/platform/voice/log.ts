@@ -1,10 +1,11 @@
 /**
  * What the microphone did and when, for finding out why it stopped. Only
- * events: never the words, never the sound. Kept on this phone, the last 200,
+ * events: never the words, never the sound. Kept on this phone, the last 600
+ * (about a round's worth),
  * and it goes nowhere unless you copy it yourself.
  */
 export type VoiceEvent =
-  | 'asked' | 'mic-open' | 'capturing' | 'mic-closed' | 'mic-error' | 'mic-muted' | 'mic-unmuted' | 'mic-ended'
+  | 'asked' | 'mic-granted' | 'mic-again' | 'mic-open' | 'capturing' | 'mic-closed' | 'mic-error' | 'mic-muted' | 'mic-unmuted' | 'mic-ended'
   | 'context' | 'no-samples' | 'hidden'
   | 'engine-load' | 'engine-ready' | 'engine-error' | 'engine-unload' | 'others-left-out'
   | 'task-start' | 'first-words' | 'task-end'
@@ -13,7 +14,7 @@ export type VoiceEvent =
 export interface VoiceLine { at: number; what: VoiceEvent; detail?: string }
 
 const KEY = 'caddy-voice-log'
-const MAX = 200
+const MAX = 600
 let lines: VoiceLine[] | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 
