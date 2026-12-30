@@ -100,6 +100,25 @@ export function blankHoles(scores: HoleScore[], holes: number): number[] {
 const NEXT_TEE_YARDS = 20
 const NEXT_TEE_CART_YARDS = 45
 
+/** Right on the box, since this can point anywhere in the round. */
+const OTHER_TEE_YARDS = 15
+
+/**
+ * You're standing on the tee of another hole of the round (from 0): the
+ * app was left behind, or you started on a different hole. The nearest one
+ * without a score, and never when this hole's own tee is just as close.
+ */
+export function otherTee(player: LngLat | undefined, holes: Hole[], idx: number, scores: HoleScore[]): number | undefined {
+  if (!player) return undefined
+  const away = (i: number) => (holes[i]?.tee ? yardsBetween(player, holes[i].tee!) : Infinity)
+  let best: number | undefined
+  holes.forEach((_h, i) => {
+    if (i === idx || scores[i]?.strokes !== undefined || away(i) > OTHER_TEE_YARDS) return
+    if (best === undefined || away(i) < away(best)) best = i
+  })
+  return best !== undefined && away(idx) > away(best) + 15 ? best : undefined
+}
+
 /** You look to be standing on the next tee, and this hole is behind you. `done`: nothing is left to play here. */
 export function atNextTee(player: LngLat | undefined, hole: Hole, next: Hole | undefined, done = false): boolean {
   if (!player || !next?.tee) return false
