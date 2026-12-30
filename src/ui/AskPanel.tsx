@@ -194,7 +194,7 @@ export function AskPanel({ id, ctx, live, onTell, onNote, talker, asker, ender, 
     asked.current = true
     // Keep the last few: it's a quick look-up, not a saved conversation.
     setChat((c) => [...c, { ...a, own, id: nextId++ }].slice(-5))
-    if (t) say(inStyle(persona, a.unsure ? 'unsure' : 'answer', sayShort(a, a.about?.kind === 'more'), a.question), missed ? 'missed' : 'answered')
+    if (t) say(inStyle(persona, a.unsure ? 'unsure' : 'answer', sayShort(a, { whole: a.about?.kind === 'more', brief: data.settings.brief }), a.question), missed ? 'missed' : 'answered')
     else aloud(out(a))
   }
   // "Just the Club" keeps the reasons on the screen, a tap away.

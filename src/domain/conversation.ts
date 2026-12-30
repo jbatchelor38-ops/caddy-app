@@ -29,12 +29,12 @@ const LIST_LINES = 3
 
 /**
  * How much of an answer is said in a conversation: the answer and the first
- * reason. The screen has it all, and "tell me more" reads the rest.
+ * reason, or just the answer with `brief` on. The screen has it all, and "tell me more" reads the rest.
  */
-export function sayShort(a: { text: string; lines?: string[]; follow?: string[]; unsure?: boolean }, whole = false): string {
+export function sayShort(a: { text: string; lines?: string[]; follow?: string[]; unsure?: boolean }, { whole = false, brief = false } = {}): string {
   const lines = a.lines ?? []
   if (a.unsure) return /Did you mean one of these\?$/.test(a.text) && a.follow?.[0] ? a.text.replace(/one of these\?$/, `\u201c${a.follow[0]}\u201d`) : a.text
   if (whole) return [a.text, ...lines].join(' ')
   if (a.text.endsWith(':')) return [a.text, ...lines.slice(0, LIST_LINES), ...(lines.length > LIST_LINES ? ['The rest is on the screen.'] : [])].join(' ')
-  return [a.text, ...lines.slice(0, 1)].join(' ')
+  return [a.text, ...lines.slice(0, brief ? 0 : 1)].join(' ')
 }

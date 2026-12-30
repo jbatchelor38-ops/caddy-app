@@ -186,7 +186,8 @@ describe('whose turn it is', () => {
   it('reads out the answer and one reason, and more when asked', () => {
     const a = { text: '7 Iron.', lines: ['One.', 'Two.'] }
     expect(sayShort(a)).toBe('7 Iron. One.')
-    expect(sayShort(a, true)).toBe('7 Iron. One. Two.')
+    expect(sayShort(a, { brief: true })).toBe('7 Iron.')
+    expect(sayShort(a, { whole: true })).toBe('7 Iron. One. Two.')
     expect(sayShort({ text: 'Your carries:', lines: ['A.', 'B.', 'C.', 'D.'] })).toBe('Your carries: A. B. C. The rest is on the screen.')
     expect(sayShort({ text: 'I\u2019m not sure. Did you mean one of these?', unsure: true, follow: ['My distances'] })).toBe('I\u2019m not sure. Did you mean \u201cMy distances\u201d')
   })
