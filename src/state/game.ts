@@ -3,6 +3,7 @@ import type { ClubStats } from '../domain/learning'
 import { atTee } from '../domain/tee'
 import type { Weather } from '../domain/playsLike'
 import type { BallLie, Club, Hole, LngLat, Round, Shot, Stance } from '../domain/types'
+import { yardsBetween } from '../geo/geo'
 import type { AppData } from './data'
 import { countedHistory, everyHole, pastPutts } from './imported'
 import { newId } from './helpers'
@@ -373,6 +374,55 @@ export function atMyBall(
   if (press.aimYards !== undefined) next.aimYards = Math.round(press.aimYards)
   if (press.playsLike !== undefined) next.playsLike = press.playsLike
   return { data: { ...data, shots: [...data.shots, next] }, started: next.id, finished }
+}
+
+/** A drive farther than your longest club plus this was more than one shot. */
+const LONGEST_EXTRA_YARDS = 60
+/** Closer than this to the tee, the ball you're at is the tee shot itself. */
+const MISSED_MIN_YARDS = 30
+
+/**
+ * The first shot tracked on this hole started down the fairway, so the tee
+ * shot was never tracked. Both its ends are known all the same: the mapped
+ * tee, and the ball you tapped at. The club is only a guess for you to check:
+ * what you hit from this tee last time, or else what fits.
+ */
+export function missedTeeShot(d: AppData, round: Round, hole: number, view: Pick<Hole, 'tee' | 'green' | 'par'>): { to: LngLat; yards: number; club: Club } | undefined {
+  const here = d.shots.filter((s) => s.roundId === round.id && s.source === 'app' && s.hole === hole)
+  const [first] = here
+  const { tee } = view
+  if (here.length !== 1 || !tee || atTee(view, tappedAt(first))) return undefined
+  const yards = yardsBetween(tee, first.from)
+  const bag = d.bag.filter((c) => c.enabled && c.carry > 0).sort((a, b) => b.carry - a.carry)
+  if (!bag.length || yards < MISSED_MIN_YARDS || yards > Math.min(MAX_UNMARKED_YARDS, bag[0].carry + LONGEST_EXTRA_YARDS)) return undefined
+  const before = d.shots
+    .filter((s) => s.source === 'app' && s.roundId !== round.id && yardsBetween(s.from, tee) < SAME_SPOT_YARDS)
+    .sort((a, b) => b.at - a.at)
+    .map((s) => bag.find((c) => c.id === s.clubId))
+    .find(Boolean)
+  const nearest = [...bag].sort((a, b) => Math.abs(a.carry - yards) - Math.abs(b.carry - yards))[0]
+  return { to: first.from, yards, club: before ?? (view.par > 3 ? bag[0] : nearest) }
+}
+
+/** Adds the tee shot you didn't track, just before the one you did. */
+export function addTeeShot(d: AppData, round: Round, hole: number, view: Pick<Hole, 'tee' | 'green' | 'par'>, club: Club, id = newId('shot')): { data: AppData; id?: string } {
+  const missed = missedTeeShot(d, round, hole, view)
+  if (!missed || !view.tee) return { data: d }
+  const first = d.shots.find((s) => s.roundId === round.id && s.source === 'app' && s.hole === hole)!
+  const shot: Shot = {
+    id,
+    source: 'app',
+    at: first.at - 1000,
+    roundId: round.id,
+    hole,
+    clubName: club.name,
+    clubId: club.id,
+    from: view.tee,
+    to: missed.to,
+    lie: 'tee',
+    ...(first.fromError !== undefined ? { toError: first.fromError } : {}),
+  }
+  return { data: { ...d, shots: [...d.shots, shot] }, id: shot.id }
 }
 
 /** Takes back an "At My Ball" tap: the new shot goes, and the last one is waiting again. */
