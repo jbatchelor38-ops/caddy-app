@@ -1208,6 +1208,10 @@ a.btn-filled, a.btn-tinted { text-decoration: none; }
 }
 .track-pill .club-pick { min-height: 44px; }
 .track-pill .text-btn { min-height: 36px; font-size: 0.8235rem; }
+.track-pill .btn-small { min-height: 44px; white-space: nowrap; flex-shrink: 0; }
+.track-pill .putt-instead { background: var(--green-tint); color: var(--green-text); border-radius: 10px; }
+/* Long club names and large text move the buttons to a second line. */
+.track-pill.wraps { flex-wrap: wrap; }
 .track-pill.last { padding: 0 6px 0 0; }
 .track-pill.last .pending-shot { background: none; }
 

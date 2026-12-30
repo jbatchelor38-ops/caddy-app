@@ -1,3 +1,4 @@
+import { chipClub, isPutter, putterOf, withPutter } from '../domain/bag'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Club, Hole, LngLat, Round } from '../domain/types'
@@ -5,7 +6,7 @@ import { displayDistance, yardsBetween } from '../geo/geo'
 import { tap } from '../platform/haptics'
 import { addTeeShot, atMyBall, firstOnHole as noShotYet, lastFinished, missedTeeShot, pendingShot, realAim, removeShot, setShotClub, shotStart, tappedAt, TRACK_MIN_YARDS, undoBallPress } from '../state/game'
 import type { BallPress, BallSpot } from '../state/game'
-import { onGreen } from '../domain/green'
+import { canPutt, onGreen } from '../domain/green'
 import { caddyName, yourCaddy } from '../domain/persona'
 import { useNextShot } from '../state/nextShot'
 import { useStore } from '../state/store'
@@ -61,15 +62,16 @@ export function useShotTracker(props: {
   const stillHere = Boolean(pending && player && yardsBetween(tappedAt(pending), player) < 5)
   const firstOnHole = noShotYet(data, round, hole)
   const myPress = press && press.hole === hole && press.roundId === round.id ? press : undefined
-  const clubs = data.bag.filter((c) => c.enabled)
+  const bagClubs = data.bag.filter((c) => c.enabled)
+  // Near the green the putter is always there to pick, in the bag or not.
+  const clubs = short || pending?.partial ? withPutter(bagClubs, data.bag) : bagClubs
   const u = unitShort(units)
 
   // Nothing left to track on the green: just the caddy.
   const showBall = !props.farAway && !(onIt && !pending)
   const label = onIt ? 'On the Green' : props.onTee && firstOnHole ? 'Tee Off' : 'At My Ball'
   // By the green the caddy may say "putter or chip" and name no club: a chip, until you change it.
-  const chipClub = short && !props.pickClub ? clubs.filter((c) => c.carry > 0).sort((a, b) => a.carry - b.carry)[0] : undefined
-  const inHand = props.club ?? chipClub
+  const inHand = props.club ?? (short && !props.pickClub ? chipClub(data.bag) : undefined)
 
   const onPress = useNextShot(round, hole, props.view, (mine: Club | undefined) => {
     const club = mine ?? inHand
@@ -113,12 +115,19 @@ export function useShotTracker(props: {
     </select>
   )
 
+  // From the fringe it's often the putter: one tap, not a trip through the menu.
+  const putter = putterOf(data.bag)
+  const puttInstead = pending && !isPutter({ name: pending.clubName }) && canPutt(props.view.green, pending.from, pending.lie) && (
+    <button className="btn-small putt-instead" onClick={() => { tap(); update((d) => setShotClub(d, pending.id, putter, Boolean(target))) }}>Use Putter</button>
+  )
+
   let status: ReactNode = null
   if (pending) {
     status = (
-      <div className="track-pill glass" aria-live="polite">
+      <div className={puttInstead ? 'track-pill glass wraps' : 'track-pill glass'} aria-live="polite">
         <span>{stillHere ? 'Hitting' : 'Tracking'}</span>
         {clubPicker}
+        {puttInstead}
         {!stillHere && player && gpsOk ? <span className="secondary">{displayDistance(pending.from, player, units)} {u}</span> : null}
         {myPress?.started === pending.id && <button className="text-btn strong" onClick={undo}>Undo</button>}
       </div>

@@ -1,3 +1,4 @@
+import { canPutt, FRINGE_YARDS, onGreen } from '../domain/green'
 import { atTee } from '../domain/tee'
 import { suggestClub } from '../domain/bag'
 import type { ClubAdvice } from '../domain/bag'
@@ -130,9 +131,11 @@ export function caddyAdvice(
     if (pl.wind === undefined && pl.elevation === undefined && pl.temperature === undefined) pl = undefined
   }
   const pickYards = pl ? pl.playsLike : yards
+  // On the fringe of a deep green the middle can be a pitch away, but the putter is still a real choice.
+  const byGreen = Boolean(player && !onTee && canPutt(view.hole.green, player, lie, FRINGE_YARDS) && (!target || onGreen(view.hole.green, target)))
   let advice =
     allowed('clubPick', rules) && quality === 'good' && !farAway && pickYards !== undefined
-      ? (lieAdvice(d.bag, lie, yards!) ?? suggestClub(bag, pickYards / factor, { onTee: onTee && !target }))
+      ? (lieAdvice(d.bag, lie, yards!) ?? suggestClub(bag, pickYards / factor, { onTee: onTee && !target, byGreen }))
       : undefined
 
   // A drive or lay-up only has to go down the hole: take the club you can count on.
