@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { PastRound } from '../domain/types'
 import { parsAreReal } from '../state/courseLibrary'
 import type { AppData } from '../state/data'
-import { asRound, keptTwice, pastPutts, setSeparate } from '../state/imported'
+import { asRound, keptTwice, pastPutts, setSeparate, sourceName, totalOnly } from '../state/imported'
 import { pastToPar } from '../state/stats'
 import { useStore } from '../state/store'
 import { Card } from './CardGrid'
@@ -12,7 +12,7 @@ import { LearnMore } from './LearnMore'
 import { DetailsEditor, StrokesCard } from './RoundDetails'
 import { UndoCard } from './UndoCard'
 
-/** The hole-by-hole card for a round imported from 18Birdies. */
+/** The hole-by-hole card for a round imported from a file. */
 export function PastRoundCard({ past, onBack }: { past: PastRound; onBack: () => void }) {
   const { data, update } = useStore()
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -43,7 +43,7 @@ export function PastRoundCard({ past, onBack }: { past: PastRound; onBack: () =>
           </div>
           <div className="stack end">
             <span className="to-par">{over !== undefined ? signedPar(over) : past.strokes}</span>
-            <span className="secondary small">{played < n ? `${played} of ${n} holes` : `${n} holes`}</span>
+            <span className="secondary small">{totalOnly(past) ? `${n} holes, total only` : played < n ? `${played} of ${n} holes` : `${n} holes`}</span>
           </div>
         </div>
       </header>
@@ -57,7 +57,7 @@ export function PastRoundCard({ past, onBack }: { past: PastRound; onBack: () =>
         </div>
       )}
 
-      {round && parsAreReal(round, course) ? <Card round={round} course={course} putts={false} /> : <StrokesCard past={past} />}
+      {round && parsAreReal(round, course) ? <Card round={round} course={course} putts={false} /> : totalOnly(past) ? null : <StrokesCard past={past} />}
 
       <div className="group stats four">
         <div><span>Total</span><b>{past.strokes || '–'}</b></div>
@@ -66,7 +66,7 @@ export function PastRoundCard({ past, onBack }: { past: PastRound; onBack: () =>
         <div><span>Greens</span><b>{frac(past.greens)}</b></div>
       </div>
 
-      {(n === 9 || n === 18) && (
+      {(n === 9 || n === 18) && !totalOnly(past) && (
         <div className="group">
           <button className="row-item link" onClick={() => setEditing(true)}>
             <span className="stack">
@@ -79,11 +79,18 @@ export function PastRoundCard({ past, onBack }: { past: PastRound; onBack: () =>
           </button>
         </div>
       )}
-      <LearnMore short="Imported from 18Birdies, with the strokes on each hole. Putts, fairways and greens are round totals.">
-        18Birdies&rsquo; file doesn&rsquo;t say which nines or tees you played. Once you add them, the round has pars,
-        counts in your hole averages, and is scored for your handicap with the ratings on the course page.
-        {past.handicap !== undefined ? ` 18Birdies scored this round ${past.handicap.toFixed(1)} for your handicap.` : ''}
-      </LearnMore>
+      {totalOnly(past) ? (
+        <p className="footnote">
+          Imported from your file, which had the total but no score for each hole. It counts in your scoring average
+          {past.handicap !== undefined ? `, and toward your handicap at the ${past.handicap.toFixed(1)} your file gives it` : ', but not in your handicap'}.
+        </p>
+      ) : (
+        <LearnMore short={`Imported from ${sourceName(past)}, with the strokes on each hole. Putts, fairways and greens are round totals.`}>
+          The nines and tees you played weren&rsquo;t read from the file. Once you add them, the round has pars,
+          counts in your hole averages, and is scored for your handicap with the ratings on the course page.
+          {past.handicap !== undefined ? ` ${past.source === 'file' ? 'Your file' : '18Birdies'} scored this round ${past.handicap.toFixed(1)} for your handicap.` : ''}
+        </LearnMore>
+      )}
 
       <div className="group spaced">
         {past.separate && (
@@ -91,7 +98,7 @@ export function PastRoundCard({ past, onBack }: { past: PastRound; onBack: () =>
         )}
         {confirmDelete ? (
           <div className="confirm">
-            <p>Delete this imported round for good? Importing the same 18Birdies file again brings it back{past.details ? ', without the details you added' : ''}.</p>
+            <p>Delete this imported round for good? Importing the same file again brings it back{past.details ? ', without the details you added' : ''}.</p>
             <div className="btn-row">
               <button
                 className="btn-destructive"

@@ -89,10 +89,9 @@ describe('first-time setup', () => {
     expect(needsSetup({ ...fresh(), settings: { ...fresh().settings, setupDone: true } })).toBe(false)
     expect(needsSetup({ ...fresh(), settings: { ...fresh().settings, lastBackupAt: 1 } })).toBe(false)
   })
-  it('never offers to rescale clubs someone has set, but isn\u2019t cut off by saving them', () => {
+  it('never offers to rescale clubs someone has set', () => {
     const own = { ...fresh(), bag: defaultBag().map((c, i) => (i ? c : { ...c, carry: 241 })) }
     expect(needsSetup(own)).toBe(false)
-    expect(needsSetup(own, true)).toBe(true)
   })
   it('sizes the bag from a 7 iron', () => {
     const usual = defaultBag()

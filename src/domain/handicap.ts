@@ -1,4 +1,4 @@
-import type { Course, Hole, HoleScore, Round, TeeRating } from './types'
+import type { Course, Hole, HoleScore, PastRound, Round, TeeRating } from './types'
 
 /**
  * A Handicap Index worked out the way the World Handicap System does it
@@ -148,7 +148,7 @@ export interface ScoreRecord {
   differential?: number
   /** Or the round itself, worked out here with the index it was played on. */
   round?: { holes: Hole[]; scores: HoleScore[]; rating: TeeRating & { par: number }; nines?: ((TeeRating & { par: number }) | undefined)[] }
-  source: 'app' | '18birdies'
+  source: 'app' | PastRound['source']
   label: string
 }
 
@@ -156,7 +156,7 @@ export interface ScoreLine {
   id: string
   at: number
   label: string
-  source: 'app' | '18birdies'
+  source: 'app' | PastRound['source']
   /** 9 for a nine with the expected other nine added; 18 for 18 holes or two nines paired. */
   holes: 9 | 18
   /** Adjusted gross score, where the holes are known. */

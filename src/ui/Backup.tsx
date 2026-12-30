@@ -208,6 +208,10 @@ const showIt = (el: HTMLElement | null) => {
 
 const mappedAnywhere = (d: AppData) => d.courses.some((c) => mappedHoleCount(c) > 0)
 
+/** Set by the welcome: someone who has just set the app up gets to their first round before the reminder. */
+let quiet = false
+export const quietNudge = () => { quiet = true }
+
 /** A reminder card shown when the user's maps or clubs have no recent backup. */
 export function BackupNudge() {
   const { data } = useStore()
@@ -215,7 +219,7 @@ export function BackupNudge() {
   const [hidden, setHidden] = useState(false)
   const nudge = backupNudge(data)
   if (msg) return <p className="footnote">{msg}</p>
-  if (!nudge || hidden) return null
+  if (!nudge || hidden || quiet) return null
   return (
     <div className="card nudge">
       <p>

@@ -5,11 +5,20 @@ import { nineChoices } from './round'
 import type { NineChoice } from './round'
 
 /**
- * Rounds imported from 18Birdies: which ones are the same round as one kept
+ * Rounds imported from 18Birdies or another file: which ones are the same round as one kept
  * in the app, and the course, nines and tees you add to them. The strokes
  * and totals from the file are never changed, and what nobody entered
  * (putts on a hole, say) stays blank.
  */
+
+/** A round that came as a total, with no holes. */
+export const totalOnly = (h: PastRound): boolean => h.source === 'file' && h.strokes > 0 && h.holeStrokes.every((x) => x === null)
+
+/** The score is for the whole round: every hole entered, or a total for it all. */
+export const everyHole = (h: PastRound): boolean => totalOnly(h) || h.holeStrokes.every((x) => x)
+
+/** Where an imported round came from, in words. */
+export const sourceName = (h: Pick<PastRound, 'source'>) => (h.source === '18birdies' ? '18Birdies' : 'your file')
 
 const dayKey = (t: number) => new Date(t).toDateString()
 
@@ -103,7 +112,7 @@ export function usualLayout(course: Course, past: PastRound): number[] | undefin
 
 /** Par for the round by 18Birdies' own numbers, when every hole was scored. */
 export function theirPar(past: PastRound): number | undefined {
-  return past.toPar !== undefined && past.holeStrokes.every((h) => h) ? past.strokes - past.toPar : undefined
+  return past.toPar !== undefined && everyHole(past) ? past.strokes - past.toPar : undefined
 }
 
 export type DetailsDraft = Partial<Pick<PastDetails, 'courseId' | 'nineOrder' | 'tee' | 'putts'>>
@@ -152,7 +161,7 @@ export function sameTeesToo(d: AppData, courseId: string): PastRound[] {
   const course = d.courses.find((c) => c.id === courseId)
   if (!course) return []
   const key = courseKey(course.name)
-  return d.history.filter((h) => !h.details && courseKey(h.courseName) === key && usualLayout(course, h))
+  return d.history.filter((h) => !h.details && !totalOnly(h) && courseKey(h.courseName) === key && usualLayout(course, h))
 }
 
 export function giveTees(d: AppData, courseId: string, tee: string, now = Date.now()): AppData {

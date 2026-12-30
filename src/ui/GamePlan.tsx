@@ -80,7 +80,7 @@ export function GamePlan({ course, nineOrder, tee, current, onBack, backLabel, c
       <p className="footnote">
         {plan.handicap !== undefined
           ? `A good day is par plus the ${plan.target - plan.par} strokes a ${plan.handicap} index gets here, on the hardest holes: your par on each hole. Most rounds land a few over it. `
-          : 'Finish a few rounds here, or import your 18Birdies rounds, to set a target from your handicap. '}
+          : 'Finish a few rounds here, or import your past rounds, to set a target from your handicap. '}
         {unmapped ? `${unmapped} ${unmapped === 1 ? 'hole isn\u2019t' : 'holes aren\u2019t'} mapped yet: map the tee and green on the Hole tab to get a plan there. ` : ''}
         Plans use your mapped tees, greens and hazards, your bag and your usual misses, with no wind. On
         the course, the Caddy tab adds the wind and where you really are. Averages come from rounds

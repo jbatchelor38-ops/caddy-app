@@ -5,6 +5,7 @@ import { applyUpdate, onUpdateReady } from './platform/updates'
 import { LiveProvider } from './state/live'
 import { activeRound, leftOver } from './state/round'
 import { OldRound } from './ui/OldRound'
+import { needsSetup } from './state/setup'
 import { useStore } from './state/store'
 import { inTournament } from './domain/tournament'
 import { BagScreen } from './ui/BagScreen'
@@ -13,6 +14,7 @@ import { CoursesScreen } from './ui/CoursesScreen'
 import { HoleScreen } from './ui/HoleScreen'
 import { BagIcon, CardIcon, CloseIcon, FlagIcon, SparkleIcon, TabsIcon } from './ui/icons'
 import { ScorecardScreen } from './ui/ScorecardScreen'
+import { Setup } from './ui/Setup'
 
 type Tab = 'hole' | 'caddy' | 'card' | 'bag'
 const TABS: [Tab, string, ReactNode][] = [
@@ -23,7 +25,7 @@ const TABS: [Tab, string, ReactNode][] = [
 ]
 
 export default function App() {
-  const { data, ready, storageError, notice, dismissNotice } = useStore()
+  const { data, ready, incomplete, storageError, notice, dismissNotice } = useStore()
   const [tab, setTab] = useState<Tab>('hole')
   const [courses, setCourses] = useState(false)
   // A course to open straight away, from New Round's Find button.
@@ -44,7 +46,19 @@ export default function App() {
   useEffect(() => (ready ? watchTheme(appearance) : undefined), [ready, appearance])
   const scheme = data.settings.scheme
   useEffect(() => { if (ready) applyScheme(scheme) }, [ready, scheme])
+  // Decided once, when the saved data has loaded, so nothing entered in the
+  // welcome cuts it short. Data that couldn't be read isn't a new golfer.
+  const [welcome, setWelcome] = useState<boolean>()
+  if (ready && welcome === undefined) setWelcome(!incomplete && needsSetup(data))
   if (!ready) return <div className="page">Loading…</div>
+  if (welcome) {
+    return (
+      <Setup
+        onDone={() => setWelcome(false)}
+        onCourse={(id, check) => { setWelcome(false); openCourses(id, check) }}
+      />
+    )
+  }
 
   const live = activeRound(data)
   const inRound = Boolean(live)
