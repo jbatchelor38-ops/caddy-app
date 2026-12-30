@@ -88,3 +88,7 @@ export const StarIcon = ({ size = 18, filled = false }: { size?: number; filled?
 export const WindArrow = ({ deg, size = 16 }: { deg: number; size?: number }) => (
   <svg {...base} width={size} height={size} strokeWidth={2.5} style={{ transform: `rotate(${Math.round(deg)}deg)` }}><path d="M12 20V4" /><path d="M6 10l6-6 6 6" /></svg>
 )
+/** A big "150", for the yardage in place of the map. */
+export const BigNumbersIcon = ({ size = 26 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 26 26" fill="currentColor" aria-hidden="true"><text x="13" y="17.5" textAnchor="middle" fontSize="13" fontWeight="800" letterSpacing="-0.6" fontFamily="ui-rounded, -apple-system, system-ui, sans-serif">150</text></svg>
+)

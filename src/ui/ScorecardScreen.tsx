@@ -11,6 +11,7 @@ import { parsAreReal } from '../state/courseLibrary'
 import { useStore } from '../state/store'
 import { ChevronLeft, ChevronRight, NoteIcon, PencilIcon, ShareIcon } from './icons'
 import { CaddyLogSheet, LogRow } from './CaddyLog'
+import { BlankHoles } from './BlankHoles'
 import { Card } from './CardGrid'
 import { RoundEditor, keptDraftId, scrollToTop } from './RoundEditor'
 import { GroupScores } from './GroupScores'
@@ -251,6 +252,7 @@ export function ScorecardScreen({ onPlay, onCourses }: { onPlay?: () => void; on
       {isActive &&
         (confirmFinish ? (
           <div className="group confirm">
+            <BlankHoles round={shown} holes={holes} />
             <p>Finish this round? You can still correct it later with Edit Round.</p>
             <div className="btn-row">
               <button

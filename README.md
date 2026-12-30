@@ -21,6 +21,12 @@ a scorecard, and your club distances.
 - **Scorecard**: front/back nine card with score symbols, totals, to par, putts,
   fairways and greens in regulation. Past rounds are kept.
 - **Bag**: carry distance per club, used for club advice.
+- **Quick scoring**: on the green, or at the next tee, tap your score and then your
+  putts and the app moves on by itself (with Undo). When every shot was tracked it
+  only asks for the putts. A tee shot you forgot to track can be added from your next
+  ball, and holes with no score are offered before you finish the round.
+- **Big Numbers**: the *150* button in the map's menu swaps the map for the yardage,
+  as large as the screen allows.
 - **Caddy Log**: tap **Log** under the score on the map (or on the Caddy and
   Card tabs) to note what a shot really did next to what the caddy planned:
   one tap for Topped, Fat, Left, Short, Water and so on, plus how far it went

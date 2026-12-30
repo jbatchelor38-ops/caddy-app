@@ -3,13 +3,13 @@ import type { ReactNode } from 'react'
 import type { Club, Hole, LngLat, Round } from '../domain/types'
 import { displayDistance, yardsBetween } from '../geo/geo'
 import { tap } from '../platform/haptics'
-import { atMyBall, firstOnHole as noShotYet, lastFinished, pendingShot, realAim, setShotClub, shotStart, tappedAt, TRACK_MIN_YARDS, undoBallPress } from '../state/game'
+import { addTeeShot, atMyBall, firstOnHole as noShotYet, lastFinished, missedTeeShot, pendingShot, realAim, removeShot, setShotClub, shotStart, tappedAt, TRACK_MIN_YARDS, undoBallPress } from '../state/game'
 import type { BallPress, BallSpot } from '../state/game'
 import { onGreen } from '../domain/green'
 import { caddyName, yourCaddy } from '../domain/persona'
 import { useNextShot } from '../state/nextShot'
 import { useStore } from '../state/store'
-import { BallIcon, MicIcon } from './icons'
+import { BallIcon, CloseIcon, MicIcon } from './icons'
 import { LastShot } from './LastShot'
 import { unitShort } from './format'
 
@@ -28,7 +28,7 @@ export function useShotTracker(props: {
   gpsOk: boolean
   practice: boolean
   /** The hole's mapped tee is where a tee shot starts, even with the phone in the cart. */
-  view: Pick<Hole, 'tee' | 'green'>
+  view: Pick<Hole, 'tee' | 'green' | 'par'>
   middle?: LngLat
   target?: LngLat
   club?: Club
@@ -49,6 +49,9 @@ export function useShotTracker(props: {
   const units = data.settings.units
   const hole = idx + 1
   const [press, setPress] = useState<(Omit<BallPress, 'data'> & { hole: number; roundId: string })>()
+  const [teePick, setTeePick] = useState<{ key: string; club: string }>()
+  const [teeAdded, setTeeAdded] = useState<{ key: string; id: string }>()
+  const [noTee, setNoTee] = useState<string>()
   const pending = pendingShot(data, round, hole)
   const finished = pending ? undefined : lastFinished(data, round, hole)
   const toGreen = player && middle ? yardsBetween(player, middle) : undefined
@@ -140,6 +143,46 @@ export function useShotTracker(props: {
             <option value="" disabled>Choose Club</option>
             {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
+        </div>
+      </>
+    )
+  }
+
+  // The drive was never tapped in: both its ends are known, so it's one tap to add.
+  const teeShot = missedTeeShot(data, round, hole, props.view)
+  const key = `${round.id}:${hole}`
+  const teeClub = clubs.find((c) => c.id === teePick?.club && teePick.key === key) ?? teeShot?.club
+  const added = teeAdded?.key === key ? data.shots.find((s) => s.id === teeAdded.id) : undefined
+  if (teeShot && teeClub && noTee !== key) {
+    status = (
+      <>
+        {status}
+        <div className="track-pill glass tee-missed" role="group" aria-label="Your tee shot wasn't tracked">
+          <span>Tee shot too?</span>
+          <select className="club-pick" aria-label="Club you hit off the tee" value={teeClub.id} onChange={(e) => setTeePick({ key, club: e.target.value })}>
+            {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <button
+            className="text-btn strong"
+            onClick={() => {
+              const res = addTeeShot(data, round, hole, props.view, teeClub)
+              if (!res.id) return
+              tap(14)
+              update((d) => addTeeShot(d, round, hole, props.view, teeClub, res.id).data)
+              setTeeAdded({ key, id: res.id })
+            }}
+          >Add {displayDistance(props.view.tee!, teeShot.to, units)} {u}</button>
+          <button className="circle" aria-label="Don't add the tee shot" onClick={() => setNoTee(key)}><CloseIcon size={14} /></button>
+        </div>
+      </>
+    )
+  } else if (added && stillHere) {
+    status = (
+      <>
+        {status}
+        <div className="track-pill glass" role="status">
+          <span>Added {added.clubName}, {displayDistance(added.from, added.to ?? added.from, units)} {u}</span>
+          <button className="text-btn strong" onClick={() => { update((d) => removeShot(d, added.id)); setTeeAdded(undefined) }}>Undo</button>
         </div>
       </>
     )

@@ -127,6 +127,14 @@ export function setPlayerScore(d: AppData, roundId: string, playerId: string, ho
   return withRound(d, { ...r, group })
 }
 
+/** You keep the others' scores, and someone's is still missing on this hole (from 0). */
+export function groupWaiting(round: Round, hole: number): boolean {
+  const group = round.group ?? []
+  if (!group.some((p) => (p.strokes[hole] ?? null) === null)) return false
+  // Added them but never score them: don't wait for it on every hole.
+  return hole === 0 || group.some((p) => p.strokes.slice(0, hole).some((x) => x !== null))
+}
+
 /** A player's total and how many holes they've played, for the card and recap. */
 export function playerTotal(p: GroupPlayer, from = 0, to = p.strokes.length): { strokes: number; played: number } {
   const s = p.strokes.slice(from, to).filter((x): x is number => x !== null)
