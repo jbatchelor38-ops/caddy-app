@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Club, Hole, LngLat, Round } from '../domain/types'
 import { displayDistance, yardsBetween } from '../geo/geo'
@@ -9,14 +9,16 @@ import { onGreen } from '../domain/green'
 import { caddyName, yourCaddy } from '../domain/persona'
 import { useNextShot } from '../state/nextShot'
 import { useStore } from '../state/store'
-import { BallIcon, CloseIcon, MicIcon } from './icons'
+import { BallIcon, CloseIcon, MicIcon, SpeakerIcon, StopIcon } from './icons'
 import { LastShot } from './LastShot'
 import { unitShort } from './format'
+import { useBallCall } from './useBallCall'
 
 /**
  * One-tap shot tracking. Tap At My Ball when you get to your ball and set
  * up: the shot you walked after ends here, and the next one starts here
- * with the caddy's club (change it if you hit another). The mic beside it
+ * with the caddy's club (change it if you hit another), and the caddy says
+ * the distance and the shot out loud. The mic beside it
  * talks to the caddy: a score, a question or a note.
  */
 export function useShotTracker(props: {
@@ -40,6 +42,10 @@ export function useShotTracker(props: {
   ball?: BallSpot
   /** Tournament Mode: no club is offered, so picking yours is what starts the shot. */
   pickClub?: boolean
+  /** What the caddy says at your ball. */
+  sayShot: () => string
+  /** The numbers are about to change, so the caddy waits a moment before talking. */
+  settling: boolean
   onTalk: () => void
   /** Shown first in the row (the score). */
   lead?: ReactNode
@@ -71,6 +77,14 @@ export function useShotTracker(props: {
   const chipClub = short && !props.pickClub ? clubs.filter((c) => c.carry > 0).sort((a, b) => a.carry - b.carry)[0] : undefined
   const inHand = props.club ?? chipClub
 
+  // The newest club, for a call that changed while the slope came in. Kept ahead of the voice, which reads it.
+  const clubNow = useRef(inHand)
+  useEffect(() => {
+    clubNow.current = inHand
+  })
+  const canTap = Boolean(gpsOk && player && !stillHere && (inHand || pending))
+  const voice = useBallCall({ words: props.sayShot, settling: props.settling, canTap: showBall && canTap, place: `${round.id}:${hole}` })
+
   const onPress = useNextShot(round, hole, props.view, (mine: Club | undefined) => {
     const club = mine ?? inHand
     if (!player || !gpsOk) return
@@ -90,10 +104,20 @@ export function useShotTracker(props: {
     tap(14)
     update(() => res.data)
     setPress({ started: res.started, finished: res.finished, hole, roundId: round.id })
+    // On the green there's no shot to call. In Tournament Mode the tap already said the distance, before you picked the club.
+    if (onIt || (mine && !res.finished && !firstOnHole)) return
+    const { started } = res
+    voice.say(() => {
+      const next = clubNow.current
+      if (!started || mine || !next || next.id === club?.id) return
+      // The shot is logged with the club you hear, unless you've already picked another.
+      update((d) => (d.shots.some((s) => s.id === started && s.clubId === club?.id) ? setShotClub(d, started, next, Boolean(target)) : d))
+    })
   })
 
   const undo = () => {
     if (!myPress) return
+    voice.stop()
     update((d) => undoBallPress(d, myPress))
     setPress(undefined)
   }
@@ -113,21 +137,29 @@ export function useShotTracker(props: {
     </select>
   )
 
+  /** Stops the caddy talking, or says it again. */
+  const sayAgain = voice.on && !onIt && (
+    <button type="button" className="circle" onClick={() => (voice.talking ? voice.stop() : voice.say())} aria-label={voice.talking ? 'Stop talking' : 'Say the shot again'}>
+      {voice.talking ? <StopIcon /> : <SpeakerIcon />}
+    </button>
+  )
+
   let status: ReactNode = null
   if (pending) {
     status = (
-      <div className="track-pill glass" aria-live="polite">
+      <div className="track-pill hitting glass" aria-live="polite">
         <span>{stillHere ? 'Hitting' : 'Tracking'}</span>
         {clubPicker}
         {!stillHere && player && gpsOk ? <span className="secondary">{displayDistance(pending.from, player, units)} {u}</span> : null}
         {myPress?.started === pending.id && <button className="text-btn strong" onClick={undo}>Undo</button>}
+        {stillHere && sayAgain}
       </div>
     )
   } else if (finished) {
     status = (
       <div className="track-pill glass last">
         <LastShot shot={finished} units={units} />
-        {myPress?.finished === finished.id && <button className="text-btn strong" onClick={undo}>Undo</button>}
+        {myPress?.finished === finished.id && <><button className="text-btn strong" onClick={undo}>Undo</button>{sayAgain}</>}
       </div>
     )
   }
@@ -194,7 +226,7 @@ export function useShotTracker(props: {
       {showBall && (
         <button
           className="btn-filled ball-btn"
-          disabled={!gpsOk || !player || stillHere || (!inHand && !pending)}
+          disabled={!canTap}
           onClick={() => onPress(undefined)}
         >
           <BallIcon size={20} />
@@ -203,7 +235,7 @@ export function useShotTracker(props: {
       )}
       <button
         className={showBall ? 'mic-btn' : 'btn-tinted mic-wide'}
-        onClick={props.onTalk}
+        onClick={() => { voice.stop(); props.onTalk() }}
         aria-label={showBall ? `Talk to ${yourCaddy(data.settings)}: a score, a question or a note` : undefined}
       >
         <MicIcon size={22} />{!showBall && ` Talk to ${caddyName(data.settings)}`}

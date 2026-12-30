@@ -20,6 +20,10 @@ import { useStore } from '../state/store'
 import { mappedHoleCount } from '../state/maps'
 import { courseSections, usualCourse } from '../state/courseLibrary'
 import { planWords, unitShort } from './format'
+import { ballCall } from './ballCall'
+import { liveHole } from './liveHole'
+import { shotCall } from './shotCall'
+import { manner } from '../domain/persona'
 import { BigNumbersIcon, ChevronLeft, ChevronRight, CloseIcon, FlagIcon, NoteIcon, PencilIcon, PinIcon, SparkleIcon } from './icons'
 import { CaddyLogSheet } from './CaddyLog'
 import { GroupScores, GroupSetup } from './GroupScores'
@@ -354,6 +358,18 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
   if (nextFrame !== aheadFrom && (trusted || !data.settings.zoomGreen)) setAheadFrom(nextFrame)
   if (near !== closeIn && (trusted || !data.settings.zoomGreen)) setCloseIn(near)
   const scoreChip = <ScoreChip round={round} holes={holes} idx={idx} open={score.open} onToggle={score.toggle} strokesOnly={course.parsUnchecked} />
+  /** The shot in front of you, in the words the caddy says at your ball. */
+  const sayShot = () => {
+    const call = shotCall({ data, view, course, round, caddy, target, hasFix: Boolean(fix), quality })
+    return ballCall(liveHole({ data, round, course, view, caddy, call, player, target }), {
+      plan: call.plan,
+      kind: advice?.kind,
+      units,
+      spot: greenSpot(hole.green),
+      brief: data.settings.brief,
+      after: manner(data.settings.persona, 'call', `${idx}:${chosen?.name ?? ''}`).after,
+    })
+  }
   const tracker = useShotTracker({
     round,
     idx,
@@ -369,6 +385,8 @@ function HoleView({ round, course, onAskCaddy, onCourses, onCard, onMenuClose }:
     farAway: Boolean(farAway),
     ball: { lie: ball.lie, stance: ball.stance, error: fix ? fix.accuracy / 0.9144 : undefined, advised: advice?.club?.name, weather },
     pickClub: rules,
+    sayShot,
+    settling: online && caddy.heightComing,
     onTalk: () => {
       primeSpeech()
       setAsking(true)
