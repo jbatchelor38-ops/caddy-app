@@ -1,7 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { mergeImport, parse18Birdies } from '../data/import18birdies'
-import { addPlayedCourses } from '../data/playedCourses'
-import type { Import18Result } from '../data/import18birdies'
+import { useEffect, useMemo, useState } from 'react'
 import { KEEP_NEW_SHOTS, measureShot, rollYards, statsForClub } from '../domain/learning'
 import type { ClubStats } from '../domain/learning'
 import type { Club, Shot } from '../domain/types'
@@ -21,11 +18,10 @@ import { useStore } from '../state/store'
 import { LearnMore } from './LearnMore'
 import { ChevronLeft, ChevronRight } from './icons'
 
-const MAX_FILE_BYTES = 20 * 1024 * 1024
 
 /** What the caddy has learned from your rounds and shots, shown as tiles under the bag. */
 /** Carry changes the caddy suggests from logged shots. Lives on the Game tab, beside the clubs. */
-export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof gameSummary>; onOpenClub: (id: string) => void }) {
+export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof gameSummary>; onOpenClub?: (id: string) => void }) {
   const { update } = useStore()
   // The last "Use N" or "Keep N" tap, so it can be taken back.
   const [changed, setChanged] = useState<{ id: string; name: string; from: number; to: number; kept?: boolean }>()
@@ -64,7 +60,7 @@ export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof
         <div key={sugg.club.id} className="group sugg-card">
           <span className="small">
             <b>{sugg.club.name}: carries about {sugg.yards}, not {sugg.club.carry}.</b> Based on the middle of {sugg.stats.count} shots,
-            less {sugg.roll} yd for roll. Bad swings in there? Tap Check Shots and switch off the mishits.
+            less {sugg.roll} yd for roll.{onOpenClub ? ' Bad swings in there? Tap Check Shots and switch off the mishits.' : ''}
           </span>
           <span className="sugg-actions">
             <button
@@ -78,7 +74,7 @@ export function CarrySuggestions({ game, onOpenClub }: { game: ReturnType<typeof
                 setChanged({ id: sugg.club.id, name: sugg.club.name, from: sugg.club.carry, to: sugg.club.carry, kept: true })
               }}
             >Keep {sugg.club.carry}</button>
-            <button className="btn-small quiet" onClick={() => onOpenClub(sugg.club.id)}>Check Shots</button>
+            {onOpenClub && <button className="btn-small quiet" onClick={() => onOpenClub(sugg.club.id)}>Check Shots</button>}
           </span>
         </div>
       ))}
@@ -113,7 +109,7 @@ export function MyGameScreen({ onBack, onStats }: { onBack: () => void; onStats:
       {empty ? (
         <p className="footnote">
           Finish rounds or log shots and your averages, fairways, greens and misses show up here.
-          You can import your old 18Birdies rounds in Courses &amp; Settings.
+          You can import your past rounds in Courses &amp; Settings.
         </p>
       ) : (
         <>
@@ -165,7 +161,7 @@ function ScoreMixSection() {
         <span className="group-label">Scoring by Hole</span>
         <p className="footnote">
           Play a round in the app and your scoring on par 3s, 4s and 5s, and your mix of pars, bogeys and doubles, show up here.
-          Imported 18Birdies rounds join in once you add which nines they were, on the Card tab.
+          Imported rounds join in once you add which nines they were, on the Card tab.
         </p>
       </>
     )
@@ -209,7 +205,7 @@ function ScoreMixSection() {
         }
       >
         From your last {mix.holes} scored holes (about {rounds} round{rounds === 1 ? '' : 's'} of 18), shown per 18 holes.
-        Imported 18Birdies rounds count once you add which nines they were, on the Card tab.
+        Imported rounds count once you add which nines they were, on the Card tab.
         Cutting one double a round to a bogey is worth a stroke a round, the same as an extra birdie, and usually much easier.
       </LearnMore>
     </>
@@ -226,7 +222,7 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
   const [showScores, setShowScores] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const { handicap: h, sg, short } = t
-  const imported = h.recent.filter((l) => l.source === '18birdies').length
+  const imported = h.recent.filter((l) => l.source !== 'app').length
   const waiting = SG_CATEGORIES.filter((k) => sg.perRound[k] === undefined)
   return (
     <>
@@ -245,8 +241,8 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
           : 'Three scores are needed for a handicap.'}
       >
         {h.index !== undefined
-          ? `Worked out the World Handicap System way${imported ? ` (${imported} scores from 18Birdies)` : ''}: the best ${h.recent.filter((l) => l.counts).length} count.`
-          : 'Finish rounds on rated tees, or import your 18Birdies rounds in Courses & Settings.'}
+          ? `Worked out the World Handicap System way${imported ? ` (${imported} imported scores)` : ''}: the best ${h.recent.filter((l) => l.counts).length} count.`
+          : 'Finish rounds on rated tees, or import your past rounds in Courses & Settings.'}
         {t.nextCourseHandicap?.lowerWith ? ` A ${t.nextCourseHandicap.lowerWith} or better there would lower your index.` : ''}
         {t.unrated ? ` ${t.unrated} round${t.unrated === 1 ? ' is' : 's are'} left out because those tees have no rating; add it on the course page.` : ''}
         {h.tooShort ? ` ${h.tooShort} round${h.tooShort === 1 ? ' is' : 's are'} too short to count: the rules need a finished nine.` : ''}
@@ -265,7 +261,7 @@ function TrackingTiles({ t }: { t: ReturnType<typeof gameSummary>['tracking'] })
                   {new Date(l.at).toLocaleDateString()}
                   {l.ags !== undefined ? ` · adjusted score ${l.ags}${l.holes === 9 ? ' for 9' : ''}` : ''}
                   {l.played ? ` · ${l.played} holes, the rest expected` : ''}
-                  {l.source === '18birdies' ? (l.ags === undefined ? ' · 18Birdies\u2019 own figure' : ' · from 18Birdies') : ''}
+                  {l.source === 'app' ? '' : l.ags === undefined ? ` · ${l.source === 'file' ? 'your file' : '18Birdies'}\u2019s own figure` : l.source === 'file' ? ' · imported' : ' · from 18Birdies'}
                   {l.counts ? ' · counts' : ''}
                 </span>
               </span>
@@ -498,101 +494,6 @@ function PartSwings({ club }: { club: Club }) {
         ))}
       </div>
       <p className="footnote">Starting estimates from your full carry. Hit five of each on the range and adjust, since everyone's are a little different.</p>
-    </>
-  )
-}
-
-/** Picks an 18Birdies data file, shows what's in it, and adds it after a tap. */
-/** Import past rounds from an 18Birdies data file. Lives in Courses & Settings. */
-export function Import18() {
-  const { data, update } = useStore()
-  const input = useRef<HTMLInputElement>(null)
-  const [pending, setPending] = useState<Import18Result>()
-  const [msg, setMsg] = useState('')
-
-  const load = async (f: File) => {
-    setMsg('')
-    setPending(undefined)
-    if (f.size > MAX_FILE_BYTES) {
-      setMsg('That file is too big to be an 18Birdies data file.')
-      return
-    }
-    try {
-      const parsed = parse18Birdies(JSON.parse(await f.text()), data.bag)
-      setPending(parsed)
-    } catch (e) {
-      setMsg(e instanceof SyntaxError ? "That file couldn't be read. Pick 18Birdies_archive.json." : (e as Error).message)
-    }
-  }
-
-  const year = (t?: number) => (t ? new Date(t).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '')
-  const tracked = pending?.history.filter((h) => h.fairways || h.greens || h.putts !== undefined).length ?? 0
-
-  // Already imported: say so, so it's clear the app remembers.
-  const imported = data.history.filter((h) => h.source === '18birdies')
-  const importedShots = data.shots.filter((s) => s.source === '18birdies').length
-  const lastImport = imported.reduce((m, h) => Math.max(m, h.importedAt ?? 0), 0)
-  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-
-  return (
-    <>
-      <span className="group-label">Import from 18Birdies</span>
-      {imported.length > 0 ? (
-        <LearnMore short={<b>{imported.length} {imported.length === 1 ? 'round' : 'rounds'} and {importedShots} {importedShots === 1 ? 'shot' : 'shots'} imported{lastImport ? ` on ${day(lastImport)}` : ''}.</b>}>
-          They're saved in this app on this device, so there's no need to import again unless you have new
-          rounds to add. Each device (and Safari versus the Home Screen app) keeps its own copy: use
-          Save Backup and Restore to move them.
-        </LearnMore>
-      ) : (
-        <LearnMore short="Bring in your past rounds once, from your 18Birdies data file.">
-          On 18birdies.com/download-account-data, sign in and tap Request My Data. Then pick the
-          18Birdies_archive.json file here. Only your rounds and shots are read, on this phone. Your
-          account details, friends and chats in that file are ignored.
-        </LearnMore>
-      )}
-      <button className="btn-tinted" onClick={() => input.current?.click()}>{imported.length ? 'Import Newer Rounds' : 'Choose 18Birdies File'}</button>
-      <input
-        ref={input}
-        type="file"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          e.target.value = ''
-          if (f) void load(f)
-        }}
-      />
-      {pending && (
-        <div className="group confirm">
-          <p>
-            {pending.history.length} rounds from {year(pending.firstAt)} to {year(pending.lastAt)}, {tracked} with fairway,
-            green or putt stats, and {pending.shots.length} tracked shots.
-            {pending.unmatchedClubs.length > 0 &&
-              ` Not in your bag: ${pending.unmatchedClubs.join(', ')}. Those shots are kept under their own name.`}
-          </p>
-          <div className="btn-row">
-            <button
-              className="btn-filled"
-              onClick={() => {
-                // Count against what's saved now; the update merges the same way.
-                const added = mergeImport(data, pending)
-                const newCourses = addPlayedCourses(data.courses, added.data.history, added.data.shots).length - data.courses.length
-                update((d) => {
-                  const merged = mergeImport(d, pending).data
-                  return { ...merged, courses: addPlayedCourses(merged.courses, merged.history, merged.shots) }
-                })
-                setPending(undefined)
-                setMsg(
-                  added.rounds || added.shots
-                    ? `Added ${added.rounds} rounds and ${added.shots} shots${newCourses > 0 ? `, and ${newCourses} ${newCourses === 1 ? 'course' : 'courses'} to your course list` : ''}. Save a backup so they're safe.`
-                    : 'Those rounds were already here, so nothing changed.',
-                )
-              }}
-            >Import</button>
-            <button className="btn-tinted" onClick={() => setPending(undefined)}>Cancel</button>
-          </div>
-        </div>
-      )}
-      {msg && <p className="footnote">{msg}</p>}
     </>
   )
 }

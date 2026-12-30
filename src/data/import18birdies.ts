@@ -227,6 +227,20 @@ export function mergeImport<T extends { history: PastRound[]; shots: Shot[] }>(
   const prints = new Set(data.history.map(print))
   const again = new Set(imp.history.filter((h) => !haveRounds.has(h.id) && prints.has(print(h))).map((h) => h.id))
   const haveShots = new Set(data.shots.map((s) => s.id))
+  // A round from another file has no time or id to match on: the same day and the same score is the same round.
+  const byDay = new Map<string, PastRound[]>()
+  const day = (h: PastRound) => new Date(h.at).toDateString()
+  for (const h of data.history) byDay.set(day(h), [...(byDay.get(day(h)) ?? []), h])
+  const blank = (h: PastRound) => h.holeStrokes.every((x) => x === null)
+  for (const h of imp.history) {
+    const twin = byDay.get(day(h))?.some(
+      (o) =>
+        (o.source === 'file' || h.source === 'file') &&
+        o.holeStrokes.length === h.holeStrokes.length &&
+        (blank(o) || blank(h) ? o.strokes === h.strokes : o.holeStrokes.join() === h.holeStrokes.join()),
+    )
+    if (twin) again.add(h.id)
+  }
   const rounds = imp.history.filter((h) => !haveRounds.has(h.id) && !again.has(h.id)).map((h) => ({ ...h, importedAt: now }))
   const shots = imp.shots.filter((s) => !haveShots.has(s.id) && !(s.roundId && again.has(s.roundId)))
   return {

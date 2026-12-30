@@ -315,11 +315,11 @@ function cleanDetails(v: unknown, holes: number): PastDetails | undefined {
 }
 
 function cleanPastRound(r: unknown): PastRound | undefined {
-  if (!isObj(r) || typeof r.id !== 'string' || r.id.length > 80 || r.source !== '18birdies' || !finite(r.at) || !inRange(r.strokes, 0, 300)) return undefined
+  if (!isObj(r) || typeof r.id !== 'string' || r.id.length > 80 || (r.source !== '18birdies' && r.source !== 'file') || !finite(r.at) || !inRange(r.strokes, 0, 300)) return undefined
   if (!Array.isArray(r.holeStrokes) || r.holeStrokes.length > 27 || !r.holeStrokes.every((h) => h === null || inRange(h, 0, 30))) return undefined
   const p: PastRound = {
     id: r.id,
-    source: '18birdies',
+    source: r.source,
     at: r.at,
     courseName: typeof r.courseName === 'string' ? r.courseName.slice(0, 80) : '',
     holeStrokes: r.holeStrokes as (number | null)[],

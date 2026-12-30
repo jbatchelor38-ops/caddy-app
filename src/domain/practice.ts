@@ -154,7 +154,7 @@ const MEANINGFUL = 0.3
 export function practicePlan(p: PracticeInput, sessionMinutes = 60): PracticePlan {
   const level = p.index !== undefined ? Math.round(p.index) : undefined
   if (level === undefined) {
-    return { focus: [], all: [], basis: 'Import your 18Birdies rounds or finish three rounds here to compare with golfers at your handicap.' }
+    return { focus: [], all: [], basis: 'Import your past rounds or finish three rounds here to compare with golfers at your handicap.' }
   }
   const goal = Math.max(0, level - 5)
   const items: Omit<PracticeFocus, 'minutes'>[] = []

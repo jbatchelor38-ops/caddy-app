@@ -6,7 +6,7 @@ import type { HoleSG, SGSummary } from '../domain/strokesGained'
 import { greenMiddle, yardsBetween } from '../geo/geo'
 import type { Course, Hole, HoleScore, Round, Shot } from '../domain/types'
 import type { AppData } from './data'
-import { asRound, countedHistory } from './imported'
+import { asRound, countedHistory, everyHole } from './imported'
 
 export interface ShortGame {
   upDowns: number
@@ -67,13 +67,13 @@ export function tracking(d: AppData): Tracking {
     const course = r && courseOf(r.courseId)
     const rating = r && roundRating(course, r)
     if (r && rating && !(course?.parsUnchecked && !r.card)) {
-      records.push(record(r, course, rating, '18birdies'))
+      records.push(record(r, course, rating, h.source))
       continue
     }
-    // Otherwise, 18Birdies' own differential. It's only trusted for full
+    // Otherwise, the differential in the file. It's only trusted for full
     // 18-hole rounds; how it treats nine holes isn't known.
-    if (h.handicap === undefined || h.holeStrokes.length !== 18 || h.holeStrokes.some((x) => !x)) continue
-    records.push({ id: h.id, at: h.at, source: '18birdies', label: h.courseName, differential: h.handicap })
+    if (h.handicap === undefined || h.holeStrokes.length !== 18 || !everyHole(h)) continue
+    records.push({ id: h.id, at: h.at, source: h.source, label: h.courseName, differential: h.handicap })
   }
   const handicap = handicapIndex(records)
 

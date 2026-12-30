@@ -3,7 +3,7 @@ import { roundHoles, toParLabel, totals } from '../domain/scoring'
 import { roundShape } from '../domain/roundShape'
 import type { Course, PastRound, Round } from '../domain/types'
 import { parsAreReal } from '../state/courseLibrary'
-import { asRound, keptTwice, pastPutts, toFillIn } from '../state/imported'
+import { asRound, everyHole, keptTwice, pastPutts, toFillIn, totalOnly } from '../state/imported'
 import { roundShots } from '../state/plan'
 import { pastToPar } from '../state/stats'
 import { useStore } from '../state/store'
@@ -75,7 +75,7 @@ export function RoundHistory({ onOpenApp, onOpenPast, onFillIn }: { onOpenApp: (
     const scores = list.flatMap((e) => {
       if (e.kind === 'past') {
         const p = e.past
-        return p.holeStrokes.length === 18 && p.holeStrokes.every((h) => h !== null) && p.strokes ? [p.strokes] : []
+        return p.holeStrokes.length === 18 && everyHole(p) && p.strokes ? [p.strokes] : []
       }
       const r = e.round
       const t = totals(roundHoles(r, courseOf(r)), r.scores)
@@ -88,7 +88,7 @@ export function RoundHistory({ onOpenApp, onOpenPast, onFillIn }: { onOpenApp: (
     const card = !look ? undefined : e.kind === 'app' ? e.round : asRound(data, e.past)
     const real = card && parsAreReal(card, courseOf(card)) ? card : undefined
     // A picture of the round when its pars are known; the numbers when they aren't.
-    const strip = real && <RoundShape small shape={roundShape(roundHoles(real, courseOf(real)), real.scores)} />
+    const strip = real && real.scores.some((x) => x.strokes) && <RoundShape small shape={roundShape(roundHoles(real, courseOf(real)), real.scores)} />
     const line = look && !strip ? quickStats(e, courseOf, e.kind === 'app' ? roundShots(data, e.id).length : 0) : undefined
     const stats = strip || line && <span className="secondary small">{line}</span>
     if (e.kind === 'app') {
@@ -122,7 +122,7 @@ export function RoundHistory({ onOpenApp, onOpenPast, onFillIn }: { onOpenApp: (
         <span className="stack">
           <span>{known?.courseName ?? p.courseName}</span>
           <span className="secondary small">
-            {date(p.at)} · {played < p.holeStrokes.length ? `${played} of ${p.holeStrokes.length} holes` : nines ?? `${p.holeStrokes.length} holes`} · 18Birdies
+            {date(p.at)} · {totalOnly(p) ? `${p.holeStrokes.length} holes, total only` : played < p.holeStrokes.length ? `${played} of ${p.holeStrokes.length} holes` : nines ?? `${p.holeStrokes.length} holes`} · {p.source === 'file' ? 'Imported' : '18Birdies'}
           </span>
           {stats}
         </span>
@@ -159,7 +159,7 @@ export function RoundHistory({ onOpenApp, onOpenPast, onFillIn }: { onOpenApp: (
         </div>
       )}
       {entries.length === 0 ? (
-        <p className="footnote">No finished rounds yet. Rounds you import from 18Birdies in Courses &amp; Settings show up here too.</p>
+        <p className="footnote">No finished rounds yet. Rounds you import in Courses &amp; Settings show up here too.</p>
       ) : (
         [...years].map(([year, list]) => {
           const isOpen = open.has(year)
