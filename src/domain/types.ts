@@ -174,7 +174,8 @@ export interface Club {
 export type Units = 'yards' | 'meters'
 export type Appearance = 'auto' | 'light' | 'dark'
 /** How the caddy talks. The advice and the numbers are the same in every one. */
-export type Persona = 'supportive' | 'analytical' | 'tour' | 'buddy'
+export type Persona = 'supportive' | 'analytical' | 'tour' | 'buddy' | 'joker'
+export type BigYards = 'front' | 'back'
 
 export interface Settings {
   units: Units
@@ -194,6 +195,12 @@ export interface Settings {
   setupDone?: boolean
   /** Mental-game tips during a round. All when not set. */
   coachTips?: 'few' | 'off'
+  /** What you call your caddy. "Caddy" when not set. */
+  caddyName?: string
+  /** Say only the club and the number, with the reasons a tap away. */
+  brief?: boolean
+  /** The edge of the green shown biggest on the Hole tab. The middle when not set. */
+  bigYards?: BigYards
   /** How the caddy talks. Plain when not set. */
   persona?: Persona
   /** How hard the practice targets are. Normal when not set. */

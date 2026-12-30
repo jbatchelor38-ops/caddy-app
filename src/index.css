@@ -212,6 +212,8 @@ input, select { font-size: 1rem; }
 .bg-caddy { --photo: url('/bg-caddy.webp'); }
 .bg-card { --photo: url('/bg-card.webp'); }
 .bg-bag { --photo: url('/bg-game.webp'); }
+/* Your own photo, already darkened if it was bright (ownPhoto.ts). */
+:root[data-photo='own'] .photo-bg { --photo: var(--own-photo); background-position: center; }
 .app main.photo-scope { z-index: 1; }
 .photo-scope.page, .photo-scope .page { position: relative; z-index: 1; }
 .photo-scope {
@@ -1704,3 +1706,15 @@ ul.note-parts { list-style: none; margin: 0; padding: 0; }
   background: linear-gradient(120deg, var(--main) 64%, var(--accent) 64%); border: 1px solid var(--separator);
 }
 .scheme[aria-pressed='true'] .scheme-dot { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--label); }
+
+/* ---- Your own background photo (Settings) ---- */
+.photo-row { gap: 10px; }
+.photo-row .stack { flex: 1; }
+.photo-thumb { width: 34px; height: 44px; flex: none; object-fit: cover; border-radius: 6px; }
+.photo-pick { position: relative; cursor: pointer; padding: 0 4px; }
+.photo-pick.busy { opacity: 0.35; }
+.photo-pick:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 8px; }
+.photo-trouble { color: var(--red-text); }
+.name-field { flex: 1; text-align: right; }
+/* The big number's own letter, when it isn't the middle. */
+.hole-dist b i { font-size: 0.4em; font-weight: 700; margin-right: 4px; vertical-align: 0.1em; }

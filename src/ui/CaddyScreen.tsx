@@ -27,7 +27,7 @@ import { LearnMore } from './LearnMore'
 import { GoalCard } from './Goal'
 import { PlayOptions } from './PlayOptions'
 import { LieRows } from './LiePicker'
-import { manner, inStyle } from '../domain/persona'
+import { caddyName, inStyle, manner, yourCaddy } from '../domain/persona'
 import { MIN_PROFILE_SHOTS } from '../domain/profile'
 import { SpeakButton } from './Speak'
 import { useNow } from './useNow'
@@ -102,6 +102,11 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   const call = shotCall({ data, view, course, round, caddy, target, hasFix: Boolean(loc.fix), quality: loc.quality })
   const { yardsRounded, showPl, pickYards, myStats, odds, plan, fromLog, lieNote, missingParts, why } = call
   const persona = data.settings.persona
+  // "Just the Club" folds the reasons, one shot at a time. What's missing (no GPS, no map) always shows.
+  const brief = Boolean(data.settings.brief) && !call.waiting
+  const whyKey = `${view.idx}:${chosen?.name ?? ''}`
+  const [whyFor, setWhyFor] = useState<string>()
+  const folded = brief && whyFor !== whyKey
   const said = manner(persona, 'call', `${view.idx}:${chosen?.name ?? ''}`)
 
   const log = useNextShot<undefined>(round, idx + 1, hole, () => {
@@ -141,7 +146,7 @@ function CaddyView({ view, course, onCourses, onPlan }: {
   return (
     <div className="page">
       <header className="page-head">
-        <h1 className="large-title">Caddy</h1>
+        <h1 className="large-title">{caddyName(data.settings)}</h1>
         <div className="head-row">
           <div className="chips">
             <span className="chip">Hole {idx + 1}{idx + 1 !== hole.number ? ` · ${view.nine.name} ${hole.number}` : ` · ${view.nine.name}`}</span>
@@ -171,11 +176,12 @@ function CaddyView({ view, course, onCourses, onPlan }: {
             )}
           </div>
         </div>
-        {why && <p className="body">{why}</p>}
+        {why && !folded && <p className="body">{why}</p>}
+        {why && brief && <button className="text-btn why-btn" aria-expanded={!folded} onClick={() => setWhyFor(folded ? whyKey : undefined)}>{folded ? 'Why?' : 'Hide Why'}</button>}
         {!call.waiting && persona && <p className="caddy-says">{said.after ?? said.before}</p>}
         {advice && good && !farAway && pickYards !== undefined && (
           <SpeakButton
-text={inStyle(persona, 'call', `${chosen?.name ?? advice.label}. ${showPl ? `Plays like ${d(pickYards)}` : `${d(yardsRounded ?? pickYards)} ${target ? 'to your target' : `to the ${spot}`}`}. ${why}`, `${view.idx}:${chosen?.name ?? ''}`)}
+text={inStyle(persona, 'call', `${chosen?.name ?? advice.label}. ${showPl ? `Plays like ${d(pickYards)}` : `${d(yardsRounded ?? pickYards)} ${target ? 'to your target' : `to the ${spot}`}`}.${brief ? '' : ` ${why}`}`, `${view.idx}:${chosen?.name ?? ''}`)}
             label="Read the call"
           />
         )}
@@ -200,7 +206,7 @@ text={inStyle(persona, 'call', `${chosen?.name ?? advice.label}. ${showPl ? `Pla
         </div>
       )}
       {good && !farAway && middle && <LieRows ball={ball} setLie={setLie} />}
-      <button className="btn-tinted" onClick={() => setAsking(true)}><MicIcon size={18} /> Ask or Tell Your Caddy</button>
+      <button className="btn-tinted" onClick={() => setAsking(true)}><MicIcon size={18} /> Ask or Tell {yourCaddy(data.settings, 'Your Caddy')}</button>
       {asking && round && <AskSheet round={round} course={course} view={view} caddy={caddy} onClose={() => setAsking(false)} />}
       <div className="link-row">
         <button className="text-btn plan-link" onClick={() => setCoach(true)}>Pre-Shot Routine <ChevronRight size={14} /></button>

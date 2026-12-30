@@ -163,7 +163,7 @@ export function AskSheet({ round, course, view, caddy, listenNow, onClose }: {
         <div className="log-head">
           <button className="icon-btn close-btn" onClick={onClose} aria-label="Close"><CloseIcon size={16} /></button>
           <div className="stack">
-            <h2 className="card-title">Your Caddy</h2>
+            <h2 className="card-title">{data.settings.caddyName ?? 'Your Caddy'}</h2>
             <span className="secondary small">Hole {view.idx + 1} · {live.name}</span>
           </div>
         </div>
