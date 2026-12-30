@@ -76,6 +76,26 @@ const say = (text: string) => {
 const w = () => FakeWorker.all[FakeWorker.all.length - 1]
 
 describe('talking with the natural voice', () => {
+  it('lets go of the speaker when the phone locks, and talks again after', async () => {
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    vi.stubGlobal('document', doc)
+    vi.resetModules()
+    n = await import('../platform/natural/natural')
+    n.primeNatural()
+    await vi.advanceTimersByTimeAsync(10)
+    const old = FakeContext.last
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(10)
+    expect(old.state).toBe('closed')
+    doc.visibilityState = 'visible'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    const got = say('Yes.')
+    w().piece(0)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(got).toEqual({ ends: 1, left: [] })
+    expect(FakeContext.last).not.toBe(old)
+  })
   it('keeps out of the way of the microphone', async () => {
     n.primeNatural()
     await vi.advanceTimersByTimeAsync(10)

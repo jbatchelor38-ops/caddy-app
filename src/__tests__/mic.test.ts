@@ -104,6 +104,17 @@ describe('the microphone', () => {
     expect(got.rates).toEqual([48_000])
     m.close()
   })
+  // From a round on a real iPhone: after a lock, every new 48 kHz context said "running" on a live track and gave nothing.
+  it('gets past a phone where every usual context is stuck, tap after tap', async () => {
+    alive = (rate) => rate !== 48_000
+    for (let i = 0; i < 6; i++) {
+      const { got, m } = open()
+      await wait(2200)
+      expect(got).toMatchObject({ rates: [44_100], problems: [] })
+      m.close()
+    }
+    expect(contexts.filter((c) => c.sampleRate === 48_000)).toHaveLength(1)
+  })
   it('opens the microphone afresh on the last try', async () => {
     alive = (_r, nth) => nth === 3
     const { got, m } = open()

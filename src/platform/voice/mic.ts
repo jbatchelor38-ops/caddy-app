@@ -1,3 +1,4 @@
+import { dropSound } from '../natural/natural'
 import { voiceLog } from './log'
 
 /**
@@ -134,6 +135,8 @@ export function openMic(on: OnMic, opened: (mic: Mic) => void): { close(): void 
     if (++tries >= RATES.length) return fail('no-sound', why)
     voiceLog('mic-again', `${tries + 1} of ${RATES.length}`)
     dropContext()
+    // A stuck speaker can keep the microphone stuck too.
+    dropSound()
     if (tries === RATES.length - 1 || track?.readyState !== 'live') {
       stopTracks(stream)
       stream = undefined

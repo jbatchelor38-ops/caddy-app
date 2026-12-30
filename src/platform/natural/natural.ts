@@ -131,7 +131,11 @@ export function warmNatural() {
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'hidden') return void (worker && mark(true))
+    if (document.visibilityState !== 'hidden') {
+      // Still open from before, if it was talking when the phone locked.
+      if (!job) dropSound()
+      return void (worker && mark(true))
+    }
     // Closing the app, or the phone doing it in the background, is nothing unusual.
     mark(false)
     if (job) return
@@ -142,7 +146,8 @@ if (typeof document !== 'undefined') {
   if (typeof window !== 'undefined') window.addEventListener('pagehide', () => mark(false))
 }
 
-function dropSound() {
+/** Lets go of the speaker. The next thing to say opens a new one. */
+export function dropSound() {
   const c = ctx
   ctx = undefined
   void c?.close().catch(() => undefined)
