@@ -1,6 +1,7 @@
 // @ts-expect-error The app's own types leave Node out; Vitest reads stylesheet imports as empty, so this reads the files.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { logoUrl } from '../domain/logo'
 import { SCHEMES, schemeFor } from '../domain/scheme'
 import { backupJson, parseBackup } from '../state/backup'
 import { defaults, sanitize } from '../state/data'
@@ -79,6 +80,17 @@ describe('color schemes', () => {
         expect(names).toEqual(expect.arrayContaining(['green', 'green-tint', 'green-text', 'attack-text', 'gold-tint', 'on-gold', 'bar-fill']))
         expect(names.filter((n) => /^(good|fair|red|orange|warn|blue)/.test(n))).toEqual([])
       }
+    }
+  })
+
+  it('shows the white caddy on both halves of the logo, in every scheme', () => {
+    const gold = contrast(WHITE, color(SCHEMES[0].badge[0]))
+    for (const s of SCHEMES) {
+      expect(contrast(WHITE, color(s.deep))).toBeGreaterThan(4.5)
+      // At least as clear as on the original gold.
+      for (const c of s.badge) expect(contrast(WHITE, color(c))).toBeGreaterThanOrEqual(gold)
+      const svg = decodeURIComponent(logoUrl(s))
+      for (const c of [s.deep, ...s.badge]) expect(svg).toContain(c)
     }
   })
 
