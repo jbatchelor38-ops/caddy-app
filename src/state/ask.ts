@@ -408,10 +408,10 @@ export function answer(intent: Intent, question: string, d: AppData, ctx: CaddyC
       }
       if (advice.kind === 'between') {
         lines.push(short
-          ? 'Most of your missed greens are short, so take the longer one unless it\u2019s downwind or downhill.'
+          ? 'You miss greens short more than long, so take the longer one unless it\u2019s downwind or downhill.'
           : 'Between clubs: the longer one into the wind or uphill, the shorter one downwind or downhill.')
       } else if (short && advice.kind === 'full') {
-        lines.push('Picked for a few yards past the flag, since most of your missed greens are short.')
+        lines.push('Picked for a few yards past the flag, since you miss greens short more than long.')
       }
       if (advice.kind === 'full' && advice.club && advice.club.carry - yards >= 7) {
         lines.push(`That\u2019s ${fmt(advice.club.carry - yards)} less than a full ${advice.club.name}: smooth it, or choke down an inch.`)

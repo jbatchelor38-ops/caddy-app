@@ -155,7 +155,7 @@ describe('tendencies', () => {
     const gr = { hit: 10, left: 10, right: 12, short: 40, long: 8, tracked: 80 }
     const titles = insights(fw, gr, []).map((i) => i.title)
     expect(titles).toContain('Off the tee you miss right')
-    expect(titles).toContain('Most of your missed greens are short')
+    expect(titles).toContain('You miss greens short more than long')
     expect(clubTip(undefined, gr, '7 Iron').takeMore).toBe(true)
   })
   it('averages the last 10 full rounds', () => {
