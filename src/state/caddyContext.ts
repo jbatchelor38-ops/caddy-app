@@ -1,4 +1,4 @@
-import { clubStats, fairwayCounts, greenCounts, missDepth, missSide, scoring } from '../domain/learning'
+import { clubStats, fairwayCounts, missDepth, missSide, scoring } from '../domain/learning'
 import type { ClubStats, Depth, ScoringSummary, Side } from '../domain/learning'
 import { practicePlan } from '../domain/practice'
 import type { PracticeInput, PracticePlan } from '../domain/practice'
@@ -7,7 +7,7 @@ import type { Club, MissCounts } from '../domain/types'
 import type { AppData } from './data'
 import { countedHistory, everyHole, pastPutts } from './imported'
 import { knownHandicap } from '../domain/gameplan'
-import { isGreenInRegulation, roundHoles } from '../domain/scoring'
+import { greensPlayed } from './greens'
 import { tracking } from './tracking'
 import type { ShortGame } from './tracking'
 
@@ -49,17 +49,7 @@ export function caddyContext(d: AppData): CaddyContext {
   const recentApp = recent.flatMap((x) => (x.app ? [x.app] : []))
   const recentHistory = recent.flatMap((x) => (x.past ? [x.past] : []))
   const fw = fairwayCounts(recentApp.map((r) => r.scores), recentHistory)
-  const gr = greenCounts(recentHistory)
-  // Greens hit in app rounds, where putts were entered (no miss direction there).
-  for (const r of recentApp) {
-    const course = d.courses.find((x) => x.id === r.courseId)
-    roundHoles(r, course).forEach((hole, i) => {
-      const s = r.scores[i]
-      if (!hole || !s?.strokes || s.putts === undefined) return
-      gr.tracked++
-      if (isGreenInRegulation(hole, s)) gr.hit++
-    })
-  }
+  const gr = greensPlayed(d, recentApp, recentHistory)
   const t = tracking(d)
   const full = [
     ...recentApp.filter((r) => r.scores.length === 18).map((r) => ({

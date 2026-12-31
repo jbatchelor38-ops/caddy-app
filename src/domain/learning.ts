@@ -398,7 +398,7 @@ export function insights(fairways: MissCounts, greens: MissCounts, stats: ClubSt
   if (depth) {
     const other = depth === 'short' ? 'long' : 'short'
     out.push({
-      title: depth === 'short' ? 'Most of your missed greens are short' : 'Most of your missed greens are long',
+      title: depth === 'short' ? 'You miss greens short more than long' : 'You miss greens long more than short',
       detail:
         depth === 'short'
           ? `You missed short ${greens.short} times and long ${greens.long}. When you're between clubs, take the longer one. The caddy does this for you, except downwind or downhill.`

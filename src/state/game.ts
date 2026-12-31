@@ -1,10 +1,11 @@
-import { clubStats, clubTip, distanceSuggestions, fairwayCounts, greenCounts, insights, matchClub, scoring, statsForClub } from '../domain/learning'
+import { clubStats, clubTip, distanceSuggestions, fairwayCounts, insights, matchClub, scoring, statsForClub } from '../domain/learning'
 import type { ClubStats } from '../domain/learning'
 import { atTee } from '../domain/tee'
 import type { Weather } from '../domain/playsLike'
 import type { BallLie, Club, Hole, LngLat, Round, Shot, Stance } from '../domain/types'
 import { yardsBetween } from '../geo/geo'
 import type { AppData } from './data'
+import { greensPlayed } from './greens'
 import { countedHistory, everyHole, pastPutts } from './imported'
 import { newId } from './helpers'
 import { tracking } from './tracking'
@@ -15,7 +16,7 @@ export function gameSummary(d: AppData) {
   // A round kept in both apps counts once.
   const history = countedHistory(d)
   const fairways = fairwayCounts(d.rounds.map((r) => r.scores), history)
-  const greens = greenCounts(history)
+  const greens = greensPlayed(d)
   const appRounds = d.rounds
     .filter((r) => r.finishedAt && r.scores.length === 18)
     .map((r) => {
@@ -45,7 +46,7 @@ export function gameSummary(d: AppData) {
 /** What the caddy allows for with one club: your usual miss and distance. */
 export function tipFor(d: AppData, all: ClubStats[], club: Club | undefined) {
   const stats = statsForClub(all, club)
-  return { stats, tip: clubTip(stats, greenCounts(d.history), club?.name ?? '') }
+  return { stats, tip: clubTip(stats, greensPlayed(d), club?.name ?? '') }
 }
 
 /** A shot not marked within this long is given up on (you forgot, or played on). */

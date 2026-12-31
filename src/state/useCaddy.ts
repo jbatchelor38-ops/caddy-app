@@ -6,7 +6,7 @@ import { atTee } from '../domain/tee'
 import { bearingBetween, greenMiddle, yardsBetween } from '../geo/geo'
 import { elevationKey, elevations } from '../platform/elevation'
 import { useLive } from './live'
-import { clubStats, fairwayCounts, greenCounts, missDepth, missSide, realLateral, statsForClub } from '../domain/learning'
+import { clubStats, fairwayCounts, missDepth, missSide, realLateral, statsForClub } from '../domain/learning'
 import { aimSide, playsLike } from '../domain/playsLike'
 import { HALF_WEDGE_YARDS } from '../domain/gameplan'
 import { alongAcross, hazardsInPlay, layupClub, planShot, troubleLong } from '../domain/strategy'
@@ -16,6 +16,7 @@ import { landingArea, landingRing } from '../domain/landing'
 import { shotOptions, shotRisk } from '../domain/options'
 import type { Look, ShotOption } from '../domain/options'
 import { clubsHere, lieDoubt } from '../domain/lie'
+import { greensPlayed } from './greens'
 import { countedHistory } from './imported'
 import { caddyAdvice, holeView, PLAYS_LIKE_MIN_YARDS } from './round'
 import { useStore } from './store'
@@ -84,11 +85,11 @@ export function useCaddy(view: ReturnType<typeof holeView>) {
   // What your own shots and rounds say: computed only when they change.
   const learned = useMemo(() => {
     const stats = clubStats(data.shots, data.bag)
-    const greens = greenCounts(data.history)
+    const greens = greensPlayed(data)
     const teeMiss = missSide(fairwayCounts(data.rounds.map((r) => r.scores), countedHistory(data)))
     return { stats, greens, teeMiss, shortOfGreens: missDepth(greens) === 'short' }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.shots, data.bag, data.history, data.rounds])
+  }, [data.shots, data.bag, data.history, data.rounds, data.courses])
 
   // Trouble on this hole, measured from where you stand toward the green.
   const middle = greenMiddle(view.hole.green)

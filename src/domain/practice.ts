@@ -208,7 +208,7 @@ export function practicePlan(p: PracticeInput, sessionMinutes = 60): PracticePla
     add('approach', ((t('girPct') - p.girPct) / 100) * 18 * missedGreenStrokes(level), `You hit ${Math.round(p.girPct)}% of greens; ${goalName} hits about ${Math.round(t('girPct'))}%.${p.greenSide ? ` Misses lean ${p.greenSide}.` : ''}`)
   }
   if (shortCost > 0) {
-    add('distance', shortCost, `${Math.round(shortShare! * 100)}% of your missed greens are short (${shortMisses} short, ${longMisses} long). Most of those are club choice, not swing: take one more club.`)
+    add('distance', shortCost, `${Math.round(shortShare! * 100)}% of the greens you missed short or long were short (${shortMisses} short, ${longMisses} long). Most of those are club choice, not swing: take one more club.`)
   }
 
   if (sg.offTee !== undefined) {
